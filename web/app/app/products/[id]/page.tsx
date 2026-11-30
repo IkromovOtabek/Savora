@@ -17,6 +17,7 @@ import Icon from '@/components/icons/Icon';
 import Tilt from '@/components/ui/Tilt';
 import MoreMenu from '@/components/ui/MoreMenu';
 import { getDict } from '@/lib/i18n/server';
+import { transferTargets } from '@/lib/mainBranch';
 import { tr, qtyWithUnit } from '@/lib/i18n/fmt';
 import { isPhoneShop, orgProductFields } from '@/lib/businessTypes';
 import { loadExtraFieldNames, toDateInputValue } from '@/lib/productFields';
@@ -76,7 +77,7 @@ export default async function ProductDetailPage({
 
   // Ko'rinish uchun hisoblar (mavjud ma'lumotdan)
   const branchName = branches.find((b) => String(b._id) === String(product.branchId))?.name ?? '—';
-  const filialBranches = branches.filter((b) => !b.isMain).map((b) => ({ id: String(b._id), name: b.name }));
+  const filialBranches = transferTargets(branches, (name) => tr(d.crm.team.staff.mainBranch, { name }));
   const trackQuantity = product.trackQuantity ?? false;
   const available = trackQuantity ? getStockQty(product) : 1;
   // Xizmat/to'plam: o'z qoldig'i yo'q — sotuv uchun mavjud son tarkibdan (to'plam) yoki cheklovsiz (xizmat)

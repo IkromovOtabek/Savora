@@ -15,3 +15,21 @@ export async function ensureMainBranchId(Branch: Model<IBranch>, name = 'Asosiy 
   const created = await Branch.create({ name, active: true, isMain: true });
   return String(created._id);
 }
+
+/**
+ * «Filialga berish» tanlovi — barcha faol filiallar, asosiy ombor (admin) BIRINCHI.
+ * Filialdan admin omboriga qaytarish ham shu orqali. `mainLabel` — «{name} (asosiy)» shabloni;
+ * nomida «asosiy» allaqachon bo'lsa takrorlanmaydi.
+ */
+export function transferTargets(
+  branches: { _id: unknown; name: string; isMain?: boolean }[],
+  mainLabel: (name: string) => string
+): { id: string; name: string }[] {
+  const mainWord = mainLabel('').replace(/[()\s]/g, '').toLowerCase();
+  return [...branches]
+    .sort((a, b) => Number(!!b.isMain) - Number(!!a.isMain))
+    .map((b) => ({
+      id: String(b._id),
+      name: b.isMain && !b.name.toLowerCase().includes(mainWord) ? mainLabel(b.name) : b.name,
+    }));
+}

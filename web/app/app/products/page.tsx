@@ -21,6 +21,7 @@ import { loadUserPermissions, requirePermission } from '@/lib/permissionGuard';
 import Icon from '@/components/icons/Icon';
 import MoreMenu from '@/components/ui/MoreMenu';
 import { getDict } from '@/lib/i18n/server';
+import { transferTargets } from '@/lib/mainBranch';
 import { tr } from '@/lib/i18n/fmt';
 import { loadExtraFieldNames } from '@/lib/productFields';
 import { daysUntil, expiringFilter, lowStockFilter } from '@/lib/production/catalog';
@@ -81,7 +82,7 @@ export default async function ProductsPage({
   const brandOptions = brandDocs.map((b) => b.name);
   const branchMap = Object.fromEntries(branches.map((b) => [String(b._id), b.name]));
   // "Filialga berish" maqsadi — faqat filiallar (asosiy ombor emas)
-  const filialBranches = branches.filter((b) => !b.isMain).map((b) => ({ id: String(b._id), name: b.name }));
+  const filialBranches = transferTargets(branches, (name) => tr(d.crm.team.staff.mainBranch, { name }));
 
   const filter: Record<string, unknown> = {};
   const q = (sp.q ?? '').trim();
