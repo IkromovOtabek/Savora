@@ -118,6 +118,8 @@ export interface RestaurantSettings {
    * 0 — o'chiq. Standart 5
    */
   lowPortions: number;
+  /** «Smena ligasi» (lib/restaurant/league.ts): filialning kunlik tushum maqsadi, so'm. 0 — o'chiq (faqat reyting) */
+  dailyGoal: number;
   brand: {
     logoUrl?: string;
     /** #RRGGBB */
@@ -152,6 +154,7 @@ export const DEFAULT_RESTAURANT_SETTINGS: RestaurantSettings = {
   kdsWarnMinutes: 10,
   kdsAlertMinutes: 20,
   lowPortions: 5,
+  dailyGoal: 0,
   brand: {},
   info: {},
 };

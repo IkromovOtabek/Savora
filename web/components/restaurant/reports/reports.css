@@ -33,6 +33,9 @@
 
 /* KPI plitkalari */
 .rr-tiles.ux-strip { --ux-cols: 4; }
+/* Tannarx kartasi bilan (product.viewCost) — 5 ta karta bir qatorda */
+.rr-tiles.ux-strip.rr-tiles--5 { --ux-cols: 5; }
+@media (max-width: 1100px) { .rr-tiles.ux-strip.rr-tiles--5 { --ux-cols: 3; } }
 .rr-tiles .fn-tile-v small { margin-left: 4px; font-size: 14px; font-weight: 600; color: var(--ink-3); }
 .rr-tile-loss .fn-tile-v { color: var(--danger); }
 
@@ -167,3 +170,25 @@
 @media (prefers-reduced-motion: reduce) {
   .rr-hour-bar, .rr-hour-tip, .rr-more summary svg { transition: none; }
 }
+
+/* Tannarx (food cost) — FoodCostSection.tsx */
+.rr-fc-flag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: var(--fill); color: inherit; font-size: 11.5px; font-weight: 700; white-space: nowrap; vertical-align: 1px; }
+.rr-fc-flag.is-loss { background: var(--danger-soft); color: var(--danger); }
+.rr-fc-flag.is-high { background: var(--warn-soft); color: var(--warn); }
+.rr-table tbody tr.rr-fc-row.is-loss { background: var(--danger-soft); }
+.rr-fc-over span { background: var(--danger-fill); }
+
+/* AI tahlilchi — AiChat.tsx */
+.rr-ai .fn-panel-head h2 { display: flex; align-items: center; gap: 8px; }
+.rr-ai-log { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.rr-ai-q { justify-self: end; margin-left: auto; max-width: 85%; width: fit-content; padding: 8px 12px; border-radius: 14px 14px 4px 14px; background: var(--brand-fill); color: var(--on-brand); font-size: 14px; }
+.rr-ai-a { margin-top: 8px; max-width: 92%; padding: 10px 12px; border-radius: 14px 14px 14px 4px; background: var(--fill); color: var(--ink-1); font-size: 14.5px; line-height: 1.5; white-space: pre-wrap; }
+.rr-ai-wait { margin-top: 8px; font-size: 14px; color: var(--ink-3); }
+.rr-ai-err { margin-top: 8px; font-size: 14px; color: var(--danger); }
+.rr-ai-how { margin-top: 6px; font-size: 12.5px; color: var(--ink-3); }
+.rr-ai-how summary { cursor: pointer; }
+.rr-ai-how ul { margin: 4px 0 0 18px; padding: 0; }
+.rr-ai-ex { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.rr-ai-ex .btn { white-space: normal; text-align: left; height: auto; min-height: 34px; padding: 6px 12px; }
+.rr-ai-form { display: flex; gap: 8px; }
+.rr-ai-form input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line, var(--fill-2)); background: var(--surface); color: var(--ink-1); font: inherit; }

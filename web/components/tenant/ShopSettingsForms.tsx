@@ -151,14 +151,19 @@ export function CurrencySettingsForm({ initial, cbu, active }: {
 }
 
 /** Bildirishnomalar: Telegram va mobil ilova (push) */
-export function NotifySettingsForm({ initial, telegram }: { initial: ShopSettings['notify']; telegram: boolean }) {
+export function NotifySettingsForm({ initial, telegram, restaurant }: { initial: ShopSettings['notify']; telegram: boolean; restaurant: boolean }) {
   const k = useDict().shell.shopSettings;
   const [state, action, pending] = useActionState(saveNotifySettingsAction, null);
   useToastOnState(state);
-  const items = [
-    { key: 'shiftDiff' as const, title: k.shiftDiff, sub: k.shiftDiffSub },
-    { key: 'dailySummary' as const, title: k.dailySummary, sub: k.dailySummarySub },
-    { key: 'newSale' as const, title: k.newSale, sub: k.newSaleSub },
+  const items: { key: keyof ShopSettings['notify']; title: string; sub: string }[] = [
+    { key: 'shiftDiff', title: k.shiftDiff, sub: k.shiftDiffSub },
+    { key: 'dailySummary', title: k.dailySummary, sub: k.dailySummarySub },
+    { key: 'newSale', title: k.newSale, sub: k.newSaleSub },
+    // Restoran xabarlari — faqat `tables` moduli yoqiq do'konda
+    ...(restaurant ? [
+      { key: 'restaurantDigest' as const, title: k.restaurantDigest, sub: k.restaurantDigestSub },
+      { key: 'restaurantAlerts' as const, title: k.restaurantAlerts, sub: k.restaurantAlertsSub },
+    ] : []),
   ];
   return (
     <form action={action} className="ss-card ss-form ss-notify">

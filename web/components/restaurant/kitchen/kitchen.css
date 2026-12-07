@@ -73,6 +73,8 @@ a.kds-tool { text-decoration: none; }
 .kds-tool-aa small { font-size: 12px; }
 
 .kds-sub { margin-top: -6px; font-size: 14px; color: var(--ink-3); }
+.kds-today { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.kds-today-slow { color: var(--warn); font-weight: 600; }
 .kds-wake { color: var(--accent); font-weight: 600; }
 
 /* ── filial va stansiya tanlovi ── */

@@ -9,7 +9,7 @@ import { tr } from './i18n/fmt';
 import { fmtQty } from './qty';
 
 /** Barcha turlar (Notification.kind enum) — `NotifyKind` bilan bir xil bo'lishi shart (pastdagi tekshiruv) */
-export const NOTIFY_KINDS = ['lowStock', 'dishLow', 'waiterCall', 'billCall', 'reservationSoon'] as const;
+export const NOTIFY_KINDS = ['lowStock', 'dishLow', 'waiterCall', 'billCall', 'reservationSoon', 'discountHigh', 'voidsHigh', 'revenueLow', 'kitchenSlow', 'priceUp'] as const;
 type MissingKind = Exclude<NotifyKind, (typeof NOTIFY_KINDS)[number]>;
 // Yangi tur `NotifyKind` ga qo'shilsa-yu bu yerda bo'lmasa — kompilyatsiya xatosi
 const kindsComplete: [MissingKind] extends [never] ? true : never = true;
@@ -33,6 +33,13 @@ export const NOTIFY_DEDUPE_MS: Record<NotifyKind, number> = {
   lowStock: 12 * HOUR,
   dishLow: 12 * HOUR,
   reservationSoon: HOUR,
+  // Kunlik signallar: kalitda sana bor — kuniga bir marta (oyna kalitni kun ichida ushlab turadi)
+  discountHigh: 20 * HOUR,
+  voidsHigh: 20 * HOUR,
+  revenueLow: 20 * HOUR,
+  // Oshxona: kechikish davom etsa — soatiga bir marta
+  kitchenSlow: HOUR,
+  priceUp: 20 * HOUR,
 };
 
 /** Saqlash muddati (TTL indeks) */
@@ -47,6 +54,11 @@ const TONES: Record<NotifyKind, NotifyTone> = {
   lowStock: 'stock',
   dishLow: 'stock',
   reservationSoon: 'info',
+  discountHigh: 'info',
+  voidsHigh: 'info',
+  revenueLow: 'info',
+  kitchenSlow: 'info',
+  priceUp: 'stock',
 };
 
 export function notifyTone(kind: string): NotifyTone {
@@ -101,6 +113,12 @@ export function safeAppUrl(url: unknown): string | null {
 const str = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
 const num = (v: unknown): number => (typeof v === 'number' ? v : Number(v));
 
+/** Summa: 1 250 000 so'm (lug'atdan) */
+function moneyText(d: Dict, v: unknown): string {
+  const n = num(v);
+  return tr(d.notify.sum, { n: Number.isFinite(n) ? new Intl.NumberFormat('uz-UZ').format(Math.round(n)) : str(v) });
+}
+
 /** Miqdor + birlik: 0,4 kg / 3 dona (birlik nomi — lug'atdan) */
 function qtyText(d: Dict, qty: unknown, unit: unknown): string {
   const n = num(qty);
@@ -139,6 +157,26 @@ export function notifyText(d: Dict, kind: string, params: NotifyParams): { title
         ? tr(t.reservationSoon.body, { ...who, table: str(p.table) })
         : tr(t.reservationSoon.bodyNoTable, who);
       return { title: tr(t.reservationSoon.title, { time: str(p.time) }), body };
+    }
+    case 'discountHigh':
+      return { title: t.discountHigh.title, body: tr(t.discountHigh.body, { sum: moneyText(d, p.sum), usual: moneyText(d, p.usual) }) + branch };
+    case 'voidsHigh':
+      return { title: t.voidsHigh.title, body: tr(t.voidsHigh.body, { n: str(p.n), sum: moneyText(d, p.sum), usual: str(p.usual) }) + branch };
+    case 'revenueLow':
+      return {
+        title: tr(t.revenueLow.title, { pct: str(p.pct) }),
+        body: tr(t.revenueLow.body, { time: str(p.time), sum: moneyText(d, p.sum), usual: moneyText(d, p.usual) }) + branch,
+      };
+    case 'kitchenSlow':
+      return { title: t.kitchenSlow.title, body: tr(t.kitchenSlow.body, { n: str(p.n), minutes: str(p.minutes) }) + branch };
+    case 'priceUp': {
+      const unit = qtyText(d, 1, p.unit).replace(/^1\s*/, '');
+      const per = unit ? `/${unit}` : '';
+      const more = num(p.more) > 0 ? tr(t.priceUp.more, { n: str(p.more) }) : '';
+      return {
+        title: tr(t.priceUp.title, { product: str(p.product), pct: str(p.pct) }),
+        body: tr(t.priceUp.body, { doc: str(p.doc), prev: moneyText(d, p.prev) + per, price: moneyText(d, p.price) + per }) + more + branch,
+      };
     }
     default:
       return { title: d.notify.bell.title, body: '' };

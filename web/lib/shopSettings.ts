@@ -7,7 +7,8 @@ export type ShopSettings = Omit<IShopSettings, 'key' | 'createdAt' | 'updatedAt'
 export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   receipt: { paperWidth: 80, showSeller: true, showCustomer: true },
   currency: { rateMode: 'cbu' },
-  notify: { dailySummary: false, shiftDiff: true, newSale: false },
+  // Restoran xabarlari sukut bo'yicha yoqiq — faqat `tables` moduli bor do'konlarga boradi (lib/restaurant/digest.ts, alerts.ts)
+  notify: { dailySummary: false, shiftDiff: true, newSale: false, restaurantDigest: true, restaurantAlerts: true },
   restaurant: DEFAULT_RESTAURANT_SETTINGS,
   // Sukut: yoqiq — sotish narxi bor tovarlar e-commerce'ga o'zi chiqadi (2026-11 qarori, mavjud do'konlar ham)
   ecom: { autoPublish: true },

@@ -15,6 +15,10 @@ import KitchenSection from '@/components/restaurant/reports/KitchenSection';
 import StaffSection from '@/components/restaurant/reports/StaffSection';
 import VoidsSection from '@/components/restaurant/reports/VoidsSection';
 import SalesSection from '@/components/restaurant/reports/SalesSection';
+import FoodCostSection from '@/components/restaurant/reports/FoodCostSection';
+import { FOOD_COST_HIGH_PCT, foodCostReport } from '@/lib/restaurant/foodCost';
+import AiChat from '@/components/restaurant/reports/AiChat';
+import { aiConfigured } from '@/lib/ai/analyze';
 import { durFmt } from '@/components/restaurant/reports/ui';
 import '@/components/tenant/styles/finance.css';
 import '@/components/tenant/styles/reports.css';
@@ -55,7 +59,14 @@ export default async function RestaurantReportsPage({ searchParams }: { searchPa
   const range = parseReportRange(sp);
   const isAdmin = ctx.user.role === 'admin';
   const branchSel = isAdmin && sp.b && /^[a-f0-9]{24}$/i.test(sp.b) ? sp.b : '';
-  const res = await restaurantReport(ctx, { from: range.from, to: range.to, branchId: branchSel || null });
+  const reportInput = { from: range.from, to: range.to, branchId: branchSel || null };
+  // Tannarx — faqat `product.viewCost` huquqi bilan (menyudagi tannarx ustuni kabi)
+  const canCost = ctx.perms.has('product.viewCost');
+  const [res, fc] = await Promise.all([
+    restaurantReport(ctx, reportInput),
+    canCost ? foodCostReport(ctx, reportInput) : Promise.resolve(null),
+  ]);
+  const food = fc?.ok ? fc.data : null;
   const canExport = ctx.perms.has('export.data');
 
   const periodText = range.period === 'range'
@@ -130,7 +141,7 @@ export default async function RestaurantReportsPage({ searchParams }: { searchPa
         <div className="t-note t-note--warn" role="alert">{res.error}</div>
       ) : (
         <>
-          <section className="ux-strip rr-tiles" aria-label={t.title}>
+          <section className={`ux-strip rr-tiles${food ? ' rr-tiles--5' : ''}`} aria-label={t.title}>
             <div className="fn-tile">
               <span className="fn-tile-head"><span className="ux-clay ux-clay--green"><Icon name="wallet" size={15} /></span> {t.tiles.revenue}</span>
               <span className="fn-tile-v">{fmtMoney(res.data.sales.totals.revenue)}<small>{d.common.sum}</small></span>
@@ -146,12 +157,21 @@ export default async function RestaurantReportsPage({ searchParams }: { searchPa
               <span className="fn-tile-v">{dur(res.data.kitchen.prep.avgMs)}</span>
               <span className="fn-tile-s">{res.data.kitchen.prep.p90Ms != null ? tr(t.tiles.prepSub, { v: dur(res.data.kitchen.prep.p90Ms) }) : t.noData}</span>
             </div>
+            {food && (
+              <div className={`fn-tile${food.pct !== null && food.pct > FOOD_COST_HIGH_PCT ? ' rr-tile-loss' : ''}`}>
+                <span className="fn-tile-head"><span className="ux-clay ux-clay--gold"><Icon name="box" size={15} /></span> {t.foodCost.tile}</span>
+                <span className="fn-tile-v">{food.pct === null ? '—' : `${String(food.pct).replace('.', ',')}%`}</span>
+                <span className="fn-tile-s">{tr(t.foodCost.tileSub, { sum: fmtMoney(food.cost) })}</span>
+              </div>
+            )}
             <div className={`fn-tile${res.data.voids.totals.lossAmount > 0 ? ' rr-tile-loss' : ''}`}>
               <span className="fn-tile-head"><span className="ux-clay ux-clay--red"><Icon name="alert" size={15} /></span> {t.tiles.loss}</span>
               <span className="fn-tile-v">{fmtMoney(res.data.voids.totals.lossAmount)}<small>{d.common.sum}</small></span>
               <span className="fn-tile-s">{tr(t.tiles.lossSub, { n: res.data.voids.totals.lossCount })}</span>
             </div>
           </section>
+
+          {aiConfigured() && <AiChat />}
 
           <nav className="rr-nav" aria-label={t.navAria}>
             <a href="#kitchen"><Icon name="clock" size={16} /> {t.nav.kitchen}</a>
@@ -161,6 +181,7 @@ export default async function RestaurantReportsPage({ searchParams }: { searchPa
               {res.data.voids.totals.lossCount > 0 && <span className="rr-nav-n">{res.data.voids.totals.lossCount}</span>}
             </a>
             <a href="#sales"><Icon name="chart" size={16} /> {t.nav.sales}</a>
+            {food && <a href="#foodcost"><Icon name="box" size={16} /> {t.nav.foodCost}</a>}
           </nav>
 
           {res.data.sales.truncated && <div className="t-note t-note--warn">{tr(t.truncated, { n: REPORT_LIMITS.orders })}</div>}
@@ -169,6 +190,7 @@ export default async function RestaurantReportsPage({ searchParams }: { searchPa
           <StaffSection s={res.data.sales} v={res.data.voids} d={d} />
           <VoidsSection v={res.data.voids} d={d} maxRows={REPORT_LIMITS.voids} />
           <SalesSection s={res.data.sales} d={d} />
+          {food && <FoodCostSection f={food} d={d} />}
         </>
       )}
     </div>

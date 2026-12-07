@@ -13,7 +13,11 @@ import type { SessionUser } from '@/lib/session';
  * qaysi xabarlar Telegram'ga va ilovaga yuborilsin. Faqat biznes egasi (admin).
  */
 
-const schema = z.object({ shiftDiff: z.boolean(), dailySummary: z.boolean(), newSale: z.boolean() });
+// Restoran maydonlari ixtiyoriy: eski ilova ularni yubormaydi — saveShopSettingsPart faqat kelgan maydonni yozadi
+const schema = z.object({
+  shiftDiff: z.boolean(), dailySummary: z.boolean(), newSale: z.boolean(),
+  restaurantDigest: z.boolean().optional(), restaurantAlerts: z.boolean().optional(),
+});
 const MSG = { badJson: "Noto'g'ri so'rov.", fallback: "Noto'g'ri so'rov." };
 
 function deny(user: SessionUser | null): NextResponse | null {
@@ -54,5 +58,5 @@ export async function PUT(req: Request) {
     action: 'settings.notify', entity: 'branch',
     summary: `Bildirishnomalar (mobil): smena farqi ${value.shiftDiff ? 'yoqildi' : "o'chirildi"}, kunlik yakun ${value.dailySummary ? 'yoqildi' : "o'chirildi"}, yangi sotuv ${value.newSale ? 'yoqildi' : "o'chirildi"}`,
   });
-  return NextResponse.json({ ok: true, notify: value });
+  return NextResponse.json({ ok: true, notify: (await getShopSettings(ShopSettings)).notify });
 }

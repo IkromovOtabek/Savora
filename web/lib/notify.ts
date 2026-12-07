@@ -40,7 +40,17 @@ export type NotifyKind =
   /** Mijoz QR orqali hisob so'radi — params: { table } */
   | 'billCall'
   /** Bron yaqinlashdi — params: { table, time, name, guests } */
-  | 'reservationSoon';
+  | 'reservationSoon'
+  /** Bugungi chegirma odatdagidan ko'p — params: { sum, usual, branch? } (lib/restaurant/alerts.ts) */
+  | 'discountHigh'
+  /** Oshxonaga yuborilgandan keyin bekor qilinganlar ko'p — params: { n, sum, usual, branch? } */
+  | 'voidsHigh'
+  /** Shu vaqtgacha tushum odatdagidan past — params: { pct, sum, usual, time, branch? } */
+  | 'revenueLow'
+  /** Oshxonada taomlar uzoq kutmoqda — params: { n, minutes, branch? } */
+  | 'kitchenSlow'
+  /** Kirimda xarid narxi oshdi — params: { product, pct, prev, price, unit?, more, doc, branch? } (lib/production/priceAlerts.ts) */
+  | 'priceUp';
 
 export type NotifyParams = Record<string, string | number | null | undefined>;
 

@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getTenantAdminSession } from '@/lib/tenantSession';
-import { saveShopSettingsPart } from '@/lib/shopSettings';
+import { getShopSettings, saveShopSettingsPart } from '@/lib/shopSettings';
 import { getUsdRate } from '@/lib/currency';
 import { recordAudit } from '@/lib/audit';
 import { formToObject, parseInput, zText } from '@/lib/validation';
@@ -77,21 +77,27 @@ export async function refreshCbuRateAction(): Promise<State> {
 
 /** Bildirishnomalar (Telegram va mobil ilova push): qaysi xabarlar yuborilsin */
 export async function saveNotifySettingsAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, ShopSettings } = await getTenantAdminSession();
+  const { user, ShopSettings, features } = await getTenantAdminSession();
   const k = (await getDict()).shell.shopSettings;
+  const current = (await getShopSettings(ShopSettings)).notify;
   const value = {
     shiftDiff: formData.get('shiftDiff') === '1',
     dailySummary: formData.get('dailySummary') === '1',
     newSale: formData.get('newSale') === '1',
+    // Restoran tugmalari faqat `tables` moduli yoqiq bo'lsa ko'rinadi — aks holda saqlangan qiymat o'zgarmaydi
+    restaurantDigest: features.tables ? formData.get('restaurantDigest') === '1' : current.restaurantDigest,
+    restaurantAlerts: features.tables ? formData.get('restaurantAlerts') === '1' : current.restaurantAlerts,
   };
   try {
     await saveShopSettingsPart(ShopSettings, 'notify', value, user.username);
   } catch {
     return { error: k.failed };
   }
+  const onOff = (v: boolean) => (v ? 'yoqildi' : "o'chirildi");
   await recordAudit(user, {
     action: 'settings.notify', entity: 'branch',
-    summary: `Bildirishnomalar: smena farqi ${value.shiftDiff ? 'yoqildi' : "o'chirildi"}, kunlik yakun ${value.dailySummary ? 'yoqildi' : "o'chirildi"}, yangi sotuv ${value.newSale ? 'yoqildi' : "o'chirildi"}`,
+    summary: `Bildirishnomalar: smena farqi ${onOff(value.shiftDiff)}, kunlik yakun ${onOff(value.dailySummary)}, yangi sotuv ${onOff(value.newSale)}`
+      + (features.tables ? `, restoran hisoboti ${onOff(value.restaurantDigest)}, restoran signallari ${onOff(value.restaurantAlerts)}` : ''),
   });
   revalidatePath('/app/settings');
   return { success: k.saved };

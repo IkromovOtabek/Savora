@@ -44,6 +44,8 @@ export interface RestaurantSettingsInput {
   kdsAlertMinutes?: number;
   /** Taom kam qolganda bildirishnoma chegarasi (porsiya, 0–1000; 0 — o'chiq) */
   lowPortions?: number;
+  /** Smena ligasi: kunlik tushum maqsadi (so'm, 0 — o'chiq) */
+  dailyGoal?: number;
   /** null yoki '' — o'chirish */
   brand?: { logoUrl?: string | null; color?: string | null; coverUrl?: string | null };
   /** Mijoz sahifasi aloqa ma'lumoti (lib/restaurant/info.ts): null yoki '' — o'chirish */
@@ -72,6 +74,10 @@ export async function saveRestaurantSettings(ctx: RestaurantCtx, input: Restaura
   if (input.lowPortions !== undefined) {
     if (!Number.isInteger(input.lowPortions) || input.lowPortions < 0 || input.lowPortions > 1000) return fail(ctx.d, 'badSettings');
     next.lowPortions = input.lowPortions;
+  }
+  if (input.dailyGoal !== undefined) {
+    if (!Number.isSafeInteger(input.dailyGoal) || input.dailyGoal < 0 || input.dailyGoal > 10_000_000_000) return fail(ctx.d, 'badSettings');
+    next.dailyGoal = input.dailyGoal;
   }
   const okMin = (n: number, max: number) => Number.isInteger(n) && n >= 1 && n <= max;
   if (!okMin(next.kdsWarnMinutes, 240) || !okMin(next.kdsAlertMinutes, 480) || next.kdsAlertMinutes <= next.kdsWarnMinutes) {

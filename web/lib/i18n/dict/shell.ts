@@ -387,6 +387,10 @@ export const uz = {
     dailySummarySub: "Har kuni 21:00 da: sotuvlar, qarzga berilgan, xarajatlar, yopilmagan smenalar",
     newSale: 'Yangi sotuv',
     newSaleSub: "Faqat ilovaga: har bir sotuvda ovozli bildirishnoma (sotuvni qilgan odamning o'ziga emas)",
+    restaurantDigest: 'Restoran: ertalabki hisobot',
+    restaurantDigestSub: "Har kuni 08:00 da kechagi kun: tushum va o'tgan hafta bilan solishtirish, cheklar, ko'p sotilgan taomlar, oshxona tezligi, chegirma va bekor qilinganlar",
+    restaurantAlerts: "Restoran: og'ish signallari",
+    restaurantAlertsSub: "Kun davomida: chegirma yoki bekor qilish odatdagidan ko'p, taomlar uzoq tayyorlanmoqda, tushum odatdagidan past",
   },
   profile: {
     metaTitle: 'Kabinet — Savora',
@@ -762,6 +766,10 @@ export const ru: typeof uz = {
     dailySummarySub: 'Каждый день в 21:00: продажи, в долг, расходы, незакрытые смены',
     newSale: 'Новая продажа',
     newSaleSub: 'Только в приложение: уведомление со звуком о каждой продаже (кроме самого продавца)',
+    restaurantDigest: 'Ресторан: утренний отчёт',
+    restaurantDigestSub: 'Каждый день в 08:00 за вчера: выручка и сравнение с прошлой неделей, чеки, популярные блюда, скорость кухни, скидки и отмены',
+    restaurantAlerts: 'Ресторан: сигналы об отклонениях',
+    restaurantAlertsSub: 'В течение дня: скидок или отмен больше обычного, блюда готовятся долго, выручка ниже обычной',
   },
   profile: {
     metaTitle: 'Кабинет — Savora',

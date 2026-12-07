@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { restaurantCtxFromSession } from '@/lib/restaurant/session';
 import { waiterDay } from '@/lib/restaurant/waiterDay';
+import { shiftLeague } from '@/lib/restaurant/league';
 import WaiterDayView from '@/components/restaurant/waiter/WaiterDayView';
 import { getDict } from '@/lib/i18n/server';
 import '@/components/tenant/styles/finance.css';
@@ -20,6 +21,8 @@ export default async function WaiterDayPage({ searchParams }: { searchParams: Pr
   if (!ctx.perms.has('order.create')) redirect('/app/locked?p=order.create');
   const sp = await searchParams;
   const r = await waiterDay(ctx, { period: sp.p });
+  // Smena ligasi — faqat «Bugun»
+  const lg = r.ok && r.data.period === 'today' ? await shiftLeague(ctx) : null;
   if (!r.ok) {
     return (
       <div className="ux-empty rt-empty" role="alert">
@@ -27,5 +30,5 @@ export default async function WaiterDayPage({ searchParams }: { searchParams: Pr
       </div>
     );
   }
-  return <WaiterDayView data={r.data} d={ctx.d} />;
+  return <WaiterDayView data={r.data} d={ctx.d} league={lg?.ok ? lg.data : null} />;
 }

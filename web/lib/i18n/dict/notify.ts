@@ -41,9 +41,16 @@ export const uz = {
       goodsBody: "Omborda qolmadi — menyuda «Tugagan» bo'lib turadi",
     },
     reservationSoon: { title: 'Bron yaqinlashdi: {time}', body: '{table}-stol — {name}, {guests} kishi', bodyNoTable: '{name}, {guests} kishi' },
+    discountHigh: { title: "Chegirma odatdagidan ko'p", body: "Bugun {sum} chegirma berildi — odatda shu vaqtgacha {usual}" },
+    voidsHigh: { title: "Bekor qilish ko'paydi", body: "Bugun oshxonaga yuborilgandan keyin {n} ta taom bekor qilindi ({sum}) — odatda {usual} ta" },
+    revenueLow: { title: 'Tushum odatdagidan {pct}% past', body: "{time} gacha {sum} — odatda shu vaqtgacha {usual}" },
+    kitchenSlow: { title: 'Oshxona kechikmoqda', body: '{n} ta taom {minutes} daqiqadan beri tayyor emas' },
+    priceUp: { title: 'Narx oshdi: {product} +{pct}%', body: '{doc}: avval {prev}, endi {price}', more: ' · yana {n} ta mahsulot qimmatladi' },
   },
   /** Bir nechta filialli do'konda matn oxiriga */
   branchSuffix: ' · {branch}',
+  /** {n} — formatlangan summa */
+  sum: "{n} so'm",
   errors: {
     badInput: "Noto'g'ri so'rov.",
     notFound: 'Bildirishnoma topilmadi.',
@@ -97,8 +104,14 @@ export const ru: typeof uz = {
       goodsBody: 'На складе не осталось — в меню отмечено «Закончилось»',
     },
     reservationSoon: { title: 'Скоро бронь: {time}', body: 'Стол {table} — {name}, гостей: {guests}', bodyNoTable: '{name}, гостей: {guests}' },
+    discountHigh: { title: 'Скидок больше обычного', body: 'Сегодня скидок на {sum} — обычно к этому времени {usual}' },
+    voidsHigh: { title: 'Отмен стало больше', body: 'Сегодня после отправки на кухню отменено {n} блюд ({sum}) — обычно {usual}' },
+    revenueLow: { title: 'Выручка ниже обычной на {pct}%', body: 'К {time} — {sum}, обычно к этому времени {usual}' },
+    kitchenSlow: { title: 'Кухня задерживает', body: '{n} блюд не готовы уже {minutes} мин' },
+    priceUp: { title: 'Цена выросла: {product} +{pct}%', body: '{doc}: было {prev}, стало {price}', more: ' · подорожало ещё {n} товаров' },
   },
   branchSuffix: ' · {branch}',
+  sum: '{n} сум',
   errors: {
     badInput: 'Неверный запрос.',
     notFound: 'Уведомление не найдено.',

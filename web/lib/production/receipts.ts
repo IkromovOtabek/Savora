@@ -18,6 +18,8 @@ import { qtyLabel, roundQty } from '../qty';
 import { runWithCompensation } from '../compensate';
 import { isDupKey } from '../posSync';
 import { logError } from '../logger';
+import { notifyInBackground } from '../notify';
+import { checkReceiptPrices } from './priceAlerts';
 import { tr } from '../i18n/fmt';
 import { fmtMoney } from '../format';
 import { lineAmount, lineQty, poAllows, poRemaining, poStatusAfterReceipt, receiptAllows } from './calc';
@@ -442,6 +444,9 @@ export async function postReceipt(ctx: ProductionCtx, id: string, input: { paidN
 
   // 4) Xarid buyurtmasi: qabul qilingan miqdor va holat (xato kirimni bekor qilmaydi — logda)
   if (r.purchaseOrderId) await applyToPo(ctx, r.purchaseOrderId, r.lines).catch((e) => logError('receipt → PO update failed', e, { docNo: r.docNo }));
+
+  // 5) Narx oshgan mahsulotlar — egasiga xabar (fonda; kirimni to'xtatmaydi)
+  notifyInBackground(() => checkReceiptPrices(ctx, { _id: r._id, docNo: r.docNo, branchId: r.branchId, lines: finalLines }), 'receipt price check');
 
   await audit(ctx, 'purchase', 'receipt.post', id,
     `Kirim ${r.docNo}${r.supplierName ? ` (${r.supplierName})` : ''}: ${r.lines.length} qator, ${fmtMoney(total)} so'm${paidNow ? `, to'landi ${fmtMoney(paidNow)}` : ''}`,

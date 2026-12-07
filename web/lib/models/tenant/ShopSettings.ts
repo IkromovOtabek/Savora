@@ -33,6 +33,10 @@ export interface IShopSettings {
     shiftDiff: boolean;
     /** Har bir sotuv — faqat mobil ilovaga push (Telegram'ga emas) */
     newSale: boolean;
+    /** Restoran (`tables` moduli): ertalab 08:00 da kechagi kun hisoboti — lib/restaurant/digest.ts */
+    restaurantDigest: boolean;
+    /** Restoran: kun davomida og'ish signallari (chegirma, bekor qilish, kechikish) — lib/restaurant/alerts.ts */
+    restaurantAlerts: boolean;
   };
   /**
    * Restoran (lib/restaurant). QR-menyu manzili alohida saqlanmaydi — do'kon `slug` i ishlatiladi
@@ -87,6 +91,8 @@ export const shopSettingsSchema = new Schema<IShopSettings>(
       dailySummary: { type: Boolean, default: false },
       shiftDiff: { type: Boolean, default: true },
       newSale: { type: Boolean, default: false },
+      restaurantDigest: { type: Boolean, default: true },
+      restaurantAlerts: { type: Boolean, default: true },
     },
     restaurant: {
       serviceChargePct: { type: Number, min: 0, max: 30 },
@@ -96,6 +102,8 @@ export const shopSettingsSchema = new Schema<IShopSettings>(
       kdsAlertMinutes: { type: Number, min: 1, max: 480 },
       // Taom kam qolganda bildirishnoma chegarasi (porsiya; 0 — o'chiq) — lib/restaurant/stockAlerts.ts
       lowPortions: { type: Number, min: 0, max: 1000 },
+      // Smena ligasi: kunlik tushum maqsadi (so'm; 0 — o'chiq) — lib/restaurant/league.ts
+      dailyGoal: { type: Number, min: 0, max: 10_000_000_000 },
       brand: {
         logoUrl: { type: String, trim: true, maxlength: 500 },
         color: { type: String, trim: true, maxlength: 7 },

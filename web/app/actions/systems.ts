@@ -8,6 +8,8 @@ import { sendDailyInstallmentReminders } from '@/lib/installmentReminders';
 import { sendDailyDaftarReminders } from '@/lib/daftarReminders';
 import { sendDailySummaries } from '@/lib/shopNotify';
 import { sendReservationReminders } from '@/lib/restaurant/reservationReminders';
+import { sendRestaurantDigests } from '@/lib/restaurant/digest';
+import { sendRestaurantAlerts } from '@/lib/restaurant/alerts';
 import { getDict } from '@/lib/i18n/server';
 import { tr } from '@/lib/i18n/fmt';
 
@@ -73,4 +75,22 @@ export async function runReservationRemindersAction(): Promise<Result> {
   const run = await runCronJob('reservation-reminders', async () => ({ ...(await sendReservationReminders()) }), 'manual');
   if (!run.ok) return { error: tr(d.superPanel.actions.cronError, { e: run.error ?? '' }) };
   return { success: tr(d.reservations.cronDone, { n: Number(run.result?.sent ?? 0) }), data: run.result };
+}
+
+export async function runRestaurantDigestAction(): Promise<Result> {
+  await requireSuperAdmin();
+  if (!process.env.CRON_SECRET) return noCronSecret();
+  const d = await getDict();
+  const run = await runCronJob('restaurant-digest', async () => ({ ...(await sendRestaurantDigests()) }), 'manual');
+  if (!run.ok) return { error: tr(d.superPanel.actions.cronError, { e: run.error ?? '' }) };
+  return { success: d.superPanel.actions.restaurantDigestSent, data: run.result };
+}
+
+export async function runRestaurantAlertsAction(): Promise<Result> {
+  await requireSuperAdmin();
+  if (!process.env.CRON_SECRET) return noCronSecret();
+  const d = await getDict();
+  const run = await runCronJob('restaurant-alerts', async () => ({ ...(await sendRestaurantAlerts()) }), 'manual');
+  if (!run.ok) return { error: tr(d.superPanel.actions.cronError, { e: run.error ?? '' }) };
+  return { success: d.superPanel.actions.restaurantAlertsSent, data: run.result };
 }

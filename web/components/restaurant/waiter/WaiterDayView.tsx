@@ -6,6 +6,7 @@ import { fmtMoney } from '@/lib/format';
 import { TASHKENT_OFFSET_MS } from '@/lib/period';
 import { WAITER_DAY_PERIODS, type WaiterDay } from '@/lib/restaurant/waiterDay';
 import type { OrderSummary } from '@/lib/restaurant/view';
+import type { ShiftLeague } from '@/lib/restaurant/league';
 import WaiterDayRefresh from './WaiterDayRefresh';
 import './waiterDay.css';
 
@@ -81,7 +82,7 @@ function OpenCard({ o, d }: { o: OrderSummary; d: Dict }) {
  * «Mening kunim» ko'rinishi (server komponent): davr, 6 ta katta ko'rsatkich, ochiq stollarim (buyurtma ekraniga havola),
  * yopilgan hisoblarim. Ma'lumot — lib/restaurant/waiterDay.ts. Vaqtlar — Toshkent bo'yicha (davr chegaralari bilan bir xil).
  */
-export default function WaiterDayView({ data, d }: { data: WaiterDay; d: Dict }) {
+export default function WaiterDayView({ data, d, league }: { data: WaiterDay; d: Dict; league?: ShiftLeague | null }) {
   const t = d.waiterDay;
   const c = d.restaurant.common;
   const k = data.totals;
@@ -126,6 +127,8 @@ export default function WaiterDayView({ data, d }: { data: WaiterDay; d: Dict })
           accent={k.lossCount ? 'bad' : undefined}
         />
       </section>
+
+      {league && <LeaguePanel l={league} d={d} />}
 
       <section className="wd-sec" aria-labelledby="wd-open-h">
         <div className="wd-sec-head">
@@ -177,5 +180,44 @@ export default function WaiterDayView({ data, d }: { data: WaiterDay; d: Dict })
         )}
       </section>
     </div>
+  );
+}
+
+/** «Smena ligasi»: filialning kunlik maqsadi va ofitsantlar reytingi (lib/restaurant/league.ts) */
+function LeaguePanel({ l, d }: { l: ShiftLeague; d: Dict }) {
+  const t = d.waiterDay.league;
+  return (
+    <section className="wd-sec wd-league" aria-labelledby="wd-league-h">
+      <div className="wd-sec-head">
+        <h2 id="wd-league-h">{t.title}</h2>
+        {l.myRank !== null && <span className="wd-count">{tr(t.myRank, { n: l.myRank })}</span>}
+      </div>
+      {l.goal > 0 ? (
+        <div className="wd-goal">
+          <div className="wd-goal-top">
+            <span>{tr(t.goal, { sum: fmtMoney(l.goal) })}</span>
+            <b>{l.left === 0 ? t.done : tr(t.progress, { pct: l.pct ?? 0, left: fmtMoney(l.left ?? 0) })}</b>
+          </div>
+          <span className={`wd-goal-bar${l.left === 0 ? ' is-done' : ''}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, l.pct ?? 0)}>
+            <i style={{ width: `${Math.min(100, l.pct ?? 0)}%` }} />
+          </span>
+        </div>
+      ) : (
+        <p className="wd-goal-top"><span>{tr(t.revenue, { sum: fmtMoney(l.revenue) })}</span></p>
+      )}
+      {l.rows.length === 0 ? (
+        <p className="wd-league-empty">{t.empty}</p>
+      ) : (
+        <ol className="wd-league-list">
+          {l.rows.map((r, i) => (
+            <li key={r.key} className={r.me ? 'is-me' : undefined}>
+              <span className="wd-league-rank" aria-hidden="true">{r.me && l.myRank !== null ? l.myRank : i + 1}</span>
+              <span className="wd-league-name">{r.name || '—'}{r.me && <small>{t.me}</small>}</span>
+              <span className="wd-league-sum">{fmtMoney(r.revenue)}<small>{t.colOrders} {r.orders} · {t.colAvg} {fmtMoney(r.avgCheck)}</small></span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }

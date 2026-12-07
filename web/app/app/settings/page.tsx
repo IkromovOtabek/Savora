@@ -23,7 +23,7 @@ type Tab = (typeof TABS)[number];
 export default async function ShopSettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const sp = await searchParams;
   const tab: Tab = (TABS as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as Tab) : 'receipt';
-  const { org, ShopSettings } = await getTenantAdminSession();
+  const { org, ShopSettings, features } = await getTenantAdminSession();
   const dict = await getDict();
   const k = dict.shell.shopSettings;
   const settings = await getShopSettings(ShopSettings);
@@ -61,7 +61,7 @@ export default async function ShopSettingsPage({ searchParams }: { searchParams:
           active={usd.rate}
         />
       )}
-      {tab === 'notify' && <NotifySettingsForm initial={settings.notify} telegram={!!org.telegramChatId} />}
+      {tab === 'notify' && <NotifySettingsForm initial={settings.notify} telegram={!!org.telegramChatId} restaurant={features.tables} />}
       {tab === 'marking' && <MarkingSettingsForm initial={markingModeOf(settings.stock?.markingMode)} />}
       {tab === 'ecom' && (
         <EcomSettingsForm initial={{ autoPublish: settings.ecom?.autoPublish !== false, note: settings.ecom?.note }} slug={org.slug} />

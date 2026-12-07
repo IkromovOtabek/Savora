@@ -57,11 +57,12 @@ function counterModel(conn: Connection): Model<ICounter> {
  * Kunlik limit — atomik. `seq < limit` sharti bilan $inc; limitga yetganda upsert
  * dublikat kalit xatosini beradi → false. Parallel bosishlarda ham limit oshmaydi.
  */
-export async function consumeDailySlot(conn: Connection, day = dayKey(), limit = AI_DAILY_LIMIT): Promise<boolean> {
+export async function consumeDailySlot(conn: Connection, day = dayKey(), limit = AI_DAILY_LIMIT, prefix = 'ai'): Promise<boolean> {
   const Counter = counterModel(conn);
   try {
     const doc = await Counter.findOneAndUpdate(
-      { _id: `ai:${day}`, seq: { $lt: limit } },
+      // prefix: 'ai' — kunlik tahlil, 'aichat' — restoran AI chat (lib/ai/chat.ts)
+      { _id: `${prefix}:${day}`, seq: { $lt: limit } },
       { $inc: { seq: 1 } },
       { new: true, upsert: true },
     ).lean();

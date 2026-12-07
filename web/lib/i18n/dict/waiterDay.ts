@@ -4,6 +4,25 @@
 export const uz = {
   /* ── «Mening kunim» — /app/tables/me (web), mobil «waiter-day» ── */
   metaTitle: 'Mening kunim',
+  /** «Smena ligasi» (lib/restaurant/league.ts) — faqat «Bugun» */
+  league: {
+    title: 'Smena ligasi',
+    /** {sum} — maqsad */
+    goal: "Filial maqsadi: {sum} so'm",
+    /** {pct} — foiz, {left} — qolgan summa */
+    progress: "{pct}% · maqsadgacha {left} so'm",
+    done: 'Maqsad bajarildi — barakalla!',
+    /** {sum} — tushum */
+    revenue: "Filial bugun: {sum} so'm",
+    /** {n} — o'rin */
+    myRank: "Siz — {n}-o'rinda",
+    empty: "Bugun hali yopilgan hisob yo'q — birinchi bo'ling!",
+    colName: 'Ofitsant',
+    colRevenue: 'Sotuv',
+    colOrders: 'Hisob',
+    colAvg: "O'rt. chek",
+    me: 'siz',
+  },
   title: 'Mening kunim',
   /** {name} — ofitsant ismi */
   sub: '{name} · stollaringiz va natijangiz',
@@ -105,6 +124,20 @@ export const uz = {
 
 export const ru: typeof uz = {
   metaTitle: 'Мой день',
+  league: {
+    title: 'Лига смены',
+    goal: 'Цель филиала: {sum} сум',
+    progress: '{pct}% · до цели {left} сум',
+    done: 'Цель выполнена — отлично!',
+    revenue: 'Филиал сегодня: {sum} сум',
+    myRank: 'Вы — на {n} месте',
+    empty: 'Сегодня ещё нет закрытых счетов — будьте первым!',
+    colName: 'Официант',
+    colRevenue: 'Продажи',
+    colOrders: 'Счета',
+    colAvg: 'Ср. чек',
+    me: 'вы',
+  },
   title: 'Мой день',
   sub: '{name} · ваши столы и результаты',
   periodAria: 'Период',

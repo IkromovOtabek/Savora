@@ -44,6 +44,7 @@ export default function GeneralSettingsForm({ initial, shopName, kitchen, qrMenu
   const [warn, setWarn] = useState(String(initial.kdsWarnMinutes));
   const [alert, setAlert] = useState(String(initial.kdsAlertMinutes));
   const [lowPortions, setLowPortions] = useState(String(initial.lowPortions ?? 5));
+  const [goal, setGoal] = useState(initial.dailyGoal ? String(initial.dailyGoal) : '');
   const [logo, setLogo] = useState(initial.brand.logoUrl ?? '');
   const [cover, setCover] = useState(initial.brand.coverUrl ?? '');
   const [color, setColor] = useState(initial.brand.color ?? '');
@@ -69,6 +70,7 @@ export default function GeneralSettingsForm({ initial, shopName, kitchen, qrMenu
         requireVoidReason: requireVoid,
         ...(kitchen ? { kdsWarnMinutes: warnNum, kdsAlertMinutes: alertNum } : {}),
         lowPortions: lowNum,
+        dailyGoal: Number(goal || 0),
         brand: { logoUrl: logo || null, color: color ? color.toUpperCase() : null, coverUrl: cover || null },
         info: {
           about: info.about,
@@ -143,6 +145,12 @@ export default function GeneralSettingsForm({ initial, shopName, kitchen, qrMenu
               {!kdsOk && <small className="rs-error" id="rs-kds-err" role="alert">{t.kdsOrderError}</small>}
             </fieldset>
           )}
+          {/* Smena ligasi (lib/restaurant/league.ts): kunlik tushum maqsadi */}
+          <div className="auth-field">
+            <label htmlFor="rs-goal">{t.dailyGoal}</label>
+            <PriceInput id="rs-goal" value={goal} onValueChange={setGoal} placeholder="0" />
+            <small className="rs-hint">{t.dailyGoalHint}</small>
+          </div>
           {/* Bildirishnomalar (lib/restaurant/stockAlerts.ts): taomga oz porsiya qolganda */}
           <fieldset className="rs-fieldset">
             <legend className="rs-label">{d.notify.settings.title}</legend>

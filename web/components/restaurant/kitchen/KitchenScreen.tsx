@@ -14,6 +14,7 @@ import { tr } from '@/lib/i18n/fmt';
 import { toast } from '@/lib/toast';
 import { bumpItemsAction } from '@/app/actions/restaurant';
 import type { KitchenBoard, KdsOrder } from '@/lib/restaurant/queries';
+import type { KitchenToday } from '@/lib/restaurant/kitchenStats';
 import type { BumpTarget } from '@/lib/restaurant/rules';
 import {
   KDS_FULL_SYNC_MS,
@@ -130,6 +131,7 @@ export default function KitchenScreen({ canBump, isAdmin, urlStation, urlBranch 
   const [announce, setAnnounce] = useState('');
   const [confirmServe, setConfirmServe] = useState<string | null>(null);
   const [showOlder, setShowOlder] = useState(false);
+  const [today, setToday] = useState<KitchenToday | null>(null);
 
   const ordersRef = useRef<KdsOrder[]>([]);
   const seenRef = useRef<Set<string>>(new Set());
@@ -457,10 +459,30 @@ export default function KitchenScreen({ canBump, isAdmin, urlStation, urlBranch 
   }, [orders, voided]);
 
   const ready = useMemo(() => readyGroups(orders, now, KDS_READY_WINDOW_MIN), [orders, now]);
+  // Bugungi tezlik (o'rtacha / 90% / sekin taomlar) — alohida, daqiqada bir marta (lib/restaurant/kitchenStats.ts)
+  useEffect(() => {
+    if (!hydrated) return;
+    let stopped = false;
+    const load = async () => {
+      if (document.hidden) return;
+      const qs = new URLSearchParams();
+      if (station) qs.set('stationId', station);
+      if (branchId) qs.set('branchId', branchId);
+      try {
+        const res = await fetch(`/api/restaurant/kitchen/stats?${qs}`, { cache: 'no-store' });
+        if (res.ok && !stopped) setToday((await res.json()) as KitchenToday);
+      } catch { /* tarmoq — keyingi urinishda */ }
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 60_000);
+    return () => { stopped = true; window.clearInterval(timer); };
+  }, [hydrated, station, branchId]);
+
   const counts = useMemo(() => kdsCounts(orders), [orders]);
   const freshOrders = useMemo(() => new Set(Object.entries(fresh.orders).filter(([, u]) => u > now).map(([id]) => id)), [fresh, now]);
   const freshItems = useMemo(() => new Set(Object.entries(fresh.items).filter(([, u]) => u > now).map(([id]) => id)), [fresh, now]);
 
+  const minText = (ms: number | null) => tr(d.restaurant.common.minutes, { n: ms === null ? '—' : Math.max(1, Math.round(ms / 60_000)) });
   const liveText = phase === 'live' ? k.live : phase === 'offline' ? k.offline : phase === 'loading' ? k.loading : '';
   const fatal = phase === 'auth' || phase === 'denied' || (phase === 'error' && !orders.length);
 
@@ -531,6 +553,15 @@ export default function KitchenScreen({ canBump, isAdmin, urlStation, urlBranch 
         <p className="kds-sub">
           {k.sub} {tr(k.thresholds, { warn: th.warnMin, alert: th.alertMin })}.
           {wake.active && <span className="kds-wake"> · {k.wakeOn}</span>}
+        </p>
+      )}
+
+      {today && today.prep.count > 0 && (
+        <p className="kds-today">
+          <span>{tr(k.todayStats, { avg: minText(today.prep.avgMs), p90: minText(today.prep.p90Ms), n: today.prep.count })}</span>
+          {today.slow.length > 0 && (
+            <span className="kds-today-slow">{tr(k.todaySlow, { list: today.slow.map((x) => `${x.name} ${minText(x.avgMs)}`).join(', ') })}</span>
+          )}
         </p>
       )}
 

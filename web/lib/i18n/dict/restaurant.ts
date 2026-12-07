@@ -139,6 +139,8 @@ export const uz = {
     packFeeHint: "Saboy buyurtmaga bir marta qo'shiladi. 0 — olinmaydi.",
     controlTitle: 'Nazorat',
     requireVoidReasonHint: 'Oshxonaga yuborilgan taom bekor qilinsa, sabab auditga yoziladi.',
+    dailyGoal: "Kunlik tushum maqsadi (so'm)",
+    dailyGoalHint: "«Smena ligasi»: ofitsantlar kabinetida maqsadga qancha qolgani va ofitsantlar reytingi. Bo'sh — faqat reyting",
     kdsTitle: 'Oshxona ekrani',
     kdsHint: "Taom shuncha daqiqa kutsa, kartochka rangi o'zgaradi.",
     kdsOrderError: "Qizil vaqt sariqdan katta bo'lishi kerak.",
@@ -556,6 +558,10 @@ export const uz = {
     sub: 'Buyurtmalar kelish tartibida. Taymer — oshxonaga yuborilgandan beri.',
     /** {warn}, {alert} — daqiqa */
     thresholds: 'Sariq — {warn} daqiqadan, qizil — {alert} daqiqadan keyin',
+    /** Bugungi tezlik qatori (lib/restaurant/kitchenStats.ts): {avg}, {p90} — daqiqa, {n} — taomlar */
+    todayStats: "Bugun: o'rtacha {avg}, 90% holatda {p90} · {n} ta taom",
+    /** {list} — «Lag'mon 24 daq, Manti 19 daq» */
+    todaySlow: 'Sekin: {list}',
     all: 'Hammasi',
     stationFilter: 'Stansiya tanlash',
     branch: 'Filial',
@@ -802,6 +808,69 @@ export const uz = {
     instagram: 'Instagram',
     telegram: 'Telegram',
   },
+  /**
+   * Egaga ertalabki hisobot (Telegram + push, lib/restaurant/digest.ts) — kechagi kun yakuni.
+   * Telegram HTML teglari kodda qo'yiladi, bu yerda — oddiy matn.
+   */
+  digest: {
+    /** {shop} — do'kon, {date} — kun (dd.mm.yyyy) */
+    title: '{shop} — {date} yakuni',
+    /** Push sarlavhasi: {shop} */
+    pushTitle: '{shop} — kechagi kun',
+    /** {sum} — summa */
+    revenue: 'Tushum: {sum}',
+    /** {pct} — belgili foiz (▲ 12% / ▼ 5%) */
+    vsLastWeek: "{pct} o'tgan haftaning shu kuniga nisbatan",
+    /** {n} — cheklar, {avg} — o'rtacha chek */
+    checks: "Cheklar: {n} · o'rtacha chek {avg}",
+    /** {n} — mehmonlar soni (kiritilgan buyurtmalar bo'yicha) */
+    guests: 'mehmonlar {n}',
+    /** {list} — «Zalda 70% · Saboy 20%» */
+    channels: 'Kanallar: {list}',
+    /** {list} — «Osh — 64 · Shashlik — 120» */
+    top: "Ko'p sotilgan: {list}",
+    /** {avg}, {p90} — daqiqa */
+    kitchen: "Oshxona: o'rtacha {avg}, 90% holatda {p90}",
+    /** {name} — stansiya, {avg} — daqiqa */
+    slowest: 'eng sekin: {name} ({avg})',
+    /** {sum} */
+    discounts: 'Chegirmalar: {sum}',
+    /** {n}, {sum} */
+    voids: 'Bekor qilingan: {n} ta · {sum}',
+    /** {n}, {sum} — pishgandan keyin bekor qilingan (yo'qotish) */
+    voidsLoss: "pishgandan keyin {n} ta · {sum}",
+    /** {n} */
+    sum: "{n} so'm",
+    /** {n} */
+    minutes: '{n} daq',
+    noStation: 'Stansiyasiz',
+  },
+  /** AI chat — hisobotlar sahifasida (lib/ai/chat.ts, POST /api/restaurant/ai-chat) */
+  aiChat: {
+    title: "AI tahlilchiga savol",
+    sub: "Raqamlar hisobotlardan hisoblanadi, AI faqat tushuntiradi. Nomlar AI'ga yashirin yorliq bilan yuboriladi.",
+    placeholder: "Masalan: Kecha tushum nega o'tgan haftadan past?",
+    ask: "So'rash",
+    asking: 'Hisoblanmoqda…',
+    /** {n} — ishlatilgan, {max} — limit */
+    used: 'Bugun {n} / {max} savol',
+    how: 'Qanday hisoblandi',
+    examples: [
+      "Kecha va o'tgan haftaning shu kuni tushumini solishtir",
+      'Qaysi taomlar eng sekin tayyorlanmoqda?',
+      "Bu hafta bekor qilinganlar ko'pmi, kim ko'p bekor qilgan?",
+      "Qaysi taomlarda tannarx yuqori?",
+    ],
+    tools: { restaurant_sales: 'Savdo', kitchen_speed: 'Oshxona tezligi', voids: 'Bekor qilinganlar', food_cost: 'Tannarx' },
+    errors: {
+      tooLong: "Savol juda uzun (500 belgigacha).",
+      empty: 'Savolni yozing.',
+      limit: "Bugungi savollar limiti tugadi — ertaga qayta urinib ko'ring.",
+      noKey: "AI ulanmagan (server sozlamasi). Hisobotlar odatdagidek ishlaydi.",
+      refusal: "AI bu savolga javob bermadi — boshqacha so'rab ko'ring.",
+      failed: "Javob olib bo'lmadi — birozdan keyin qayta urinib ko'ring.",
+    },
+  },
   /** Restoran hisobotlari (tayyorlanish/yetkazish vaqti, bekor qilinganlar) */
   reports: {
     title: 'Restoran hisobotlari',
@@ -835,7 +904,32 @@ export const uz = {
       sales: 'Savdo (CSV)',
     },
     navAria: "Hisobot bo'limlari",
-    nav: { kitchen: 'Oshxona', staff: 'Ofitsantlar', voids: 'Bekor qilinganlar', sales: 'Savdo' },
+    nav: { kitchen: 'Oshxona', staff: 'Ofitsantlar', voids: 'Bekor qilinganlar', sales: 'Savdo', foodCost: 'Tannarx' },
+    /** «Tannarx» bo'limi (food cost) — lib/restaurant/foodCost.ts; faqat `product.viewCost` huquqi bilan */
+    foodCost: {
+      title: 'Tannarx (food cost)',
+      sub: "Sotilgan porsiyalar × texkarta bo'yicha tannarx ÷ tushum. Tannarx — joriy kelish narxlarida (o'tgan davr ham bugungi narxlarda)",
+      tile: 'Food cost',
+      /** {sum} — tannarx summasi */
+      tileSub: "tannarx {sum} so'm",
+      empty: "Davrda sotilgan taom yo'q",
+      byCategory: "Kategoriyalar bo'yicha",
+      noCategory: 'Kategoriyasiz',
+      dishes: "Taomlar (muammolilari yuqorida)",
+      colDish: 'Taom',
+      colQty: 'Sotildi',
+      colRevenue: 'Tushum',
+      colUnit: 'Porsiya tannarxi',
+      colCost: 'Tannarx',
+      colPct: 'Food cost',
+      loss: 'Zarariga',
+      /** {n} — chegara foizi */
+      high: '{n}% dan yuqori',
+      unknown: "Texkarta yo'q",
+      /** {n} — taomlar soni, {sum} — tushum */
+      unknownNote: "{n} ta taomda texkarta ham, kelish narxi ham yo'q ({sum} so'm tushum) — ular foizga kirmadi. Menyuda texkarta to'ldiring.",
+      menuLink: 'Menyuga o\'tish',
+    },
     /** {h} — soat, {m} — daqiqa */
     hoursMinutes: '{h} soat {m} daq',
     total: 'Jami',
@@ -1055,6 +1149,8 @@ export const ru: typeof uz = {
     packFeeHint: 'Добавляется к заказу на вынос один раз. 0 — не взимается.',
     controlTitle: 'Контроль',
     requireVoidReasonHint: 'При отмене отправленного на кухню блюда причина записывается в аудит.',
+    dailyGoal: 'Дневная цель по выручке (сум)',
+    dailyGoalHint: '«Лига смены»: в кабинете официанта — сколько осталось до цели и рейтинг официантов. Пусто — только рейтинг',
     kdsTitle: 'Экран кухни',
     kdsHint: 'Если блюдо ждёт столько минут, цвет карточки меняется.',
     kdsOrderError: 'Красное время должно быть больше жёлтого.',
@@ -1426,6 +1522,8 @@ export const ru: typeof uz = {
     empty: 'Заказов пока нет.',
     sub: 'Заказы в порядке поступления. Таймер — с момента отправки на кухню.',
     thresholds: 'Жёлтый — после {warn} мин, красный — после {alert} мин',
+    todayStats: 'Сегодня: в среднем {avg}, в 90% случаев {p90} · блюд: {n}',
+    todaySlow: 'Медленно: {list}',
     all: 'Все',
     stationFilter: 'Выбор станции',
     branch: 'Филиал',
@@ -1631,6 +1729,48 @@ export const ru: typeof uz = {
     instagram: 'Instagram',
     telegram: 'Telegram',
   },
+  digest: {
+    title: '{shop} — итог за {date}',
+    pushTitle: '{shop} — вчерашний день',
+    revenue: 'Выручка: {sum}',
+    vsLastWeek: '{pct} к тому же дню прошлой недели',
+    checks: 'Чеков: {n} · средний чек {avg}',
+    guests: 'гостей {n}',
+    channels: 'Каналы: {list}',
+    top: 'Чаще всего: {list}',
+    kitchen: 'Кухня: в среднем {avg}, в 90% случаев {p90}',
+    slowest: 'медленнее всех: {name} ({avg})',
+    discounts: 'Скидки: {sum}',
+    voids: 'Отменено: {n} · {sum}',
+    voidsLoss: 'после приготовления {n} · {sum}',
+    sum: '{n} сум',
+    minutes: '{n} мин',
+    noStation: 'Без станции',
+  },
+  aiChat: {
+    title: 'Вопрос AI-аналитику',
+    sub: 'Цифры считаются из отчётов, AI только объясняет. Названия передаются AI под скрытыми метками.',
+    placeholder: 'Например: почему вчера выручка ниже, чем неделю назад?',
+    ask: 'Спросить',
+    asking: 'Считаем…',
+    used: 'Сегодня {n} / {max} вопросов',
+    how: 'Как посчитано',
+    examples: [
+      'Сравни выручку вчера и в тот же день прошлой недели',
+      'Какие блюда готовятся медленнее всего?',
+      'Много ли отмен на этой неделе и кто отменял чаще?',
+      'У каких блюд высокая себестоимость?',
+    ],
+    tools: { restaurant_sales: 'Продажи', kitchen_speed: 'Скорость кухни', voids: 'Отмены', food_cost: 'Себестоимость' },
+    errors: {
+      tooLong: 'Вопрос слишком длинный (до 500 символов).',
+      empty: 'Напишите вопрос.',
+      limit: 'Лимит вопросов на сегодня исчерпан — попробуйте завтра.',
+      noKey: 'AI не подключён (настройка сервера). Отчёты работают как обычно.',
+      refusal: 'AI не ответил на этот вопрос — попробуйте сформулировать иначе.',
+      failed: 'Не удалось получить ответ — попробуйте чуть позже.',
+    },
+  },
   reports: {
     title: 'Отчёты ресторана',
     prepTime: 'Время приготовления',
@@ -1661,7 +1801,28 @@ export const ru: typeof uz = {
       sales: 'Продажи (CSV)',
     },
     navAria: 'Разделы отчёта',
-    nav: { kitchen: 'Кухня', staff: 'Официанты', voids: 'Отмены', sales: 'Продажи' },
+    nav: { kitchen: 'Кухня', staff: 'Официанты', voids: 'Отмены', sales: 'Продажи', foodCost: 'Себестоимость' },
+    foodCost: {
+      title: 'Себестоимость (food cost)',
+      sub: 'Проданные порции × себестоимость по техкарте ÷ выручка. Себестоимость — по текущим закупочным ценам (прошлый период тоже по сегодняшним)',
+      tile: 'Food cost',
+      tileSub: 'себестоимость {sum} сум',
+      empty: 'За период блюда не продавались',
+      byCategory: 'По категориям',
+      noCategory: 'Без категории',
+      dishes: 'Блюда (проблемные сверху)',
+      colDish: 'Блюдо',
+      colQty: 'Продано',
+      colRevenue: 'Выручка',
+      colUnit: 'Себестоимость порции',
+      colCost: 'Себестоимость',
+      colPct: 'Food cost',
+      loss: 'В убыток',
+      high: 'выше {n}%',
+      unknown: 'Нет техкарты',
+      unknownNote: 'У {n} блюд нет ни техкарты, ни закупочной цены (выручка {sum} сум) — они не вошли в процент. Заполните техкарты в меню.',
+      menuLink: 'Перейти в меню',
+    },
     hoursMinutes: '{h} ч {m} мин',
     total: 'Итого',
     noWaiter: 'Без официанта',
