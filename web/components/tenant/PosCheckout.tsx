@@ -43,8 +43,10 @@ function isTyping(el: EventTarget | null): boolean {
  * Kassa to'lov oynasi (BILLZ uslubi): katta summa, usul plitkalari (Naqd/UzCard/HUMO/Click/Payme/Qarzga),
  * "Aralash to'lov" — har usulga summa; naqdda "Mijoz bergan pul → Qaytim". Hisob serverdagi settlePayment bilan bir xil.
  */
-export function PosPayModal({ total, pending, customerName, customerPhone, onCustomerName, onCustomerPhone, onCancel, onConfirm, lineCount = 1, canInstallment = false }: {
+export function PosPayModal({ total, pending, customerName, customerPhone, onCustomerName, onCustomerPhone, onCancel, onConfirm, lineCount = 1, canInstallment = false, initialMethod = 'cash' }: {
   total: number;
+  /** Kassa pastki panelidagi tez tugma — oyna shu usul tanlangan holda ochiladi */
+  initialMethod?: PayMethod;
   pending: boolean;
   /** Savatchadagi qatorlar — nasiya faqat bitta tovarda */
   lineCount?: number;
@@ -60,7 +62,7 @@ export function PosPayModal({ total, pending, customerName, customerPhone, onCus
   const d = useDict();
   const k = d.sales.pos;
   const [mixed, setMixed] = useState(false);
-  const [tile, setTile] = useState<Tile>('cash');
+  const [tile, setTile] = useState<Tile>(initialMethod);
   const [received, setReceived] = useState('');
   const [amounts, setAmounts] = useState<Partial<Record<PayMethod, string>>>({});
   const [debtPaid, setDebtPaid] = useState('');

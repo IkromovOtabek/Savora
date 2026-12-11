@@ -14,6 +14,7 @@ import { useDict } from '@/lib/i18n/client';
 import { qtyWithUnit, tr } from '@/lib/i18n/fmt';
 import { addQty, fmtQty, isFractionalUnit, parseQty, priceTimesQty, qtyStep } from '@/lib/qty';
 import type { ProductUnit } from '@/lib/businessTypes';
+import type { PayMethod } from '@/lib/payMethods';
 import { topCategoryChips, type CategoryItem } from '@/lib/productCatalog';
 import { isExpiredOn, isMarkingCode, localDateKey, parseGs1, type Gs1Code } from '@/lib/gs1';
 import { markingNeed, markingShortfall, productMatchesGtin, type MarkingMode } from '@/lib/marking';
@@ -37,6 +38,8 @@ export interface PosProduct {
   service?: boolean;
   /** Markirovkali tovar — har donaga DataMatrix kodi skanerlanadi (lib/marking.ts) */
   marked?: boolean;
+  /** Mahsulot rasmi — kartochkada; bo'lmasa bosh harflar */
+  photo?: string;
 }
 
 /** Savatcha qatoriga skanerlangan markirovka kodi: kanonik kod, takror kaliti, seriya (ko'rsatish uchun) */
@@ -44,8 +47,10 @@ interface CartMark { code: string; key: string; serial: string }
 
 /** qtyText — kasrli birlikda kiritilayotgan matn ("1,5"); yaroqsiz bo'lsa qty o'zgarmaydi, to'lov o'chadi */
 interface CartLine { id: string; qty: number; price: string; qtyText?: string; marks?: CartMark[] }
-interface ParkedSale {
+/** Ochiq chek: «Chek 1», «Chek 2»… — bir vaqtda bir nechta xaridor (faqat shu qurilmada saqlanadi) */
+interface Check {
   id: string;
+  no: number;
   at: number;
   lines: CartLine[];
   wholesale: boolean;
@@ -55,31 +60,58 @@ interface ParkedSale {
   customerPhone: string;
   note: string;
 }
+type Panel = 'customer' | 'discount' | 'more' | null;
 
-const MAX_RESULTS = 8;
-/** Turkum tanlanganda (qidiruvsiz ham) ko'rsatiladigan mahsulotlar soni */
-const MAX_CAT_RESULTS = 60;
-const MAX_PARKED = 20;
+/** Tovar to'rida birdaniga chiziladigan kartochkalar ("Yana ko'rsatish" bilan ko'payadi) */
+const GRID_PAGE = 120;
+const MAX_CHECKS = 20;
 /** Pistolet skaner rejimi — kassir tanlovi qurilmada eslab qolinadi */
 const GUN_KEY = 'savora_pos_scanner';
+/** Pastki paneldagi tez to'lov tugmalari (qolganlari — to'lov oynasida) */
+const QUICK_METHODS: { m: PayMethod; glyph?: string }[] = [{ m: 'cash' }, { m: 'uzcard', glyph: 'U' }, { m: 'humo', glyph: 'H' }];
 
-function readParked(key: string): ParkedSale[] {
+function emptyCheck(no: number): Check {
+  return { id: `${Date.now()}-${no}`, no, at: Date.now(), lines: [], wholesale: false, discountKind: 'percent', discountValue: '', customerName: '', customerPhone: '', note: '' };
+}
+
+function readJson<T>(key: string): T | null {
   try {
     const raw = localStorage.getItem(key);
-    const list = raw ? (JSON.parse(raw) as ParkedSale[]) : [];
-    return Array.isArray(list) ? list.slice(0, MAX_PARKED) : [];
+    return raw ? (JSON.parse(raw) as T) : null;
   } catch {
-    return [];
+    return null;
   }
 }
-function writeParked(key: string, list: ParkedSale[]) {
-  try { localStorage.setItem(key, JSON.stringify(list.slice(0, MAX_PARKED))); } catch { /* xotira yo'q — kechiktirish shu sessiyada qoladi */ }
+function writeJson(key: string, v: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* xotira yo'q — shu sessiyada qoladi */ }
+}
+
+/** Saqlangan cheklar; eski «Kechiktirilganlar» (parked) ro'yxati bir marta cheklarga ko'chiriladi */
+function loadChecks(storageKey: string): Check[] {
+  const saved = readJson<Check[]>(`${storageKey}:checks`);
+  if (Array.isArray(saved) && saved.length) return saved.slice(0, MAX_CHECKS);
+  const parked = readJson<Omit<Check, 'no'>[]>(storageKey);
+  const list: Check[] = Array.isArray(parked) ? parked.slice(0, MAX_CHECKS - 1).map((x, i) => ({ ...x, no: i + 2 })) : [];
+  return [emptyCheck(1), ...list];
 }
 
 /** Matn maydonida yozilayotgan bo'lsa — klaviatura tugmalari ishlamaydi */
 function isTyping(el: EventTarget | null): boolean {
   const t = el as HTMLElement | null;
   return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+}
+
+/** Rasm yo'q tovar — nomidan bosh harflar va barqaror rang */
+function Thumb({ p, small }: { p: PosProduct; small?: boolean }) {
+  const cls = `pos-thumb${small ? ' pos-thumb--sm' : ''}`;
+  if (p.photo) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={p.photo} alt="" className={`${cls} pos-thumb--img`} loading="lazy" />;
+  }
+  let h = 0;
+  for (let i = 0; i < p.name.length; i++) h = (h * 31 + p.name.charCodeAt(i)) % 360;
+  const letters = p.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  return <span className={cls} style={{ '--pos-hue': h } as React.CSSProperties} aria-hidden="true">{letters}</span>;
 }
 
 export default function PosScreen({ products, categories = [], canDiscount, canEditPrice, noShift, storageKey, shopName, canInstallment = false, markingMode = 'warn' }: {
@@ -103,6 +135,7 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
   const [query, setQuery] = useState('');
   const [cat, setCat] = useState('');
   const [hit, setHit] = useState(0);
+  const [limit, setLimit] = useState(GRID_PAGE);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [sel, setSel] = useState(-1);
   const [wholesale, setWholesale] = useState(false);
@@ -111,24 +144,49 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [note, setNote] = useState('');
-  const [parked, setParked] = useState<ParkedSale[]>([]);
-  const [showParked, setShowParked] = useState(false);
+  // Ochiq cheklar: faol chekning joriy holati yuqoridagi state'larda, qolganlari shu ro'yxatda
+  const [checks, setChecks] = useState<Check[]>([]);
+  const [activeId, setActiveId] = useState('');
+  const [panel, setPanel] = useState<Panel>(null);
+  const [favs, setFavs] = useState<Set<string>>(new Set());
   // Oxirgi yakunlangan sotuv — kassa chekini chop etish uchun
   const [lastSaleIds, setLastSaleIds] = useState<string[]>([]);
-  // To'lov oynasi va sotuvdan keyingi muvaffaqiyat oynasi
-  const [payOpen, setPayOpen] = useState(false);
+  // To'lov oynasi (tanlangan tez usul bilan) va sotuvdan keyingi muvaffaqiyat oynasi
+  const [payMethod, setPayMethod] = useState<PayMethod | null>(null);
   const [done, setDone] = useState<PosDone | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const customerRef = useRef<HTMLInputElement>(null);
   const discountRef = useRef<HTMLInputElement>(null);
+  const favKey = `${storageKey}:favs`;
 
-  useEffect(() => { setParked(readParked(storageKey)); }, [storageKey]);
+  const loadCheck = useCallback((c: Check) => {
+    setCart(c.lines); setWholesale(c.wholesale); setDiscountKind(c.discountKind); setDiscountValue(c.discountValue);
+    setCustomerName(c.customerName); setCustomerPhone(c.customerPhone); setNote(c.note); setSel(-1);
+  }, []);
+
+  useEffect(() => {
+    const list = loadChecks(storageKey);
+    setChecks(list);
+    setActiveId(list[0].id);
+    loadCheck(list[0]);
+    const f = readJson<string[]>(`${storageKey}:favs`);
+    if (Array.isArray(f)) setFavs(new Set(f));
+  }, [storageKey, loadCheck]);
   const [gun, setGun] = useState(false);
   useEffect(() => { try { setGun(localStorage.getItem(GUN_KEY) === '1'); } catch { /* xotira yo'q */ } }, []);
   useEffect(() => { searchRef.current?.focus(); }, []);
 
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+
+  // Faol chek joriy holati bilan — tablar, saqlash va almashtirish shu ro'yxatdan
+  const allChecks = useMemo(() => checks.map((c) => (c.id === activeId
+    ? { ...c, lines: cart, wholesale, discountKind, discountValue, customerName, customerPhone, note }
+    : c)), [checks, activeId, cart, wholesale, discountKind, discountValue, customerName, customerPhone, note]);
+  const activeNo = allChecks.find((c) => c.id === activeId)?.no ?? 1;
+
+  // Har o'zgarishda qurilmaga yoziladi — sahifa yangilansa ham cheklar yo'qolmaydi
+  useEffect(() => { if (activeId) writeJson(`${storageKey}:checks`, allChecks); }, [allChecks, activeId, storageKey]);
 
   // Faqat mahsuloti bor yuqori darajadagi turkumlar chip bo'lib chiqadi (ichki turkumlari bilan)
   const catChips = useMemo(
@@ -137,15 +195,27 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
   );
   const catIds = useMemo(() => catChips.find((c) => c.id === cat)?.ids ?? null, [catChips, cat]);
 
-  const results = useMemo(() => {
+  // Tovar to'ri: turkum / sevimlilar / qidiruv bo'yicha (sevimlilar oldinda)
+  const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q && !catIds) return [];
-    return products
+    const list = products
+      .filter((p) => cat !== '★' || favs.has(p.id))
       .filter((p) => !catIds || (p.categoryId && catIds.has(p.categoryId)))
-      .filter((p) => !q || p.name.toLowerCase().includes(q) || p.codes.some((c) => c.toLowerCase().includes(q)))
-      .slice(0, catIds && !q ? MAX_CAT_RESULTS : MAX_RESULTS);
-  }, [query, products, catIds]);
-  const showResults = query.trim() !== '' || !!catIds;
+      .filter((p) => !q || p.name.toLowerCase().includes(q) || p.codes.some((c) => c.toLowerCase().includes(q)));
+    return favs.size && !q ? [...list.filter((p) => favs.has(p.id)), ...list.filter((p) => !favs.has(p.id))] : list;
+  }, [query, products, catIds, cat, favs]);
+  const grid = filtered.slice(0, limit);
+  const searching = query.trim() !== '';
+  useEffect(() => { setLimit(GRID_PAGE); }, [query, cat]);
+
+  const toggleFav = useCallback((id: string) => {
+    setFavs((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      writeJson(favKey, [...next]);
+      return next;
+    });
+  }, [favKey]);
 
   // Savatcha qatorlari — narx va jami (server bilan bir xil qoida)
   const rows = useMemo(() => cart.flatMap((line) => {
@@ -171,6 +241,7 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
   // Yetishmagan markirovka kodlari: majburiy rejimda to'lov yopiq, aks holda ogohlantirish
   const markMissing = rows.reduce((s, r) => s + r.missing, 0);
   const markBlocked = markingMode === 'require' && markMissing > 0;
+  const inCart = useMemo(() => new Map(cart.map((l) => [l.id, l.qty])), [cart]);
 
   const add = useCallback((p: PosProduct) => {
     setCart((prev) => {
@@ -182,6 +253,7 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
         setSel(i);
         return next;
       }
+      if (p.tracked && p.available <= 0) return prev;
       setSel(prev.length);
       // Kasrli birlikda qoldiq 1 dan kam bo'lishi mumkin (0,4 kg) — boricha
       return [...prev, { id: p.id, qty: p.tracked ? Math.min(1, p.available) : 1, price: '' }];
@@ -292,11 +364,56 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
     setCustomerName(''); setCustomerPhone(''); setNote(''); setWholesale(false);
   }, []);
 
+  const clearCart = useCallback(() => {
+    if (!cart.length || !window.confirm(k.clearConfirm)) return;
+    resetSale();
+    searchRef.current?.focus();
+  }, [cart.length, resetSale, k.clearConfirm]);
+
+  // ── Cheklar ──
+  const switchCheck = useCallback((id: string) => {
+    if (id === activeId) return;
+    const target = allChecks.find((c) => c.id === id);
+    if (!target) return;
+    setChecks(allChecks);
+    setActiveId(id);
+    loadCheck({ ...target, lines: target.lines.filter((l) => byId.has(l.id)) }); // qoldig'i tugaganlar tushadi
+    setPanel(null);
+    searchRef.current?.focus();
+  }, [activeId, allChecks, loadCheck, byId]);
+
+  const addCheck = useCallback(() => {
+    if (allChecks.length >= MAX_CHECKS) return;
+    const c = emptyCheck(Math.max(0, ...allChecks.map((x) => x.no)) + 1);
+    setChecks([...allChecks, c]);
+    setActiveId(c.id);
+    loadCheck(c);
+    setPanel(null);
+    searchRef.current?.focus();
+  }, [allChecks, loadCheck]);
+
+  /** Chekni yopish; faol bo'lsa — qo'shnisiga o'tiladi, hammasi yopilsa yangi «Chek 1» */
+  const dropCheck = useCallback((id: string, ask = true) => {
+    const c = allChecks.find((x) => x.id === id);
+    if (!c) return;
+    if (ask && c.lines.length && !window.confirm(k.closeCheckConfirm)) return;
+    const idx = allChecks.indexOf(c);
+    const rest = allChecks.filter((x) => x.id !== id);
+    const list = rest.length ? rest : [emptyCheck(1)];
+    setChecks(list);
+    if (id === activeId) {
+      const next = list[Math.min(idx, list.length - 1)];
+      setActiveId(next.id);
+      loadCheck(next);
+    }
+  }, [allChecks, activeId, loadCheck, k.closeCheckConfirm]);
+
   const canPay = cart.length > 0 && !pending && !missingPrice && total > 0 && !markBlocked;
-  const openPay = useCallback(() => { if (canPay) setPayOpen(true); }, [canPay]);
+  const openPay = useCallback((m: PayMethod = 'cash') => { if (canPay) { setPanel(null); setPayMethod(m); } }, [canPay]);
 
   const pay = useCallback((payment: PosPayment) => {
     if (!cart.length || pending || missingPrice || markBlocked) return;
+    const paidCheck = activeId;
     startTransition(async () => {
       const res = await posSaleAction({
         lines: rows.map((r) => ({
@@ -314,16 +431,17 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
       });
       if (res?.success) {
         setLastSaleIds(res.saleIds ?? []);
-        setPayOpen(false);
+        setPayMethod(null);
         if (res.done) setDone(res.done); else toast(res.success, 'success');
-        resetSale();
+        // To'langan chek yopiladi (yolg'iz bo'lsa — tozalanadi)
+        if (allChecks.length > 1) dropCheck(paidCheck, false); else resetSale();
         router.refresh();
         searchRef.current?.focus();
       } else if (res?.error) {
         toast(res.error, 'error');
       }
     });
-  }, [cart.length, pending, missingPrice, markBlocked, rows, wholesale, discountKind, discountValue, canDiscount, canEditPrice, customerName, customerPhone, note, resetSale, router]);
+  }, [cart.length, pending, missingPrice, markBlocked, activeId, rows, wholesale, discountKind, discountValue, canDiscount, canEditPrice, customerName, customerPhone, note, allChecks.length, dropCheck, resetSale, router]);
 
   /** «Nasiya / bank krediti»: savatcha va mijoz sotuv formasiga o'tadi — IMEI qayta kiritilmaydi */
   const handOff = useCallback(() => {
@@ -339,56 +457,26 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
     try { sessionStorage.setItem(POS_HANDOFF_KEY, JSON.stringify(h)); } catch { /* xotira yo'q — forma bo'sh ochiladi */ }
   }, [rows, total, customerName, customerPhone, note]);
 
-  const park = useCallback(() => {
-    if (!cart.length) return;
-    const entry: ParkedSale = {
-      id: `${Date.now()}`, at: Date.now(), lines: cart, wholesale, discountKind, discountValue, customerName, customerPhone, note,
-    };
-    const next = [entry, ...parked].slice(0, MAX_PARKED);
-    setParked(next);
-    writeParked(storageKey, next);
-    resetSale();
-    toast(k.parkedSaved, 'success');
-    searchRef.current?.focus();
-  }, [cart, wholesale, discountKind, discountValue, customerName, customerPhone, note, parked, storageKey, resetSale, k.parkedSaved]);
+  const openPanel = useCallback((p: Exclude<Panel, null>) => {
+    setPanel(p);
+    requestAnimationFrame(() => (p === 'customer' ? customerRef : p === 'discount' ? discountRef : null)?.current?.focus());
+  }, []);
 
-  const dropParked = useCallback((id: string) => {
-    const next = parked.filter((x) => x.id !== id);
-    setParked(next);
-    writeParked(storageKey, next);
-  }, [parked, storageKey]);
-
-  const restoreParked = useCallback((x: ParkedSale) => {
-    // Joriy savatcha bo'sh bo'lmasa — avval u ham kechiktiriladi (yo'qolmasin)
-    const rest = parked.filter((p) => p.id !== x.id);
-    const withCurrent = cart.length
-      ? [{ id: `${Date.now()}`, at: Date.now(), lines: cart, wholesale, discountKind, discountValue, customerName, customerPhone, note }, ...rest]
-      : rest;
-    setParked(withCurrent);
-    writeParked(storageKey, withCurrent);
-    // Qoldig'i tugagan mahsulotlar savatchadan tushadi
-    setCart(x.lines.filter((l) => byId.has(l.id)));
-    setWholesale(x.wholesale); setDiscountKind(x.discountKind); setDiscountValue(x.discountValue);
-    setCustomerName(x.customerName); setCustomerPhone(x.customerPhone); setNote(x.note);
-    setSel(-1);
-    setShowParked(false);
-  }, [parked, cart, wholesale, discountKind, discountValue, customerName, customerPhone, note, storageKey, byId]);
-
-  // Klaviatura: / qidiruv · J mijoz · K chegirma · L to'lash · O kechiktirish · ↑↓ qator · +/− son · Delete
+  // Klaviatura: / qidiruv · J mijoz · K chegirma · L to'lash · O yangi chek · ↑↓ qator · +/− son · Delete
   useEffect(() => {
-    if (payOpen || done) return; // oyna ochiq — o'z tugmalari bor
+    if (payMethod || done) return; // oyna ochiq — o'z tugmalari bor
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === 'Escape') { (document.activeElement as HTMLElement | null)?.blur(); setShowParked(false); return; }
+      if (e.key === 'Escape') { (document.activeElement as HTMLElement | null)?.blur(); setPanel(null); return; }
       if (isTyping(e.target)) return;
       // Pistolet skaner: fokus boshqa joyda bo'lsa ham raqamlar qidiruv katagiga tushadi
       if (gun && /^[0-9]$/.test(e.key)) { searchRef.current?.focus(); return; }
       const key = e.key.toLowerCase();
       if (key === '/') { e.preventDefault(); searchRef.current?.focus(); }
-      else if (key === 'j') { e.preventDefault(); customerRef.current?.focus(); }
-      else if (key === 'k' && canDiscount) { e.preventDefault(); discountRef.current?.focus(); }
+      else if (key === 'j') { e.preventDefault(); openPanel('customer'); }
+      else if (key === 'k' && canDiscount) { e.preventDefault(); openPanel('discount'); }
       else if (key === 'l') { e.preventDefault(); openPay(); }
-      else if (key === 'o') { e.preventDefault(); park(); }
+      else if (key === 'o') { e.preventDefault(); addCheck(); }
       else if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(cart.length - 1, s + 1)); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }
       else if ((e.key === '+' || e.key === '=') && sel >= 0) { e.preventDefault(); changeQty(sel, 1); }
@@ -397,11 +485,11 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cart.length, sel, canDiscount, openPay, park, changeQty, removeLine, payOpen, done, gun]);
+  }, [cart.length, sel, canDiscount, openPay, addCheck, openPanel, changeQty, removeLine, payMethod, done, gun]);
 
   function onSearchKey(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setHit((h) => Math.min(results.length - 1, h + 1)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setHit((h) => Math.max(0, h - 1)); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { if (searching) { e.preventDefault(); setHit((h) => Math.min(grid.length - 1, h + 1)); } }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { if (searching) { e.preventDefault(); setHit((h) => Math.max(0, h - 1)); } }
     else if (e.key === 'Enter') {
       e.preventDefault();
       // Pistolet skaner DataMatrix'ni shu katakka yozadi — GS1 kod (katta-kichik harf muhim, asl matn bilan)
@@ -409,18 +497,22 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
       const q = query.trim().toLowerCase();
       // Skaner: kod aniq mos kelsa — darhol savatchaga
       const exact = q ? products.find((p) => codeMatches(p.codes, query)) : undefined;
-      const pick = exact ?? results[hit];
+      const pick = exact ?? (q ? grid[hit] : undefined);
       if (pick) add(pick);
-      else if (gun && q) { toast(tr(k.scanNotFound, { code: query.trim() }), 'error'); setQuery(''); }
+      else if (q) { toast(tr(k.scanNotFound, { code: query.trim() }), 'error'); setQuery(''); }
     }
   }
 
   const lineDiscounts = allocateDiscount(rows.map((r) => r.total), discount);
   const kbd = (s: string) => <kbd className="pos-kbd" aria-hidden="true">{s}</kbd>;
+  const money = (n: number) => `${fmtMoney(n)} ${d.common.sum}`;
+  const methodLabel = (m: PayMethod) => d.sales.payMethods[m];
+  const unitLabel = (p: PosProduct) => (p.unit ? d.stock.fields.units[p.unit] : '');
 
   return (
     <div className="pos">
-      <section className="pos-main" aria-label={k.cart}>
+      {/* ── Chap: qidiruv, turkumlar, tovar to'ri ── */}
+      <section className="pos-main" aria-label={k.title}>
         <div className={`pos-search${gun ? ' is-gun' : ''}`}>
           <Icon name="search" size={18} />
           <input
@@ -428,37 +520,23 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
             type="search"
             value={query}
             onChange={(e) => { setQuery(e.target.value); setHit(0); }}
-            onKeyDown={(e) => { if (e.key === 'Escape' && cat) { e.preventDefault(); setCat(''); return; } onSearchKey(e); }}
+            onKeyDown={(e) => { if (e.key === 'Escape' && (query || cat)) { e.preventDefault(); if (query) setQuery(''); else setCat(''); return; } onSearchKey(e); }}
             placeholder={gun ? k.scanGunReady : k.searchPh}
             aria-label={k.searchPh}
+            aria-controls="pos-grid"
             autoComplete="off"
-            role="combobox"
-            aria-expanded={showResults}
-            aria-controls="pos-results"
           />
           <PosScanButton gunOn={gun} onGunChange={setGunMode} onCode={addByCode} />
-          {showResults && (
-            <ul className="pos-results" id="pos-results" role="listbox">
-              {results.length === 0 ? (
-                <li className="pos-res-empty">{k.noResults}</li>
-              ) : results.map((p, i) => (
-                <li key={p.id} role="option" aria-selected={i === hit}>
-                  <button type="button" className={`pos-res${i === hit ? ' is-hit' : ''}`} onMouseEnter={() => setHit(i)} onClick={() => add(p)}>
-                    <span className="pos-res-name">{p.name}<small>{p.codes[0]}</small></span>
-                    <span className="pos-res-meta">
-                      <b>{fmtMoney(unitPriceFor(p, wholesale))}</b>
-                      {!p.service && <small>{tr(k.left, { n: qtyWithUnit(p.available, p.unit, d.stock.fields.units) })}</small>}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
 
-        {catChips.length > 0 && (
+        {(catChips.length > 0 || favs.size > 0) && (
           <div className="pos-cats" role="group" aria-label={k.categories}>
             <button type="button" className="pos-cat" aria-pressed={!cat} onClick={() => { setCat(''); setHit(0); }}>{k.allCategories}</button>
+            {favs.size > 0 && (
+              <button type="button" className="pos-cat pos-cat--fav" aria-pressed={cat === '★'} onClick={() => { setCat(cat === '★' ? '' : '★'); setHit(0); }}>
+                <Icon name="star" size={14} />{k.favorites}
+              </button>
+            )}
             {catChips.map((c) => (
               <button
                 key={c.id}
@@ -473,120 +551,154 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
           </div>
         )}
 
-        <div className="pos-cart-head">
-          <h1 className="pos-title">{k.cart} <span className="pos-count">{rows.length}</span></h1>
-          <label className="pos-switch">
-            <input type="checkbox" checked={wholesale} onChange={(e) => setWholesale(e.target.checked)} />
-            <span className="pos-switch-ui" aria-hidden="true" />
-            {k.wholesale}
-          </label>
-          <button type="button" className="btn btn-ghost btn-sm pos-parked-btn" onClick={() => setShowParked((v) => !v)} aria-expanded={showParked}>
-            <Icon name="clock" size={15} />{k.parked}{parked.length > 0 && <b>{parked.length}</b>}
-          </button>
-        </div>
-
-        {showParked && (
-          <div className="pos-parked" role="region" aria-label={k.parked}>
-            {parked.length === 0 ? <p className="pos-muted">{k.parkedEmpty}</p> : (
-              <ul>
-                {parked.map((x) => {
-                  const sum = x.lines.reduce((s, l) => {
-                    const p = byId.get(l.id);
-                    return s + (p ? priceTimesQty(unitPriceFor(p, x.wholesale) || Number(l.price) || 0, l.qty) : 0);
-                  }, 0);
-                  return (
-                    <li key={x.id}>
-                      <span>
-                        <b>{x.customerName || new Date(x.at).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })}</b>
-                        <small>{tr(k.parkedMeta, { n: x.lines.length, sum: fmtMoney(sum) })}</small>
+        <div className="pos-grid-wrap">
+          {grid.length === 0 ? (
+            <div className="pos-empty"><b>{k.noResults}</b><span>{k.searchHint}</span></div>
+          ) : (
+            <ul className="pos-grid" id="pos-grid">
+              {grid.map((p, i) => {
+                const out = p.tracked && p.available <= 0;
+                const fav = favs.has(p.id);
+                const qty = inCart.get(p.id);
+                return (
+                  <li key={p.id} className={`pos-tile${searching && i === hit ? ' is-hit' : ''}${out ? ' is-out' : ''}${qty ? ' is-in' : ''}`}>
+                    <button type="button" className="pos-tile-btn" onClick={() => add(p)} disabled={out} onMouseEnter={() => searching && setHit(i)}>
+                      <span className="pos-tile-top">
+                        <Thumb p={p} />
+                        {!p.service && (
+                          <span className="pos-stock">{out ? k.outOfStock : qtyWithUnit(p.available, p.unit, d.stock.fields.units)}</span>
+                        )}
                       </span>
-                      <button type="button" className="btn btn-primary btn-sm" onClick={() => restoreParked(x)}>{k.restore}</button>
-                      <button type="button" className="btn btn-danger btn-sm" onClick={() => dropParked(x.id)} aria-label={k.remove}><Icon name="trash" size={14} /></button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <p className="pos-muted pos-small">{k.parkedLocal}</p>
-          </div>
-        )}
-
-        {rows.length === 0 ? (
-          <div className="pos-empty">
-            <b>{k.emptyCart}</b>
-            <span>{k.searchHint}</span>
-          </div>
-        ) : (
-          <ul className="pos-cart">
-            {rows.map((r, i) => (
-              <li key={r.line.id} className={`pos-line${i === sel ? ' is-sel' : ''}`} onClick={() => setSel(i)}>
-                <div className="pos-line-name">
-                  <b>{r.p.name}</b>
-                  <small>
-                    {r.p.codes[0]}
-                    {r.isWholesale && <span className="pos-tag">{k.wholesaleTag}</span>}
-                    {(r.p.marked || r.marks.length > 0) && (
-                      <span
-                        className={`pos-tag pos-mark${r.missing ? ' is-missing' : ''}`}
-                        title={r.marks.length ? r.marks.map((m) => m.serial).join(', ') : k.markScan}
-                      >
-                        {tr(k.markBadge, { n: r.marks.length, need: r.need })}
-                      </span>
-                    )}
-                  </small>
-                </div>
-                <div className={`pos-qty${r.badQty ? ' is-bad' : ''}`}>
-                  <button type="button" onClick={() => changeQty(i, -1)} aria-label={k.qtyDec}>−</button>
-                  {r.fractional ? (
-                    <input
-                      className="pos-qty-input"
-                      inputMode="decimal"
-                      value={r.line.qtyText ?? fmtQty(r.line.qty)}
-                      onChange={(e) => typeQty(i, e.target.value.replace(/[^\d.,]/g, ''))}
-                      onBlur={() => setCart((prev) => prev.map((l, idx) => idx === i && !r.badQty ? { ...l, qtyText: undefined } : l))}
-                      onClick={(e) => e.stopPropagation()}
-                      aria-label={`${k.qty}: ${r.p.name}`}
-                      aria-invalid={r.badQty || undefined}
-                      title={tr(k.qtyHint, { step: fmtQty(qtyStep(r.p.unit)) })}
-                    />
-                  ) : (
-                    <span aria-live="polite">{r.line.qty}</span>
-                  )}
-                  <button type="button" onClick={() => changeQty(i, 1)} aria-label={k.qtyInc} disabled={!r.p.tracked || r.line.qty >= r.p.available}>+</button>
-                  {r.fractional && <small className="pos-qty-unit">{d.stock.fields.units[r.p.unit as ProductUnit]}</small>}
-                </div>
-                {r.needsPrice || canEditPrice ? (
-                  <input
-                    className="pos-price-input"
-                    inputMode="numeric"
-                    value={r.line.price}
-                    placeholder={r.needsPrice ? k.priceNeeded : fmtMoney(r.unit)}
-                    aria-label={`${k.price}: ${r.p.name}`}
-                    onChange={(e) => setCart((prev) => prev.map((l, idx) => idx === i ? { ...l, price: e.target.value.replace(/\D/g, '') } : l))}
-                  />
-                ) : (
-                  <span className="pos-unit">{fmtMoney(r.unit)}</span>
-                )}
-                <span className="pos-line-total">
-                  {fmtMoney(r.total - (lineDiscounts[i] ?? 0))}
-                  {lineDiscounts[i] > 0 && <s>{fmtMoney(r.total)}</s>}
-                </span>
-                <button type="button" className="pos-del" onClick={(e) => { e.stopPropagation(); removeLine(i); }} aria-label={k.remove}>
-                  <Icon name="trash" size={16} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <div className="pos-keys" aria-label={k.keysTitle}>
-          <span>{kbd('↑')}{kbd('↓')} {k.keyNav}</span>
-          <span>{kbd('+')}{kbd('−')} {k.keyQty}</span>
-          <span>{kbd('Del')} {k.remove}</span>
+                      <b className="pos-tile-name">{p.name}</b>
+                      <small className="pos-tile-code">{p.codes[0] ?? ''}</small>
+                      <span className="pos-tile-price">{money(unitPriceFor(p, wholesale))}</span>
+                      {qty ? <span className="pos-tile-qty" aria-hidden="true">{fmtQty(qty)}</span> : null}
+                    </button>
+                    <button
+                      type="button"
+                      className={`pos-fav${fav ? ' is-on' : ''}`}
+                      onClick={() => toggleFav(p.id)}
+                      aria-pressed={fav}
+                      aria-label={fav ? k.favRemove : k.favAdd}
+                      title={fav ? k.favRemove : k.favAdd}
+                    >
+                      <Icon name="star" size={16} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {filtered.length > grid.length && (
+            <button type="button" className="btn btn-ghost btn-full pos-more-btn" onClick={() => setLimit((n) => n + GRID_PAGE)}>
+              {tr(k.showMore, { n: filtered.length - grid.length })}
+            </button>
+          )}
         </div>
       </section>
 
-      <aside className="pos-side">
+      {/* ── O'ng: savatcha ── */}
+      <aside className="pos-side" aria-label={k.cart}>
+        <header className="pos-cart-head">
+          <div className="pos-cart-title">
+            <h1>{k.cart} <span>({rows.length})</span></h1>
+            <small>{customerName.trim() ? `${customerName.trim()}${customerPhone ? ` · ${customerPhone}` : ''}` : shopName}</small>
+          </div>
+          <div className="pos-head-acts">
+            <button type="button" className={`pos-ib${customerName.trim() ? ' is-set' : ''}`} aria-pressed={panel === 'customer'} onClick={() => (panel === 'customer' ? setPanel(null) : openPanel('customer'))} title={`${k.customer} (J)`} aria-label={k.customer}>
+              <Icon name="user" size={18} />
+            </button>
+            {canDiscount && (
+              <button type="button" className={`pos-ib${discount > 0 ? ' is-set' : ''}`} aria-pressed={panel === 'discount'} onClick={() => (panel === 'discount' ? setPanel(null) : openPanel('discount'))} title={`${k.discount} (K)`} aria-label={k.discount}>
+                <Icon name="percent" size={18} />
+              </button>
+            )}
+            <button type="button" className={`pos-ib${wholesale || note ? ' is-set' : ''}`} aria-pressed={panel === 'more'} onClick={() => setPanel(panel === 'more' ? null : 'more')} title={k.more} aria-label={k.more}>
+              <Icon name="dots" size={18} />
+            </button>
+            <button type="button" className="pos-ib pos-ib--danger" onClick={clearCart} disabled={!cart.length} title={k.clear} aria-label={k.clear}>
+              <Icon name="trash" size={18} />
+            </button>
+          </div>
+        </header>
+
+        <div className="pos-checks" role="tablist" aria-label={k.cart}>
+          {allChecks.map((c) => (
+            <span key={c.id} className={`pos-check${c.id === activeId ? ' is-on' : ''}`}>
+              <button type="button" role="tab" aria-selected={c.id === activeId} onClick={() => switchCheck(c.id)}>
+                {tr(k.check, { n: c.no })}
+                {c.id !== activeId && c.lines.length > 0 && <i>{c.lines.length}</i>}
+              </button>
+              {allChecks.length > 1 && (
+                <button type="button" className="pos-check-x" onClick={() => dropCheck(c.id)} aria-label={`${k.closeCheck}: ${tr(k.check, { n: c.no })}`} title={k.closeCheck}>
+                  <Icon name="close" size={12} />
+                </button>
+              )}
+            </span>
+          ))}
+          {allChecks.length < MAX_CHECKS && (
+            <button type="button" className="pos-check-add" onClick={addCheck} title={`${k.addCheck} (O)`}>
+              <Icon name="plus" size={15} />{k.addCheck}
+            </button>
+          )}
+        </div>
+
+        {panel && (
+          <div className="pos-pop" role="region" aria-label={panel === 'customer' ? k.customer : panel === 'discount' ? k.discount : k.more}>
+            {panel === 'customer' && (
+              <>
+                <label className="pos-label" htmlFor="pos-customer">{k.customer} {kbd('J')}</label>
+                <input id="pos-customer" ref={customerRef} className="input" value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder={k.customerName} maxLength={100} autoComplete="off" />
+                <input className="input" type="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder={k.customerPhone} maxLength={30} inputMode="tel" autoComplete="off" aria-label={k.customerPhone} />
+              </>
+            )}
+            {panel === 'discount' && canDiscount && (
+              <>
+                <label className="pos-label" htmlFor="pos-discount">{k.discount} {kbd('K')}</label>
+                <div className="pos-discount">
+                  <input id="pos-discount" ref={discountRef} className="input" inputMode="numeric" value={discountValue} onChange={(e) => setDiscountValue(e.target.value.replace(/\D/g, ''))} placeholder={k.discountPh} />
+                  <div className="pos-seg" role="group" aria-label={k.discount}>
+                    <button type="button" aria-pressed={discountKind === 'percent'} onClick={() => setDiscountKind('percent')}>%</button>
+                    <button type="button" aria-pressed={discountKind === 'amount'} onClick={() => setDiscountKind('amount')}>{d.common.sum}</button>
+                  </div>
+                </div>
+                <div className="pos-presets">
+                  {DISCOUNT_PRESETS.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      aria-pressed={discountKind === 'percent' && discountValue === String(p)}
+                      onClick={() => { setDiscountKind('percent'); setDiscountValue(discountKind === 'percent' && discountValue === String(p) ? '' : String(p)); }}
+                    >
+                      {p}%
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {panel === 'more' && (
+              <>
+                <label className="pos-switch">
+                  <input type="checkbox" checked={wholesale} onChange={(e) => setWholesale(e.target.checked)} />
+                  <span className="pos-switch-ui" aria-hidden="true" />
+                  {k.wholesale}
+                </label>
+                <label className="pos-label" htmlFor="pos-note">{k.note}</label>
+                <input id="pos-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={k.notePh} maxLength={300} autoComplete="off" />
+                {lastSaleIds.length > 0 && (
+                  <a href={`/app/sales/receipt?ids=${lastSaleIds.join(',')}&print=1`} target="_blank" rel="noopener" className="pos-receipt">
+                    <Icon name="clipboard" size={16} />
+                    <span>{k.lastSale}</span>
+                    <b>{k.printReceipt}</b>
+                  </a>
+                )}
+                <Link href="/app/sales/new?payment=bank_credit" className="pos-other" onClick={handOff}>{k.otherPayments}<Icon name="arrowRight" size={14} /></Link>
+                <p className="pos-muted pos-small">{k.checksLocal}</p>
+              </>
+            )}
+          </div>
+        )}
+
         {noShift && (
           <Link href="/app/shifts" className="pos-warn">
             <Icon name="alert" size={16} />
@@ -595,81 +707,132 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
           </Link>
         )}
 
-        <div className="pos-card">
-          <label className="pos-label" htmlFor="pos-customer">{k.customer} {kbd('J')}</label>
-          <input id="pos-customer" ref={customerRef} className="input" value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder={k.customerName} maxLength={100} autoComplete="off" />
-          <input className="input" type="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder={k.customerPhone} maxLength={30} inputMode="tel" autoComplete="off" aria-label={k.customerPhone} />
+        <div className="pos-cart-body">
+          {rows.length === 0 ? (
+            <div className="pos-empty pos-empty--cart">
+              <Icon name="cart" size={28} />
+              <b>{k.emptyCart}</b>
+              <span>{k.searchHint}</span>
+            </div>
+          ) : (
+            <ul className="pos-cart">
+              {rows.map((r, i) => (
+                <li key={r.line.id} className={`pos-line${i === sel ? ' is-sel' : ''}`}>
+                  <button type="button" className="pos-line-main" onClick={() => setSel(i === sel ? -1 : i)} aria-expanded={i === sel}>
+                    <Thumb p={r.p} small />
+                    <span className="pos-line-name">
+                      <b>{r.p.name}</b>
+                      <small>
+                        {r.p.codes[0]}
+                        {r.isWholesale && <span className="pos-tag">{k.wholesaleTag}</span>}
+                        {(r.p.marked || r.marks.length > 0) && (
+                          <span
+                            className={`pos-tag pos-mark${r.missing ? ' is-missing' : ''}`}
+                            title={r.marks.length ? r.marks.map((m) => m.serial).join(', ') : k.markScan}
+                          >
+                            {tr(k.markBadge, { n: r.marks.length, need: r.need })}
+                          </span>
+                        )}
+                      </small>
+                    </span>
+                    <span className="pos-line-sum">
+                      <small>{fmtQty(r.line.qty)} {unitLabel(r.p) || ''} × {r.unit > 0 ? fmtMoney(r.unit) : '—'}</small>
+                      <b>
+                        {lineDiscounts[i] > 0 && <s>{fmtMoney(r.total)}</s>}
+                        {money(r.total - (lineDiscounts[i] ?? 0))}
+                      </b>
+                    </span>
+                  </button>
+                  {(i === sel || r.needsPrice || r.badQty) && (
+                    <div className="pos-line-edit">
+                      <div className={`pos-qty${r.badQty ? ' is-bad' : ''}`}>
+                        <button type="button" onClick={() => changeQty(i, -1)} aria-label={k.qtyDec}>−</button>
+                        {r.fractional ? (
+                          <input
+                            className="pos-qty-input"
+                            inputMode="decimal"
+                            value={r.line.qtyText ?? fmtQty(r.line.qty)}
+                            onChange={(e) => typeQty(i, e.target.value.replace(/[^\d.,]/g, ''))}
+                            onBlur={() => setCart((prev) => prev.map((l, idx) => idx === i && !r.badQty ? { ...l, qtyText: undefined } : l))}
+                            aria-label={`${k.qty}: ${r.p.name}`}
+                            aria-invalid={r.badQty || undefined}
+                            title={tr(k.qtyHint, { step: fmtQty(qtyStep(r.p.unit)) })}
+                          />
+                        ) : (
+                          <span aria-live="polite">{r.line.qty}</span>
+                        )}
+                        <button type="button" onClick={() => changeQty(i, 1)} aria-label={k.qtyInc} disabled={!r.p.tracked || r.line.qty >= r.p.available}>+</button>
+                        {r.fractional && <small className="pos-qty-unit">{unitLabel(r.p)}</small>}
+                      </div>
+                      {(r.needsPrice || canEditPrice) && (
+                        <input
+                          className="pos-price-input"
+                          inputMode="numeric"
+                          value={r.line.price}
+                          placeholder={r.needsPrice ? k.priceNeeded : fmtMoney(r.unit)}
+                          aria-label={`${k.price}: ${r.p.name}`}
+                          onChange={(e) => setCart((prev) => prev.map((l, idx) => idx === i ? { ...l, price: e.target.value.replace(/\D/g, '') } : l))}
+                        />
+                      )}
+                      <button type="button" className="pos-del" onClick={() => removeLine(i)} aria-label={k.remove} title={k.remove}>
+                        <Icon name="trash" size={16} />
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
-        {canDiscount && (
-          <div className="pos-card">
-            <label className="pos-label" htmlFor="pos-discount">{k.discount} {kbd('K')}</label>
-            <div className="pos-discount">
-              <input id="pos-discount" ref={discountRef} className="input" inputMode="numeric" value={discountValue} onChange={(e) => setDiscountValue(e.target.value.replace(/\D/g, ''))} placeholder={k.discountPh} />
-              <div className="pos-seg" role="group" aria-label={k.discount}>
-                <button type="button" aria-pressed={discountKind === 'percent'} onClick={() => setDiscountKind('percent')}>%</button>
-                <button type="button" aria-pressed={discountKind === 'amount'} onClick={() => setDiscountKind('amount')}>{d.common.sum}</button>
-              </div>
+        <footer className="pos-foot">
+          {(discount > 0 || markMissing > 0) && (
+            <div className="pos-foot-sums">
+              {discount > 0 && (
+                <>
+                  <div className="pos-sum"><span>{k.subtotal}</span><b>{money(subtotal)}</b></div>
+                  <div className="pos-sum pos-sum--disc"><span>{k.discount}</span><b>− {money(discount)}</b></div>
+                </>
+              )}
+              {markMissing > 0 && (
+                <p className={`pos-mark-warn${markBlocked ? ' is-block' : ''}`} role="status">
+                  <Icon name="alert" size={15} />
+                  <span>{tr(markBlocked ? k.markMissingRequire : k.markMissingWarn, { n: markMissing })}</span>
+                </p>
+              )}
             </div>
-            <div className="pos-presets">
-              {DISCOUNT_PRESETS.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  aria-pressed={discountKind === 'percent' && discountValue === String(p)}
-                  onClick={() => { setDiscountKind('percent'); setDiscountValue(discountKind === 'percent' && discountValue === String(p) ? '' : String(p)); }}
-                >
-                  {p}%
+          )}
+          <div className="pos-foot-bar">
+            <div className="pos-methods" role="group" aria-label={k.keyPay}>
+              {QUICK_METHODS.map(({ m, glyph }) => (
+                <button key={m} type="button" className={`pos-mb${m === 'cash' ? ' is-main' : ''}`} onClick={() => openPay(m)} disabled={!canPay} title={methodLabel(m)} aria-label={methodLabel(m)}>
+                  {glyph ? <b>{glyph}</b> : <Icon name="wallet" size={19} />}
                 </button>
               ))}
+              <button type="button" className="pos-mb" onClick={() => openPay()} disabled={!canPay} title={k.payMore} aria-label={k.payMore}>
+                <Icon name="grid" size={18} />
+              </button>
             </div>
+            <button type="button" className="pos-pay-btn" onClick={() => openPay()} disabled={!canPay} title={`${k.pay} (L)`}>
+              <span className="pos-pay-lbl">{k.pay}</span>
+              <b>{money(total)}</b>
+            </button>
           </div>
-        )}
-
-        <div className="pos-card">
-          <label className="pos-label" htmlFor="pos-note">{k.note}</label>
-          <input id="pos-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={k.notePh} maxLength={300} autoComplete="off" />
-        </div>
-
-        <div className="pos-pay">
-          {lastSaleIds.length > 0 && (
-            <a href={`/app/sales/receipt?ids=${lastSaleIds.join(',')}&print=1`} target="_blank" rel="noopener" className="pos-receipt">
-              <Icon name="clipboard" size={16} />
-              <span>{k.lastSale}</span>
-              <b>{k.printReceipt}</b>
-            </a>
-          )}
-          <div className="pos-sum"><span>{k.subtotal}</span><b>{fmtMoney(subtotal)} {d.common.sum}</b></div>
-          {discount > 0 && <div className="pos-sum pos-sum--disc"><span>{k.discount}</span><b>− {fmtMoney(discount)} {d.common.sum}</b></div>}
-          {markMissing > 0 && (
-            <p className={`pos-mark-warn${markBlocked ? ' is-block' : ''}`} role="status">
-              <Icon name="alert" size={15} />
-              <span>{tr(markBlocked ? k.markMissingRequire : k.markMissingWarn, { n: markMissing })}</span>
-            </p>
-          )}
-          <button type="button" className="pos-pay-btn" onClick={openPay} disabled={!canPay}>
-            <span>{k.pay} {kbd('L')}</span>
-            <b>{fmtMoney(total)} {d.common.sum}</b>
-          </button>
-          <span className="pos-muted pos-small pos-center">{k.cashOnly}</span>
-          <button type="button" className="btn btn-ghost btn-full" onClick={park} disabled={!rows.length || pending}>
-            {k.park} {kbd('O')}
-          </button>
-          <Link href="/app/sales/new?payment=bank_credit" className="pos-other" onClick={handOff}>{k.otherPayments}<Icon name="arrowRight" size={14} /></Link>
-        </div>
+        </footer>
       </aside>
 
-      {payOpen && (
+      {payMethod && (
         <PosPayModal
           total={total}
           pending={pending}
           lineCount={rows.length}
           canInstallment={canInstallment}
+          initialMethod={payMethod}
           customerName={customerName}
           customerPhone={customerPhone}
           onCustomerName={setCustomerName}
           onCustomerPhone={setCustomerPhone}
-          onCancel={() => setPayOpen(false)}
+          onCancel={() => setPayMethod(null)}
           onConfirm={pay}
         />
       )}
@@ -680,6 +843,8 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
           onClose={() => { setDone(null); searchRef.current?.focus(); }}
         />
       )}
+      {/* Joriy chek raqami ekran o'quvchilar uchun */}
+      <span className="sr-only" aria-live="polite">{tr(k.check, { n: activeNo })}</span>
     </div>
   );
 }

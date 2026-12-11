@@ -24,7 +24,7 @@ export default async function PosPage() {
 
   const [products, canDiscount, canEditPrice, openShift, cats, settings] = await Promise.all([
     Product.find({ ...branchFilter(user), status: 'in_stock' })
-      .select('name imei barcode productId salePrice wholesalePrice trackQuantity quantity soldQuantity status unit categoryId kind bundleItems marked')
+      .select('name imei barcode productId salePrice wholesalePrice trackQuantity quantity soldQuantity status unit categoryId kind bundleItems marked photoUrl')
       .sort({ name: 1 })
       .limit(POS_PRODUCT_LIMIT)
       .lean(),
@@ -52,6 +52,7 @@ export default async function PosPage() {
     categoryId: p.categoryId ? String(p.categoryId) : undefined,
     service: p.kind === 'service' || undefined,
     marked: (p.kind ?? 'goods') === 'goods' && !!p.marked ? true : undefined,
+    photo: p.photoUrl || undefined,
   }));
 
   return (

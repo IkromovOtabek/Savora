@@ -606,6 +606,20 @@ export const uz = {
     markScan: 'Markirovka kodini skanerlang',
     markMissingRequire: "Markirovkali tovarga {n} ta kod yetishmaydi — har donasining DataMatrix kodini skanerlang.",
     markMissingWarn: "{n} ta markirovka kodi skanerlanmagan. Onlayn-kassa bunday tovarga chek chiqarmaydi.",
+    /** Yangi kassa ko'rinishi: tovar to'ri, cheklar, pastki to'lov paneli */
+    favorites: 'Sevimlilar',
+    favAdd: "Sevimlilarga qo'shish",
+    favRemove: 'Sevimlilardan olish',
+    showMore: "Yana ko'rsatish ({n})",
+    check: 'Chek {n}',
+    addCheck: "Chek qo'shish",
+    closeCheck: 'Chekni yopish',
+    closeCheckConfirm: 'Bu chekda tovar bor. Chek yopilsinmi?',
+    clearConfirm: 'Savatcha tozalansinmi?',
+    more: 'Boshqa',
+    payMore: "Barcha to'lov usullari",
+    outOfStock: 'Tugagan',
+    checksLocal: "Ochiq cheklar faqat shu qurilmada saqlanadi, mahsulot band qilinmaydi.",
   },
 
   /** Markirovka: server xatolari (posSaleAction) va do'kon sozlamasi (Sozlamalar → Markirovka) */
@@ -1851,6 +1865,20 @@ export const ru: typeof uz = {
     markScan: 'Отсканируйте код маркировки',
     markMissingRequire: 'Маркируемому товару не хватает кодов: {n} — отсканируйте DataMatrix каждой единицы.',
     markMissingWarn: 'Не отсканировано кодов маркировки: {n}. Онлайн-касса не выдаст чек на такой товар.',
+    /** Новый вид кассы: сетка товаров, чеки, нижняя панель оплаты */
+    favorites: 'Избранное',
+    favAdd: 'В избранное',
+    favRemove: 'Убрать из избранного',
+    showMore: 'Показать ещё ({n})',
+    check: 'Чек {n}',
+    addCheck: 'Добавить чек',
+    closeCheck: 'Закрыть чек',
+    closeCheckConfirm: 'В этом чеке есть товары. Закрыть чек?',
+    clearConfirm: 'Очистить корзину?',
+    more: 'Ещё',
+    payMore: 'Все способы оплаты',
+    outOfStock: 'Нет в наличии',
+    checksLocal: 'Открытые чеки хранятся только на этом устройстве, товар не резервируется.',
   },
 
   marking: {
