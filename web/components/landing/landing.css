@@ -76,6 +76,7 @@
 
 /* ---------- tugmalar (iOS: tekis, bosilganda xiralashadi) ---------- */
 .lp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 14px; padding: 13px 20px; font-weight: 600; font-size: 1rem; text-decoration: none; border: 0; transition: opacity .15s, background .15s; white-space: nowrap; }
+button.lp-btn { font-family: inherit; cursor: pointer; }
 .lp-btn:active { opacity: .55; }
 .lp-btn:focus-visible { outline: 3px solid var(--lp-brS); outline-offset: 2px; }
 .lp-btn--f { background: var(--lp-br); color: #fff; }
@@ -328,6 +329,8 @@
 .lp-foot h4 { font-size: .85rem; color: var(--lp-ink3); font-weight: 600; margin: 0 0 10px; }
 .lp-foot a { display: block; color: var(--lp-ink2); text-decoration: none; padding: 3px 0; }
 .lp-foot a:hover { color: var(--lp-br); }
+.lp-foot .lp-foot-link { display: block; padding: 3px 0; border: 0; background: none; font: inherit; color: var(--lp-ink2); cursor: pointer; text-align: left; }
+.lp-foot .lp-foot-link:hover { color: var(--lp-br); }
 .lp-foot-bot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 34px; padding-top: 20px; border-top: .5px solid var(--lp-sep); color: var(--lp-ink3); font-size: .9rem; }
 @media (max-width: 720px) { .lp-foot-grid { grid-template-columns: 1fr 1fr; } }
 
@@ -408,3 +411,4 @@
 .lp-dl-card .lp-btn { justify-self: start; margin-top: 6px; }
 .lp-dl-card .lp-btn[aria-disabled="true"] { cursor: default; color: var(--lp-ink3); }
 @media (max-width: 560px) { .lp-dl { grid-template-columns: 1fr; } .lp-dl-card .lp-btn { justify-self: stretch; } }
+

@@ -1,0 +1,55 @@
+/* ===== «Demo olish» modal formasi (components/landing/DemoRequest.tsx) — body'ga portal; landing.css dan tashqarida ham ishlaydi ===== */
+.lp-dm {
+  --dm-card: #fff; --dm-ink: #1d1f24; --dm-lbl: #5d626d; --dm-in: #eff0f2; --dm-ph: #a3a7b0; --dm-br: #0a5cff; --dm-sep: rgba(0, 0, 0, .07);
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; overflow-y: auto;
+  background: rgba(13, 21, 38, .45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  font-family: var(--font-sans); animation: lp-dm-fade .2s ease-out;
+}
+.dark .lp-dm { --dm-card: #121d35; --dm-ink: #eef2fb; --dm-lbl: rgba(220, 228, 245, .7); --dm-in: rgba(255, 255, 255, .07); --dm-ph: rgba(220, 228, 245, .38); --dm-br: #3d7dff; --dm-sep: rgba(255, 255, 255, .1); background: rgba(0, 0, 0, .6); }
+.lp-dm-card {
+  position: relative; width: 100%; max-width: 560px; padding: 56px 40px 52px; border-radius: 40px; background: var(--dm-card); color: var(--dm-ink);
+  box-shadow: 0 30px 80px -20px rgba(13, 21, 38, .35); animation: lp-dm-in .28s cubic-bezier(.2, .8, .2, 1);
+}
+.lp-dm-x { position: absolute; top: 18px; right: 18px; width: 38px; height: 38px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--dm-in); color: var(--dm-lbl); cursor: pointer; }
+.lp-dm-x:hover { color: var(--dm-ink); }
+.lp-dm-h { margin: 0 auto 36px; max-width: 420px; text-align: center; font-size: 26px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; color: var(--dm-ink); }
+.lp-dm-h span { color: var(--dm-br); }
+.lp-dm-form { max-width: 384px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+.lp-dm-f { display: flex; flex-direction: column; gap: 10px; }
+.lp-dm-f > span { font-size: 14px; font-weight: 600; color: var(--dm-lbl); }
+.lp-dm-f input, .lp-dm-f select {
+  width: 100%; height: 54px; padding: 0 18px; border: 0; border-radius: 16px; background: var(--dm-in); color: var(--dm-ink);
+  font: inherit; font-size: 15px; outline: none; transition: box-shadow .15s;
+}
+.lp-dm-f input::placeholder { color: var(--dm-ph); }
+.lp-dm-f input:focus, .lp-dm-f select:focus { box-shadow: inset 0 0 0 2px var(--dm-br); }
+.lp-dm-tel { display: flex; align-items: stretch; height: 54px; border-radius: 16px; background: var(--dm-in); overflow: hidden; }
+.lp-dm-tel:focus-within { box-shadow: inset 0 0 0 2px var(--dm-br); }
+.lp-dm-cc { display: flex; align-items: center; gap: 6px; padding: 0 14px 0 18px; font-size: 15px; font-weight: 500; color: var(--dm-lbl); border-right: 1px solid var(--dm-sep); white-space: nowrap; }
+.lp-dm-cc svg { opacity: .6; }
+.lp-dm-tel input { flex: 1; min-width: 0; height: 100%; background: transparent; border-radius: 0; font-variant-numeric: tabular-nums; }
+.lp-dm-tel input:focus { box-shadow: none; }
+.lp-dm-sel { position: relative; }
+.lp-dm-sel select { appearance: none; -webkit-appearance: none; padding-right: 46px; cursor: pointer; }
+.lp-dm-sel select:invalid { color: var(--dm-ph); }
+.lp-dm-sel option { color: #1d1f24; }
+.lp-dm-sel svg { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); color: var(--dm-lbl); pointer-events: none; }
+.lp-dm-err { margin: -4px 0 0; font-size: 14px; color: #d93a3a; text-align: center; }
+.lp-dm-btn {
+  margin-top: 16px; height: 66px; border: 0; border-radius: 18px; background: var(--dm-br); color: #fff; font: inherit; font-size: 17px; font-weight: 600;
+  cursor: pointer; transition: filter .15s, transform .1s;
+}
+.lp-dm-btn:hover { filter: brightness(1.08); }
+.lp-dm-btn:active { transform: scale(.99); }
+.lp-dm-btn:disabled { opacity: .7; cursor: progress; }
+.lp-dm-done { max-width: 384px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.lp-dm-done .lp-dm-h { margin-bottom: 10px; }
+.lp-dm-done .lp-dm-btn { width: 100%; }
+.lp-dm-ok { width: 64px; height: 64px; margin-bottom: 20px; border-radius: 50%; display: grid; place-items: center; background: rgba(23, 128, 76, .12); color: #17804c; }
+.lp-dm-p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--dm-lbl); }
+@keyframes lp-dm-fade { from { opacity: 0; } }
+@keyframes lp-dm-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+@media (max-width: 560px) {
+  .lp-dm-card { padding: 48px 20px 28px; border-radius: 28px; }
+  .lp-dm-h { font-size: 22px; margin-bottom: 28px; }
+}

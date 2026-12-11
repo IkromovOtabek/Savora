@@ -17,6 +17,7 @@ import { pushDeviceSchema, IPushDevice } from './models/master/PushDevice';
 import { marketListingSchema, IMarketListing } from './models/master/MarketListing';
 import { buyerSchema, IBuyer } from './models/master/Buyer';
 import { tgSignupSchema, ITgSignup } from './models/master/TgSignup';
+import { demoRequestSchema, IDemoRequest } from './models/master/DemoRequest';
 import { marketOrderSchema, IMarketOrder } from './models/master/MarketOrder';
 
 /** Master DB modellari (Organization, SuperAdmin, Review) */
@@ -80,8 +81,12 @@ export async function getMasterModels() {
   const TgSignup =
     (conn.models.TgSignup as Model<ITgSignup>) ||
     conn.model<ITgSignup>('TgSignup', tgSignupSchema);
+  // Landing «Demo olish» so'rovlari (app/actions/demoRequest.ts)
+  const DemoRequest =
+    (conn.models.DemoRequest as Model<IDemoRequest>) ||
+    conn.model<IDemoRequest>('DemoRequest', demoRequestSchema);
   return {
     conn, Organization, SuperAdmin, PlatformSettings, Review, PaymentRequest, SiteVisit, ImeiBlacklist, BarcodeCatalog,
-    TelegramAccount, UserDirectory, SecurityEvent, SystemLog, CronRun, PushDevice, MarketListing, Buyer, MarketOrder, TgSignup,
+    TelegramAccount, UserDirectory, SecurityEvent, SystemLog, CronRun, PushDevice, MarketListing, Buyer, MarketOrder, TgSignup, DemoRequest,
   };
 }

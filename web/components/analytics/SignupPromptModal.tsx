@@ -1,8 +1,8 @@
 'use client';
 
-import Link from 'next/link';
+import { useState } from 'react';
 import Icon from '@/components/icons/Icon';
-import { LOCALHOST_LINKS } from '@/lib/urls';
+import { DemoRequestModal } from '@/components/landing/DemoRequest';
 import { useDict } from '@/lib/i18n/client';
 
 interface Props {
@@ -13,6 +13,9 @@ interface Props {
 export default function SignupPromptModal({ open, onClose }: Props) {
   const d = useDict();
   const t = d.landing.signupPrompt;
+  // Ro'yxatdan o'tish o'rniga — «Demo olish» so'rov formasi
+  const [demo, setDemo] = useState(false);
+  if (demo) return <DemoRequestModal onClose={() => { setDemo(false); onClose(); }} />;
   if (!open) return null;
 
   return (
@@ -35,10 +38,10 @@ export default function SignupPromptModal({ open, onClose }: Props) {
             ))}
           </ul>
           <div className="signup-prompt-actions">
-            <Link href={LOCALHOST_LINKS.register} className="btn btn-primary btn-with-icon">
+            <button type="button" className="btn btn-primary btn-with-icon" onClick={() => setDemo(true)}>
               <Icon name="signup" size={16} />
-              {t.start}
-            </Link>
+              {d.landing.demoForm.button}
+            </button>
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               {t.later}
             </button>

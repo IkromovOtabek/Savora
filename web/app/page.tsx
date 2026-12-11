@@ -5,7 +5,6 @@ import { getCurrentUser } from '@/lib/auth';
 import { superDashboardUrl } from '@/lib/urls';
 import { getEffectivePlanPresets } from '@/lib/platformSettings';
 import { getLatestReviews } from '@/lib/reviews';
-import { LOCALHOST_LINKS } from '@/lib/urls';
 import { BUSINESS_TYPES, BUSINESS_TYPE_IDS, TERMS } from '@/lib/businessTypes';
 import { presetFor } from '@/lib/businessPresets';
 import { PQ294_MAX_MONTHS, PQ294_MAX_BHM, PQ294_MAX_AMOUNT, PQ294_MAX_EXTRA_PCT_YEAR } from '@/lib/pq294';
@@ -15,6 +14,7 @@ import { tr, fmtDayMonth } from '@/lib/i18n/fmt';
 import Icon from '@/components/icons/Icon';
 import ProductShowcase from '@/components/landing/ProductShowcase';
 import Faq from '@/components/landing/Faq';
+import DemoRequest from '@/components/landing/DemoRequest';
 import { PlanCycleScope, PlanCyclePrice } from '@/components/landing/PlanCycle';
 import { RotatingWord, HeroStage, CountUp } from '@/components/landing/HeroMotion';
 import ThemeToggle from '@/components/ThemeToggle';
@@ -145,7 +145,7 @@ export default async function LandingPage() {
               <span className="lp-market-lbl">{d.ecom.landingButton}</span>
             </Link>
             <Link href="/login" className="lp-btn lp-btn--t lp-btn--sm">{d.common.login}</Link>
-            <Link href={LOCALHOST_LINKS.register} className="lp-btn lp-btn--f lp-btn--sm">{L.nav.start}</Link>
+            <DemoRequest className="lp-btn lp-btn--f lp-btn--sm" />
           </div>
         </div>
       </header>
@@ -161,7 +161,7 @@ export default async function LandingPage() {
             </h1>
             <p className="lp-sub">{L.hero.sub}</p>
             <div className="lp-cta">
-              <Link href={LOCALHOST_LINKS.register} className="lp-btn lp-btn--f lp-btn--lg">{L.hero.ctaStart}</Link>
+              <DemoRequest className="lp-btn lp-btn--f lp-btn--lg" />
               <a href="#demo" className="lp-btn lp-btn--g lp-btn--lg">{L.hero.ctaDemo}</a>
             </div>
             <div className="lp-stats">
@@ -420,7 +420,7 @@ export default async function LandingPage() {
                   <div className="lp-plan-desc">{p.desc}</div>
                   <PlanCyclePrice monthlyPrice={p.monthlyPrice} />
                   <ul>{p.feats.map((ft) => <li key={ft}><Svg size={16}>{P.check}</Svg>{ft}</li>)}</ul>
-                  <Link href={LOCALHOST_LINKS.register} className={`lp-btn ${p.featured ? 'lp-btn--w' : 'lp-btn--f'}`}>{L.plans.tryFree}</Link>
+                  <DemoRequest className={`lp-btn ${p.featured ? 'lp-btn--w' : 'lp-btn--f'}`} />
                 </div>
               ))}
             </div>
@@ -463,7 +463,7 @@ export default async function LandingPage() {
             <svg className="lp-girih" viewBox="0 0 600 600" aria-hidden="true"><defs><pattern id="lp-cta-p" width="75" height="75" patternUnits="userSpaceOnUse"><g fill="none" stroke="currentColor" strokeWidth="1.2"><rect x="17.5" y="17.5" width="40" height="40" /><rect x="17.5" y="17.5" width="40" height="40" transform="rotate(45 37.5 37.5)" /><circle cx="37.5" cy="37.5" r="9" /></g></pattern></defs><rect width="600" height="600" fill="url(#lp-cta-p)" /></svg>
             <h2>{L.cta.title}</h2>
             <p>{tr(L.cta.lead, { days: TRIAL_DAYS })}</p>
-            <div className="lp-ctab-row"><Link href={LOCALHOST_LINKS.register} className="lp-btn lp-btn--w lp-btn--lg">{L.cta.register}</Link><Link href="/contact" className="lp-btn lp-btn--ghost lp-btn--lg">{L.cta.demo}</Link></div>
+            <div className="lp-ctab-row"><DemoRequest className="lp-btn lp-btn--w lp-btn--lg" /></div>
           </div>
         </div>
       </section>
@@ -476,7 +476,7 @@ export default async function LandingPage() {
               <Link href="/" className="lp-brand"><BrandMark size={32} /><Wordmark height={16} /></Link>
               <p style={{ color: 'var(--lp-ink2)', maxWidth: 300, marginTop: 12 }}>{L.footer.tagline}</p>
             </div>
-            <div><h4>{L.footer.product}</h4><a href="#imkoniyatlar">{L.nav.features}</a><a href="#tariflar">{L.nav.plans}</a><a href="#sohalar">{L.footer.sectors}</a><a href="#qoidalar-2027">{L.footer.rules}</a><a href="#ilova">{L.mobileApp.eyebrow}</a><Link href={LOCALHOST_LINKS.register}>{L.footer.trial}</Link></div>
+            <div><h4>{L.footer.product}</h4><a href="#imkoniyatlar">{L.nav.features}</a><a href="#tariflar">{L.nav.plans}</a><a href="#sohalar">{L.footer.sectors}</a><a href="#qoidalar-2027">{L.footer.rules}</a><a href="#ilova">{L.mobileApp.eyebrow}</a><DemoRequest className="lp-foot-link" /></div>
             <div><h4>{L.footer.company}</h4><Link href="/contact">{L.public.contact}</Link><Link href="/help">{L.public.helpCenter}</Link></div>
             <div><h4>{L.footer.docs}</h4><Link href="/terms">{L.public.terms}</Link><Link href="/privacy">{L.public.privacy}</Link></div>
           </div>
