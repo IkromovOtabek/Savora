@@ -17,6 +17,7 @@ import { supplierSchema, ISupplier, supplierEntrySchema, ISupplierEntry } from '
 import { cashShiftSchema, ICashShift } from './models/tenant/CashShift';
 import { stockAdjustmentSchema, IStockAdjustment } from './models/tenant/StockAdjustment';
 import { financeCategorySchema, IFinanceCategory } from './models/tenant/FinanceCategory';
+import { moneyAccountSchema, IMoneyAccount } from './models/tenant/MoneyAccount';
 import { roleSchema, IRole } from './models/tenant/Role';
 import { shopSettingsSchema, IShopSettings } from './models/tenant/ShopSettings';
 import { productCategorySchema, IProductCategory } from './models/tenant/ProductCategory';
@@ -34,7 +35,7 @@ import { pieceworkEntrySchema, IPieceworkEntry } from './models/tenant/Piecework
 import { notificationSchema, INotification } from './models/tenant/Notification';
 import { reservationSchema, IReservation } from './models/tenant/Reservation';
 
-const TENANT_MODELS_VERSION = 26;
+const TENANT_MODELS_VERSION = 27;
 
 type TenantModelsMap = Map<string, ReturnType<typeof registerModels>>;
 const globalForTenant = global as unknown as { _savdoproTenantCache?: TenantModelsMap };
@@ -78,6 +79,8 @@ function registerModels(conn: import('mongoose').Connection) {
     (conn.models.StockAdjustment as Model<IStockAdjustment>) || conn.model<IStockAdjustment>('StockAdjustment', stockAdjustmentSchema);
   const FinanceCategory =
     (conn.models.FinanceCategory as Model<IFinanceCategory>) || conn.model<IFinanceCategory>('FinanceCategory', financeCategorySchema);
+  const MoneyAccount =
+    (conn.models.MoneyAccount as Model<IMoneyAccount>) || conn.model<IMoneyAccount>('MoneyAccount', moneyAccountSchema);
   const Role = (conn.models.Role as Model<IRole>) || conn.model<IRole>('Role', roleSchema);
   const ShopSettings = (conn.models.ShopSettings as Model<IShopSettings>) || conn.model<IShopSettings>('ShopSettings', shopSettingsSchema);
   const ProductCategory =
@@ -105,7 +108,7 @@ function registerModels(conn: import('mongoose').Connection) {
   // Ilova ichidagi bildirishnomalar (lib/notify.ts)
   const Notification =
     (conn.models.Notification as Model<INotification>) || conn.model<INotification>('Notification', notificationSchema);
-  return { conn, User, Branch, Product, Customer, Sale, CreditBank, BankReceipt, CashFlow, Transfer, AuditLog, LedgerEntry, Task, AiReport, Supplier, SupplierEntry, CashShift, StockAdjustment, FinanceCategory, Role, ShopSettings, ProductCategory, Brand, Hall, Table, KitchenStation, Order, PrintJob, Reservation, Recipe, ProductionOrder, GoodsReceipt, PurchaseOrder, PieceworkEntry, Notification };
+  return { conn, User, Branch, Product, Customer, Sale, CreditBank, BankReceipt, CashFlow, Transfer, AuditLog, LedgerEntry, Task, AiReport, Supplier, SupplierEntry, CashShift, StockAdjustment, FinanceCategory, Role, ShopSettings, ProductCategory, Brand, Hall, Table, KitchenStation, Order, PrintJob, Reservation, Recipe, ProductionOrder, GoodsReceipt, PurchaseOrder, PieceworkEntry, Notification, MoneyAccount };
 }
 
 /**

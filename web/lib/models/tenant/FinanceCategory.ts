@@ -13,6 +13,8 @@ export interface IFinanceCategory {
    * Yo'q bo'lsa (eski yozuv) — `categoryInProfit` qoidasi: tizim toifalari va «Investitsiya» — yo'q, qolgani — ha.
    */
   inProfit?: boolean;
+  /** Sub manbalar (Kassa / bank formasida toifa ichidan tanlanadi) */
+  subs?: string[];
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -24,6 +26,7 @@ export const financeCategorySchema = new Schema<IFinanceCategory>(
     active: { type: Boolean, default: true },
     system: { type: Boolean, default: false },
     inProfit: { type: Boolean },
+    subs: { type: [{ type: String, trim: true, maxlength: 60 }], default: undefined },
   },
   { timestamps: true, collection: 'finance_categories' }
 );
@@ -36,6 +39,12 @@ export const SHIFT_WITHDRAW_CATEGORY = 'Kassadan olindi';
 
 /** Sotuv bekor qilinganda mijozga qaytarilgan pul — kassadan chiqim, foyda emas (sotuv o'zi hisobotdan chiqadi) */
 export const SALE_CANCEL_CATEGORY = 'Sotuv bekor qilindi';
+
+/**
+ * Hisoblar o'rtasida o'tkazma (perekit) — Kassa / bank. Toifa hujjati YARATILMAYDI: foyda hisobi faqat
+ * mavjud toifalarni sanaydi (lib/monitoring), shuning uchun o'tkazma foydaga ta'sir qilmaydi.
+ */
+export const TRANSFER_CATEGORY = "Hisoblar o'rtasida o'tkazma";
 
 /** Egasining kiritgan puli — kirim, lekin foyda emas */
 export const INVESTMENT_CATEGORY = 'Investitsiya';

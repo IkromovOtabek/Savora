@@ -76,6 +76,16 @@ export const TENANT_MODULES: Record<FeatureKey, FeatureModule> = {
     adminOnly: true,
     defaultByPlan: { free: false, starter: false, pro: true, business: true, custom: true },
   },
+  kassaBank: {
+    key: 'kassaBank',
+    label: 'Kassa / bank',
+    description: "Naqd, plastik va bank hisoblari qoldig'i, kirim-chiqim jurnali, hisoblar o'rtasida o'tkazma",
+    route: '/app/finance/kassa-bank',
+    category: 'boshqaruv',
+    adminOnly: true,
+    defaultByPlan: { free: false, starter: false, pro: false, business: false, custom: false },
+    allowedByPlan: { free: false, starter: false, pro: true, business: true, custom: true },
+  },
   monitoring: {
     key: 'monitoring',
     label: 'Hisobot',

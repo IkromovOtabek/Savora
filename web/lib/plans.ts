@@ -90,6 +90,16 @@ export function fmtPlanPrice(n: number, labels?: { free?: string; sum?: string }
 }
 
 /**
+ * Do'konning oylik to'lov matni — tarifni hisobga oladi: «Bepul» faqat bepul tarifda.
+ * Pulli tarifda summa 0 bo'lsa «0 so'm» (ilgari «Bepul» chiqib, tarif «Pro» bo'lsa ham bepul deb ko'rinardi).
+ */
+export function fmtOrgPrice(tier: string, amount: number, labels?: { free?: string; sum?: string }): string {
+  if (tier === 'free') return labels?.free ?? 'Bepul';
+  if (!(amount > 0)) return `0 ${labels?.sum ?? 'so\'m'}`;
+  return fmtPlanPrice(amount, labels);
+}
+
+/**
  * Oldindan to'lov chegirmasi. YAGONA MANBA: ro'yxatdan o'tishdagi tarif kartasi, obuna to'lovi formasi va
  * to'lov so'rovi tekshiruvi shundan oladi. Super admin oylik narxni o'zgartirsa — summalar o'zi qayta hisoblanadi.
  *   12 oy va undan ko'p — «2 oy bepul» (12 oy = 10 oy narxi); 6 oy va undan ko'p — 10% chegirma.

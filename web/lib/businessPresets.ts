@@ -19,7 +19,7 @@ const SMART: Partial<Record<FeatureKey, boolean>> = { ai: true, tasks: true };
 
 export const BUSINESS_FEATURE_PRESETS: Record<BusinessType, Partial<Record<FeatureKey, boolean>>> = {
   general: { ...SMART },
-  phone_shop: { ...SMART, nasiya: true, variant: true, creditKassa: true, transferred: true },
+  phone_shop: { ...SMART, nasiya: true, variant: true, creditKassa: true, transferred: true, kassaBank: true },
   electronics: { ...SMART, nasiya: true, variant: true, creditKassa: true, transferred: true, inventory: true },
   furniture: { ...SMART, nasiya: true, variant: true, creditKassa: true, mediaUpload: true },
   clothing: { ...SMART, nasiya: false, variant: false, creditKassa: false, inventory: true, mediaUpload: true },

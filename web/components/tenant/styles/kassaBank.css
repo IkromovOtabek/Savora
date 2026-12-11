@@ -1,0 +1,175 @@
+/* ════════════════════════════════════════════════════════════
+   MOLIYA → KASSA / BANK — qoldiqlar, kartalar, forma, jurnal
+   Prefiks: kb-   ·   Faqat globals.css tokenlari
+   ════════════════════════════════════════════════════════════ */
+
+.kb-page { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.kb-num { font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
+.kb-in { color: var(--accent); }
+.kb-out { color: var(--danger); }
+.kb-mut { color: var(--ink-3); }
+.kb-card { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); min-width: 0; }
+
+.kb-head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.kb-pill-btn {
+  display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: var(--r-pill);
+  padding: 9px 16px; background: var(--fill); color: var(--ink-1); font: inherit; font-size: 14px; font-weight: 600;
+  text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.kb-pill-btn:hover { background: var(--brand-soft); color: var(--brand); }
+
+/* ── Davr ── */
+.kb-period { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; }
+.kb-period-l { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.kb-period label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-3); }
+.kb-period input[type="date"] {
+  border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; font: inherit; font-size: 14px;
+  background: var(--surface); color: var(--ink-1);
+}
+.kb-chip {
+  border: 1px solid var(--border); border-radius: var(--r-pill); padding: 6px 13px; background: var(--surface);
+  color: var(--ink-1); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; text-decoration: none;
+}
+.kb-chip[aria-pressed="true"], .kb-chip[aria-current="page"] { background: var(--ink-1); border-color: var(--ink-1); color: var(--surface); }
+.kb-period-range { font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.kb-btn {
+  border: 1px solid var(--border); border-radius: 10px; padding: 7px 14px; background: var(--surface); color: var(--ink-1);
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+
+/* ── Qoldiqlar jadvali ── */
+.kb-bal { overflow-x: auto; }
+.kb-bal table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.kb-bal th, .kb-bal td { padding: 10px 14px; border-bottom: 1px solid var(--sep); text-align: right; white-space: nowrap; }
+.kb-bal th { font-size: 12.5px; font-weight: 600; color: var(--ink-3); }
+.kb-bal th:first-child, .kb-bal td:first-child { text-align: left; position: sticky; left: 0; background: var(--surface); border-right: 1px solid var(--sep); }
+.kb-bal tr:last-child td { border-bottom: 0; }
+.kb-bal .kb-bal-total { font-weight: 700; }
+.kb-bal tr.kb-bal-main td { background: var(--warn-soft); font-weight: 700; font-size: 15px; }
+.kb-bal tr.kb-bal-main td:first-child { background: color-mix(in srgb, var(--warn-soft) 100%, var(--surface)); }
+.kb-bal-sep { color: var(--ink-4, var(--ink-3)); opacity: .6; margin: 0 4px; }
+.kb-hint { display: inline-flex; vertical-align: middle; color: var(--ink-3); margin-left: 4px; cursor: help; }
+
+/* ── Kirim / Chiqim / Sof oqim ── */
+.kb-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.kb-stat { position: relative; padding: 16px 18px; border: 1px solid transparent; }
+.kb-stat--out, .kb-stat--neg { border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+.kb-stat-l { font-size: 14px; color: var(--ink-2); }
+.kb-stat-v { margin-top: 12px; font-size: clamp(24px, 3vw, 38px); font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+.kb-stat-s { margin-top: 6px; font-size: 13px; color: var(--ink-3); }
+.kb-stat-ic {
+  position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; border-radius: 10px;
+  display: grid; place-items: center; background: var(--accent-soft); color: var(--accent);
+}
+.kb-stat--out .kb-stat-ic, .kb-stat--neg .kb-stat-ic { background: var(--danger-soft); color: var(--danger); }
+
+/* ── Forma + kategoriyalar ── */
+.kb-entry { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.kb-form { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 14px; }
+.kb-h { margin: 0; font-size: 16px; font-weight: 700; }
+.kb-toggles { display: flex; flex-wrap: wrap; gap: 10px; }
+.kb-seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; border: 1px solid var(--border); }
+.kb-seg button {
+  display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 9px; padding: 7px 12px;
+  background: transparent; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+}
+.kb-seg button[aria-checked="true"] { background: var(--ink-1); color: var(--surface); font-weight: 600; }
+.kb-seg--type button[aria-checked="true"][data-k="expense"] { background: var(--danger-fill); color: #fff; }
+.kb-seg--type button[aria-checked="true"][data-k="income"] { background: var(--accent-fill); color: #fff; }
+.kb-seg--type button[aria-checked="true"][data-k="transfer"] { background: var(--brand-fill); color: #fff; }
+.kb-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; }
+.kb-span2 { grid-column: span 2; }
+.kb-span3 { grid-column: 1 / -1; }
+.kb-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.kb-field > label { font-size: 13px; font-weight: 600; color: var(--ink-2); display: flex; justify-content: space-between; gap: 6px; }
+.kb-field > input, .kb-field > select, .kb-field > textarea, .kb-sum input {
+  width: 100%; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 15px;
+  background: var(--surface); color: var(--ink-1); min-width: 0;
+}
+.kb-field small { font-size: 12px; color: var(--ink-3); }
+.kb-field-links { display: flex; gap: 12px; font-size: 12px; }
+.kb-field-links a { color: var(--ink-3); text-decoration: none; }
+.kb-field-links a:hover { color: var(--brand); }
+.kb-sum { position: relative; }
+.kb-sum input { padding-right: 46px !important; }
+.kb-sum span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--ink-3); pointer-events: none; }
+.kb-form-foot { border-top: 1px solid var(--sep); padding-top: 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.kb-save {
+  border: 0; border-radius: var(--r-pill); padding: 11px 22px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+  background: var(--danger-fill); color: #fff; box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--danger) 70%, transparent);
+}
+.kb-save[data-k="income"] { background: var(--accent-fill); box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--accent) 70%, transparent); }
+.kb-save[data-k="transfer"] { background: var(--brand-fill); box-shadow: var(--shadow-brand); }
+.kb-save:disabled { opacity: .5; cursor: not-allowed; }
+.kb-msg { font-size: 13px; }
+.kb-msg--err { color: var(--danger); }
+.kb-msg--ok { color: var(--accent); }
+
+.kb-cats { padding: 18px 20px; }
+.kb-cats ul { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.kb-cats li { display: flex; justify-content: space-between; gap: 12px; font-size: 14.5px; }
+.kb-cats li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── Jurnal ── */
+.kb-jhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.kb-jtitle { margin: 0; font-size: 16px; font-weight: 700; }
+.kb-jtitle small { font-weight: 500; color: var(--ink-3); font-size: 14px; margin-left: 4px; }
+.kb-filters { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.kb-frow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kb-frow > b { width: 44px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
+.kb-check {
+  display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--border); border-radius: 10px;
+  padding: 6px 12px; font-size: 14px; cursor: pointer; background: var(--surface); user-select: none;
+}
+.kb-check input { margin: 0; }
+.kb-check--on { border-color: var(--ink-1); }
+.kb-tseg { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 2px; }
+.kb-tseg button { border: 0; border-radius: 8px; padding: 5px 12px; background: transparent; font: inherit; font-size: 14px; cursor: pointer; color: var(--ink-1); }
+.kb-tseg button[aria-pressed="true"] { background: var(--ink-1); color: var(--surface); font-weight: 600; }
+.kb-search { flex: 1 1 220px; max-width: 320px; border: 1px solid var(--border); border-radius: 10px; padding: 7px 12px; font: inherit; font-size: 14px; background: var(--surface); color: var(--ink-1); }
+
+.kb-table-wrap { overflow: auto; max-height: 72vh; }
+.kb-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.kb-table th {
+  position: sticky; top: 0; z-index: 1; background: var(--surface); text-align: left; font-size: 13px; font-weight: 600;
+  padding: 11px 12px; border-bottom: 1px solid var(--sep); white-space: nowrap;
+}
+.kb-table td { padding: 10px 12px; border-bottom: 1px solid var(--sep); vertical-align: middle; }
+.kb-table th.kb-c-in, .kb-table td.kb-c-in { background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface)); text-align: right; }
+.kb-table th.kb-c-out, .kb-table td.kb-c-out { background: color-mix(in srgb, var(--danger-soft) 70%, var(--surface)); text-align: right; }
+.kb-table td.kb-c-no { color: var(--ink-3); text-align: center; width: 40px; }
+.kb-table tr.kb-row--cancel td { color: var(--ink-3); }
+.kb-table tr.kb-row--cancel .kb-amt { text-decoration: line-through; }
+.kb-table tr.kb-row--auto td:not(.kb-c-in):not(.kb-c-out) { background: color-mix(in srgb, var(--fill) 35%, var(--surface)); }
+.kb-badge { display: inline-block; border-radius: var(--r-pill); padding: 2px 10px; font-size: 12.5px; font-weight: 600; border: 1px solid transparent; }
+.kb-badge--cash { background: var(--gold-soft); color: var(--warn); border-color: color-mix(in srgb, var(--gold) 45%, transparent); }
+.kb-badge--card { background: var(--brand-soft); color: var(--brand); }
+.kb-badge--bank { background: var(--accent-soft); color: var(--accent); }
+.kb-badge--cancel { background: var(--fill); color: var(--ink-2); }
+.kb-badge--cancel::before { content: "● "; font-size: 9px; vertical-align: middle; }
+.kb-note { max-width: 260px; font-size: 13px; }
+.kb-note-cancel { color: var(--danger); display: block; margin-top: 2px; }
+.kb-act { border: 0; background: transparent; color: var(--ink-3); cursor: pointer; padding: 4px; border-radius: 8px; }
+.kb-act:hover { background: var(--danger-soft); color: var(--danger); }
+.kb-empty { padding: 32px; text-align: center; color: var(--ink-3); }
+
+.kb-dialog { border: 0; border-radius: 18px; padding: 20px; width: min(460px, calc(100vw - 32px)); background: var(--surface); color: var(--ink-1); box-shadow: var(--shadow-lg); }
+.kb-dialog::backdrop { background: var(--overlay); }
+.kb-dialog form { display: flex; flex-direction: column; gap: 12px; }
+.kb-dialog p { margin: 0; font-size: 13px; color: var(--ink-3); }
+
+/* ── Hisoblar, oy oxiri ── */
+.kb-acc-list { display: flex; flex-direction: column; }
+.kb-acc { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto auto; gap: 10px; align-items: end; padding: 12px 16px; border-bottom: 1px solid var(--sep); }
+.kb-acc:last-child { border-bottom: 0; }
+.kb-tag { font-size: 11.5px; font-weight: 600; color: var(--ink-3); background: var(--fill); border-radius: var(--r-pill); padding: 2px 8px; margin-left: 6px; }
+
+@media (max-width: 1100px) {
+  .kb-entry { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .kb-cards { grid-template-columns: 1fr; }
+  .kb-grid { grid-template-columns: 1fr; }
+  .kb-span2 { grid-column: auto; }
+  .kb-acc { grid-template-columns: 1fr 1fr; }
+}

@@ -27,7 +27,7 @@ export async function shiftTotalsNow(
   const from = new Date(shift.openedAt);
   const [sales, flows] = await Promise.all([
     m.Sale.find({ branchId: shift.branchId, $or: [{ 'payments.paidAt': { $gte: from } }, { 'returns.returnedAt': { $gte: from } }] }).lean(),
-    m.CashFlow.find({ branchId: shift.branchId, createdAt: { $gte: from } }).select('type amount createdAt').lean(),
+    m.CashFlow.find({ branchId: shift.branchId, accountId: null, createdAt: { $gte: from } }).select('type amount createdAt').lean(),
   ]);
   return computeShiftTotals(sales, flows, shift.openingCash, from, now);
 }

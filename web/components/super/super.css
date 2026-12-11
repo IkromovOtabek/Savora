@@ -707,3 +707,19 @@ a.sa-cell:active, label.sa-cell:active { background: var(--sa-fill); }
 /* ── Xavfli zona (do'konni o'chirish) ─────────────────── */
 .sa-danger-lead { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-1); text-wrap: pretty; }
 .sa-btn--strong { background: var(--sa-bad); color: #fff; }
+
+/* ── Obunani uzaytirish oynasi (OrgExtendButton) ── */
+.sa-dialog { border: 0; border-radius: 18px; padding: 20px; width: min(520px, calc(100vw - 32px)); background: var(--sa-card); color: var(--ink-1); box-shadow: 0 24px 60px rgba(0, 0, 0, .28); }
+.sa-dialog::backdrop { background: rgba(10, 14, 24, .45); }
+.sa-dialog-h { display: grid; gap: 2px; }
+.sa-dialog-h b { font-size: 18px; }
+.sa-dialog-h small { color: var(--ink-3); font-size: 13px; }
+.sa-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.sa-chip { display: inline-grid; justify-items: start; gap: 1px; border: 0; border-radius: 12px; padding: 8px 14px; background: var(--sa-fill); color: var(--ink-1); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.sa-chip small { font-size: 11.5px; font-weight: 500; color: var(--ink-3); }
+.sa-chip[aria-pressed="true"] { background: var(--brand); color: var(--sa-on-brand); }
+.sa-chip[aria-pressed="true"] small { color: inherit; opacity: .85; }
+.sa-chip--input { display: inline-flex; align-items: center; gap: 8px; cursor: default; font-weight: 500; }
+.sa-chip--input input { width: 56px; border: 0; border-radius: 8px; padding: 4px 6px; background: var(--sa-card); font: inherit; color: inherit; }
+.sa-facts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.sa-title-actions { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }

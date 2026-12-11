@@ -62,6 +62,8 @@ export async function loadBranchCash(
     // Bekor qilingan (yangi tartib) — to'lovlari realizatsiya, qaytarilgani CashFlow chiqimida
     m.Sale.find({ ...KASSA_SALE_FILTER, ...branchMatch }).select('branchId status cancelledAt paymentType payments returns').lean(),
     m.CashFlow.aggregate<{ _id: { branchId: unknown; type: string }; total: number }>([
+      // Faqat Naqd yozuvlari: bank/plastik hisobiga yozilgan kirim-chiqim (Kassa / bank, accountId bor) naqd emas
+      { $match: { accountId: null } },
       ...(branchIds ? [{ $match: { branchId: { $in: branchIds.map((id) => new Types.ObjectId(id)) } } }] : []),
       { $group: { _id: { branchId: '$branchId', type: '$type' }, total: { $sum: '$amount' } } },
     ]),

@@ -65,6 +65,9 @@ export async function updateOrganization(orgId: string, input: UpdateOrganizatio
   if (input.phone !== undefined) org.phone = input.phone.trim() || undefined;
   if (input.status !== undefined) org.status = input.status;
   if (input.expiresAt !== undefined) org.expiresAt = input.expiresAt;
+  // Muddati tugagan do'konga kelajak sana qo'yilsa — avtomatik «faol» (aks holda formada holat «Muddati tugagan»
+  // qolib, sana uzaygan bo'lsa ham do'kon yopiq turardi). «To'xtatilgan» — faqat qo'lda ochiladi.
+  if (org.status === 'expired' && new Date(org.expiresAt).getTime() > Date.now()) org.status = 'active';
 
   if (input.planTier !== undefined) {
     const tier = parsePlanTier(input.planTier);

@@ -28,9 +28,13 @@ export interface CashFlowEntryInput {
   /** Izoh (bo'sh — toifa nomi) */
   description?: string;
   branchId?: string;
-  source: 'finance' | 'quick' | 'branch' | 'mobile';
+  source: 'finance' | 'quick' | 'branch' | 'mobile' | 'kassaBank';
   /** Audit izohiga qo'shimcha (masalan « (mobil)») */
   via?: string;
+  /** Yozuv sanasi (Kassa / bank formasi). Bugundan boshqa kun bo'lsa — smenaga bog'lanmaydi */
+  at?: Date;
+  /** Qo'shimcha maydonlar (sub manba, kontragent, kirim hujjati) — lib/models/tenant/CashFlow */
+  extra?: { subCategory?: string; counterparty?: string; supplierId?: string; goodsReceiptId?: string };
 }
 
 export async function recordCashFlow(
@@ -60,7 +64,8 @@ export async function recordCashFlow(
   }
 
   // Filial kassasida ochiq smena — yozuv smenaga; chiqim kassadagi puldan oshmasin
-  const shift = branchId ? await m.CashShift.findOne({ branchId, status: 'open' }).lean() : null;
+  const backdated = !!input.at && new Date(input.at).toDateString() !== new Date().toDateString();
+  const shift = branchId && !backdated ? await m.CashShift.findOne({ branchId, status: 'open' }).lean() : null;
   if (shift && type === 'expense') {
     const { current } = await shiftTotalsNow(m, shift);
     if (amount > current) return { ok: false, error: { code: 'opTooMuch', current } };
@@ -73,6 +78,8 @@ export async function recordCashFlow(
       ...(category ? { category } : {}),
       ...(branchId ? { branchId } : {}),
       ...(shift ? { shiftId: shift._id } : {}),
+      ...(input.at ? { createdAt: input.at } : {}),
+      ...Object.fromEntries(Object.entries(input.extra ?? {}).filter(([, v]) => !!v)),
     });
     await recordAudit(user, {
       action: type === 'income' ? 'finance.income' : 'finance.expense',

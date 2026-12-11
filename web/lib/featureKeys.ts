@@ -5,6 +5,8 @@ export const FEATURE_KEYS = [
   'variant',
   'creditKassa',
   'kirimChiqim',
+  // Moliya → «Kassa / bank»: hisoblar (Naqd, Plastik, banklar) qoldig'i, jurnal, perekit — telefon do'konida standart
+  'kassaBank',
   'monitoring',
   'products',
   'inventory',

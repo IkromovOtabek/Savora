@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { getMasterModels } from '@/lib/masterDb';
 import { explainOrgFeatures, resolveOrgFeatures } from '@/lib/features';
 import { isBusinessType } from '@/lib/businessTypes';
-import { resolveOrgPlan, fmtPlanPrice } from '@/lib/plans';
+import { resolveOrgPlan, fmtOrgPrice } from '@/lib/plans';
 import { getEffectivePlanPresets } from '@/lib/platformSettings';
 import { getOrgAdminCredentials, getOrgDisplayStatus } from '@/lib/organizations';
 import { getDict } from '@/lib/i18n/server';
@@ -15,6 +15,7 @@ import OrgTabs from '@/components/super/OrgTabs';
 import Icon, { type IconName } from '@/components/icons/Icon';
 import OrgPermissionsMatrix from '@/components/super/OrgPermissionsMatrix';
 import OrgDeleteZone from '@/components/super/OrgDeleteZone';
+import OrgExtendButton from '@/components/super/OrgExtendButton';
 import { Alert, OrgStatusPill, PageTitle } from '@/components/super/ui';
 import { daysUntilExpiry } from '@/lib/models/master/Organization';
 
@@ -66,8 +67,12 @@ export default async function OrgDetailPage({
   const status = getOrgDisplayStatus(org);
   const daysLeft = daysUntilExpiry(org);
   // Tarif tanlanganda formadagi limit/narx shu standartdan to'ldiriladi (Super Admin «Tariflar» sozlamalari bilan)
+  const effectivePresets = Object.values(await getEffectivePlanPresets());
+  const extendTiers = effectivePresets
+    .filter((p): p is typeof p & { tier: Exclude<typeof p.tier, 'custom'> } => p.tier !== 'custom')
+    .map((p) => ({ tier: p.tier, monthlyPrice: p.monthlyPrice }));
   const planDefaults = Object.fromEntries(
-    Object.values(await getEffectivePlanPresets()).map((p) => [
+    effectivePresets.map((p) => [
       p.tier,
       { maxFilial: p.maxFilial, maxUsers: p.maxUsers, monthlyPayment: p.monthlyPrice },
     ]),
@@ -79,13 +84,26 @@ export default async function OrgDetailPage({
         back={{ href: '/super', label: s.orgs.title }}
         title={org.name}
         sub={<>{typeLabel} · {org.slug}</>}
-        actions={<OrgStatusPill status={{ key: status.key, label: s.status[status.key] }} />}
+        actions={
+          <span className="sa-title-actions">
+            <OrgStatusPill status={{ key: status.key, label: s.status[status.key] }} />
+            <OrgExtendButton
+              orgId={String(org._id)}
+              currentTier={plan.tier}
+              expiresAt={new Date(org.expiresAt).toISOString()}
+              expired={status.key === 'expired'}
+              tiers={extendTiers}
+            />
+          </span>
+        }
       />
+
+      {status.key === 'expired' && <Alert tone="warn">{s.extend.expiredLead}</Alert>}
 
       {/* Asosiy faktlar — bir qarashda: tarif, to'lov, muddat, limitlar */}
       <dl className="sa-facts">
-        <div><dt>{t.plan}</dt><dd>{d.catalog.planTiers[plan.tier]}</dd></div>
-        <div><dt>{t.monthlyPayment}</dt><dd>{fmtPlanPrice(plan.monthlyPayment, { free: s.free, sum: d.common.sum })}</dd></div>
+        <div><dt>{t.plan}</dt><dd>{d.catalog.planTiers[plan.tier]}</dd>{org.plan?.isTrial && <small>{s.trial}</small>}</div>
+        <div><dt>{t.monthlyPayment}</dt><dd>{fmtOrgPrice(plan.tier, plan.monthlyPayment, { free: s.free, sum: d.common.sum })}</dd></div>
         <div className={daysLeft < 0 ? 'is-bad' : daysLeft <= 7 ? 'is-warn' : undefined}>
           <dt>{t.subscriptionUntil}</dt>
           <dd>{new Date(org.expiresAt).toLocaleDateString('uz-UZ')}</dd>

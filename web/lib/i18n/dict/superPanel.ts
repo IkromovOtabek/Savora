@@ -249,6 +249,26 @@ export const uz = {
     mustChangeTag: 'parol almashtirilishi kerak',
   },
 
+  extend: {
+    button: 'Muddatni uzaytirish',
+    title: 'Obunani uzaytirish',
+    sub: "Qancha muddatga va qaysi tarifda — bitta amal",
+    expiredLead: "Obuna muddati tugagan — do'kon yopiq. Uzaytiring va tarifni tanlang.",
+    months: 'Muddat',
+    monthsN: '{n} oy',
+    customMonths: 'Boshqa (oy)',
+    plan: 'Tarif',
+    newDate: 'Yangi muddat',
+    price: "To'lov summasi",
+    submit: 'Uzaytirish',
+    saving: 'Saqlanmoqda…',
+    cancel: 'Bekor qilish',
+    note: "Holat «Faol» bo'ladi, sinov belgisi olinadi. Tarif almashsa — limit, narx va modullar yangi tarif standartiga o'tadi.",
+    monthsInvalid: "Muddat 1 dan 24 oygacha bo'lishi kerak.",
+    customViaForm: "«Kelishuv» tarifi — «Sozlamalar» formasida (kelishuv matni bilan).",
+    done: "Obuna {months} oyga uzaytirildi — {date} gacha.",
+  },
+
   orgDelete: {
     title: "Do'konni o'chirish",
     sub: 'Xavfli amal — qaytarib bo\'lmaydi',
@@ -714,6 +734,26 @@ export const ru: typeof uz = {
     shownOnce: 'Новый пароль виден только сейчас — отправьте владельцу.',
     failed: 'Не удалось сохранить. Попробуйте ещё раз.',
     mustChangeTag: 'нужно сменить пароль',
+  },
+
+  extend: {
+    button: 'Продлить подписку',
+    title: 'Продление подписки',
+    sub: 'На какой срок и по какому тарифу — одним действием',
+    expiredLead: 'Подписка истекла — магазин закрыт. Продлите и выберите тариф.',
+    months: 'Срок',
+    monthsN: '{n} мес.',
+    customMonths: 'Другое (мес.)',
+    plan: 'Тариф',
+    newDate: 'Новый срок',
+    price: 'Сумма оплаты',
+    submit: 'Продлить',
+    saving: 'Сохранение…',
+    cancel: 'Отмена',
+    note: 'Статус станет «Активен», пробный режим снимается. При смене тарифа лимиты, цена и модули переходят на стандарт нового тарифа.',
+    monthsInvalid: 'Срок должен быть от 1 до 24 месяцев.',
+    customViaForm: 'Тариф «Индивидуальный» — через форму «Настройки» (с текстом договорённости).',
+    done: 'Подписка продлена на {months} мес. — до {date}.',
   },
 
   orgDelete: {

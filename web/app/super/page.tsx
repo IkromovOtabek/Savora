@@ -4,7 +4,7 @@ import { getMasterModels } from '@/lib/masterDb';
 import { getOrgDisplayStatus } from '@/lib/organizations';
 import { isOrganizationActive, isTrialActive, daysUntilExpiry } from '@/lib/models/master/Organization';
 import { isBusinessType } from '@/lib/businessTypes';
-import { resolveOrgPlan, fmtPlanPrice, type PlanTier } from '@/lib/plans';
+import { resolveOrgPlan, fmtOrgPrice, type PlanTier } from '@/lib/plans';
 import { getDict } from '@/lib/i18n/server';
 import { tr } from '@/lib/i18n/fmt';
 import Icon from '@/components/icons/Icon';
@@ -64,7 +64,7 @@ export default async function SuperDashboard({ searchParams }: { searchParams: P
       typeLabel: d.catalog.businessTypes[isBusinessType(org.businessType) ? org.businessType : 'general'].label,
       planLabel: d.catalog.planTiers[plan.tier as PlanTier] ?? org.plan.tier,
       isTrial: Boolean(org.plan?.isTrial),
-      price: fmtPlanPrice(plan.monthlyPayment, priceLabels),
+      price: fmtOrgPrice(plan.tier, plan.monthlyPayment, priceLabels),
       status: { key: st.key, label: s.status[st.key] },
       expires: fmtDate(org.expiresAt),
     };
@@ -104,7 +104,7 @@ export default async function SuperDashboard({ searchParams }: { searchParams: P
                 <Avatar name={org.name} />
                 <span className="sa-cell-t">
                   <b>{org.name}{org.plan?.isTrial ? ` · ${s.trial}` : ''}</b>
-                  <small>{org.slug} · {fmtDate(org.expiresAt)} · {fmtPlanPrice(resolveOrgPlan(org).monthlyPayment, priceLabels)}{s.perMonth}</small>
+                  <small>{org.slug} · {fmtDate(org.expiresAt)} · {(() => { const p = resolveOrgPlan(org); return fmtOrgPrice(p.tier, p.monthlyPayment, priceLabels); })()}{s.perMonth}</small>
                 </span>
                 <Pill tone={days <= 2 ? 'bad' : 'warn'}>{days === 0 ? d.common.today : tr(d.common.nDays, { n: days })}</Pill>
                 <Chevron />
