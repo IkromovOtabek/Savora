@@ -102,6 +102,21 @@
       ],
       "port": 8081,
       "autoPort": false
+    },
+    {
+      "name": "restoran-dizayn",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "3130",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "marketing/dizayn/restoran-landing"
+      ],
+      "port": 3130,
+      "autoPort": false
     }
   ]
 }

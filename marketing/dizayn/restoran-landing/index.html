@@ -1,0 +1,823 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Savora · Restoran sahifasi — 5 ta dizayn shabloni</title>
+<style>
+@font-face{font-family:Jakarta;src:url(fonts/plus-jakarta-sans-latin.woff2) format('woff2');font-weight:400 800;unicode-range:U+0000-00FF,U+02BB-02BC,U+2000-206F,U+2191,U+2193,U+2212}
+@font-face{font-family:Jakarta;src:url(fonts/plus-jakarta-sans-latin-ext.woff2) format('woff2');font-weight:400 800;unicode-range:U+0100-02BA,U+02BD-02C5,U+1E00-1E9F,U+20A0-20C4}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:Jakarta,system-ui,-apple-system,sans-serif;color:#0E1726;background:#fff;-webkit-font-smoothing:antialiased;line-height:1.5}
+a{color:inherit;text-decoration:none}
+button{font:inherit;border:0;cursor:pointer;background:none;color:inherit}
+:root{--blue:#1A5FE0;--blue2:#2F6BFF;--sky:#2CC3FF;--night:#0A1122;--green:#12B76A;--red:#F04438;--amber:#FFA800;--violet:#7A5AF8}
+
+/* ───────── Shablon almashtirgich ───────── */
+.switcher{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:100;display:flex;gap:4px;padding:5px;border-radius:999px;background:rgba(14,23,38,.86);backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.08)}
+.switcher button{color:#C7D0E0;font-size:13px;font-weight:600;padding:9px 15px;border-radius:999px;white-space:nowrap}
+.switcher button b{color:#7F8BA3;font-weight:700;margin-right:6px}
+.switcher button.on{background:#fff;color:#0E1726}
+.switcher button.on b{color:var(--blue)}
+.variant{display:none}
+.variant.on{display:block;overflow-x:clip}
+
+/* ───────── Umumiy elementlar ───────── */
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+.logo{display:inline-flex;align-items:center;gap:10px;font-weight:800;font-size:20px;letter-spacing:-.02em}
+.logo svg{width:26px;height:auto}
+.btn{display:inline-flex;align-items:center;gap:9px;height:52px;padding:0 24px;border-radius:999px;font-weight:700;font-size:15px;transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-1px)}
+.btn svg{width:18px;height:18px}
+.btn-blue{background:var(--blue);color:#fff;box-shadow:0 8px 24px rgba(26,95,224,.35)}
+.btn-ghost-d{background:rgba(255,255,255,.07);color:#fff;border:1px solid rgba(255,255,255,.14)}
+.btn-ghost-l{background:#fff;color:#0E1726;border:1px solid #E3E8F1}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px}
+.ico{width:20px;height:20px;flex:none}
+.num{font-variant-numeric:tabular-nums}
+.soon{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#FFF4DB;color:#B26B00;margin-left:6px;vertical-align:2px}
+
+/* Telefon maketi */
+.phone{width:280px;height:572px;border-radius:46px;background:#0B0F19;padding:10px;box-shadow:0 40px 80px rgba(5,10,30,.45),inset 0 0 0 2px #2A3040;position:relative;flex:none}
+.phone::before{content:"";position:absolute;top:18px;left:50%;transform:translateX(-50%);width:92px;height:26px;border-radius:20px;background:#000;z-index:3}
+.screen{width:100%;height:100%;border-radius:37px;overflow:hidden;background:#F4F6FB;color:#0E1726;position:relative;font-size:12px}
+.sbar{display:flex;justify-content:space-between;padding:16px 24px 0;font-weight:700;font-size:12px}
+.scr-pad{padding:22px 14px 14px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px}
+.up{color:var(--green)}.down{color:var(--red)}
+
+/* Vidjet karta */
+.wcard{background:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 18px 40px rgba(10,17,34,.16);color:#0E1726;font-size:12px}
+.wcard h6{font-size:11px;font-weight:600;color:#6B7690;margin-bottom:4px}
+.wcard .big{font-size:22px;font-weight:800;letter-spacing:-.02em}
+.wcard.dark{background:#121A2E;color:#E9EEF8;box-shadow:0 18px 40px rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.06)}
+.wcard.dark h6{color:#8A96B0}
+.bars{display:flex;align-items:flex-end;gap:4px;height:44px;margin-top:8px}
+.bars i{flex:1;border-radius:4px 4px 2px 2px;background:linear-gradient(180deg,#5B8CFF,#1A5FE0)}
+.bars i.dim{background:#D9E3F7}
+.wcard.dark .bars i.dim{background:#26314C}
+.row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #EEF1F6}
+.row:last-child{border-bottom:0}
+.wcard.dark .row{border-color:#202A42}
+.toast{display:flex;gap:10px;align-items:flex-start;background:rgba(255,255,255,.96);border-radius:18px;padding:12px 14px;box-shadow:0 18px 40px rgba(10,17,34,.18);font-size:12.5px;color:#0E1726;width:300px}
+.toast .ti{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none}
+.toast b{display:block;font-size:12.5px}
+.toast small{color:#6B7690;font-size:11px}
+
+/* Chat paneli */
+.chat{border-radius:22px;background:#EEF2FB;overflow:hidden;display:flex;flex-direction:column}
+.chat-h{background:#fff;text-align:center;padding:12px;border-bottom:1px solid #E5EAF3}
+.chat-h b{font-size:14px;display:block}
+.chat-h small{color:#7A86A0;font-size:12px}
+.chat-b{padding:18px;display:flex;flex-direction:column;gap:12px;min-height:240px;justify-content:flex-end}
+.msg{display:flex;gap:9px;align-items:flex-end;max-width:84%}
+.msg .av{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-weight:800;font-size:12px}
+.msg .bub{background:#fff;border-radius:16px 16px 16px 4px;padding:9px 12px;font-size:13.5px;box-shadow:0 2px 6px rgba(10,17,34,.05)}
+.msg .bub small{display:block;color:#7A86A0;font-size:11px;font-weight:600;margin-bottom:2px}
+.msg .bub time{display:block;text-align:right;color:#9AA4B8;font-size:10.5px;margin-top:2px}
+.msg.me{align-self:flex-end}
+.msg.me .bub{background:var(--blue);color:#fff;border-radius:16px 16px 4px 16px}
+.msg.me .bub time{color:#BFD2FF}
+
+/* ═════════════════ 1 · TUN ═════════════════ */
+.v1 .hero{background:radial-gradient(900px 520px at 50% 85%,rgba(47,107,255,.55),transparent 65%),radial-gradient(600px 400px at 80% 20%,rgba(122,90,248,.22),transparent 70%),var(--night);color:#fff;overflow:hidden;padding-bottom:0}
+.v1 nav{display:flex;align-items:center;justify-content:space-between;height:76px}
+.v1 nav .links{display:flex;gap:30px;font-size:14.5px;font-weight:600;color:#C7D0E0}
+.v1 nav .r{display:flex;gap:14px;align-items:center;font-size:14.5px;font-weight:600}
+.v1 nav .r .btn{height:42px;padding:0 18px;font-size:14px}
+.v1 .h-txt{text-align:center;padding:64px 0 46px}
+.v1 h1{font-size:64px;line-height:1.05;letter-spacing:-.035em;font-weight:800;max-width:860px;margin:0 auto}
+.v1 h1 em{font-style:normal;background:linear-gradient(90deg,#7FB2FF,#2CC3FF);-webkit-background-clip:text;color:transparent}
+.v1 .lead{font-size:18px;color:#AEB9CF;max-width:640px;margin:22px auto 0}
+.v1 .ctas{display:flex;gap:12px;justify-content:center;margin-top:34px;flex-wrap:wrap}
+.v1 .stage{position:relative;height:520px;display:flex;justify-content:center}
+.v1 .stage .phone{position:absolute;top:0}
+.v1 .float{position:absolute;animation:bob 6s ease-in-out infinite}
+.v1 .f1{left:calc(50% - 470px);top:40px;width:230px}
+.v1 .f2{left:calc(50% - 520px);top:290px;width:250px;animation-delay:-2s}
+.v1 .f3{left:calc(50% + 220px);top:20px;width:240px;animation-delay:-1s}
+.v1 .f4{left:calc(50% + 250px);top:250px;animation-delay:-3s}
+.v1 .f5{left:calc(50% - 150px);top:400px;z-index:4;animation-delay:-4s}
+@keyframes bob{50%{transform:translateY(-10px)}}
+.v1 .sec{padding:110px 0;background:#F4F6FB}
+.v1 .sec.white{background:#fff}
+.v1 h2{font-size:44px;letter-spacing:-.03em;line-height:1.1;font-weight:800}
+.v1 .sub{color:#5B6782;font-size:17px;margin-top:12px;max-width:620px}
+.v1 .pain{display:grid;gap:22px;margin-top:48px}
+.v1 .pain-row{display:grid;grid-template-columns:1fr 1.1fr;gap:40px;align-items:center;background:#fff;border-radius:28px;padding:28px 28px 28px 44px;box-shadow:0 1px 0 #E6EBF3}
+.v1 .pain-row h3{font-size:24px;letter-spacing:-.02em;line-height:1.2}
+.v1 .pain-row p{color:#5B6782;margin-top:10px}
+.v1 .ba{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:48px}
+.v1 .ba-card{border-radius:26px;padding:28px;background:#F4F6FB}
+.v1 .ba-card h3{font-size:20px;letter-spacing:-.02em;margin-bottom:16px}
+.v1 .lbl{font-size:12px;font-weight:700;color:#8A96B0;margin:14px 0 8px}
+.v1 .lbl.now{color:var(--blue)}
+.v1 .steps{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:#5B6782}
+.v1 .steps span{background:#fff;border-radius:999px;padding:6px 11px;text-decoration:line-through;text-decoration-color:#C4CCDA}
+.v1 .feat{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:48px}
+.v1 .feat div{background:#fff;border-radius:22px;padding:22px;box-shadow:0 1px 0 #E6EBF3}
+.v1 .feat .fi{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;margin-bottom:14px;background:#EAF1FF;color:var(--blue)}
+.v1 .feat b{display:block;font-size:16px;letter-spacing:-.01em}
+.v1 .feat p{color:#5B6782;font-size:13.5px;margin-top:4px}
+.v1 .final{background:radial-gradient(700px 360px at 50% 100%,rgba(47,107,255,.5),transparent 70%),var(--night);color:#fff;text-align:center;padding:110px 0 130px}
+.v1 .final h2{font-size:52px}
+.v1 .final p{color:#AEB9CF;font-size:18px;margin-top:14px}
+
+/* ═════════════════ 2 · KUN ═════════════════ */
+.v2{background:#fff}
+.v2 nav{display:flex;align-items:center;justify-content:space-between;height:76px}
+.v2 nav .links{display:flex;gap:30px;font-size:14.5px;font-weight:600;color:#4A5672}
+.v2 .hero{background:linear-gradient(180deg,#EEF4FF 0%,#fff 100%);overflow:hidden}
+.v2 .h-grid{display:grid;grid-template-columns:1fr 1.15fr;gap:40px;align-items:center;padding:56px 0 90px}
+.v2 h1{font-size:58px;line-height:1.05;letter-spacing:-.035em;font-weight:800}
+.v2 h1 span{color:var(--blue)}
+.v2 .lead{font-size:18px;color:#4A5672;margin-top:20px;max-width:500px}
+.v2 .ctas{display:flex;gap:12px;margin-top:32px;flex-wrap:wrap}
+.v2 .trust{display:flex;gap:22px;margin-top:30px;color:#5B6782;font-size:13.5px;font-weight:600}
+.v2 .trust span{display:flex;gap:7px;align-items:center}
+.v2 .trust svg{color:var(--green)}
+.v2 .tablet{position:relative;background:#fff;border-radius:26px;padding:18px;box-shadow:0 40px 90px rgba(26,95,224,.18),0 0 0 1px #E3EAF6}
+.v2 .tb-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.v2 .tb-h b{font-size:15px}
+.v2 .tabs{display:flex;gap:4px;background:#F1F4FA;border-radius:999px;padding:3px;font-size:12px;font-weight:700}
+.v2 .tabs span{padding:5px 12px;border-radius:999px;color:#6B7690}
+.v2 .tabs span.on{background:#fff;color:#0E1726;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.v2 .tables{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.v2 .tbl{border-radius:16px;padding:12px;min-height:92px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;border:1.5px solid transparent}
+.v2 .tbl b{font-size:18px;letter-spacing:-.02em}
+.v2 .tbl.free{background:#F4F6FA;color:#8A96B0}
+.v2 .tbl.busy{background:#EAF1FF;border-color:#BFD3FF;color:#1A3E8A}
+.v2 .tbl.bill{background:#FFF6E5;border-color:#FFD98A;color:#8A5600}
+.v2 .tbl.ready{background:#E8F8F0;border-color:#9EE2C0;color:#0B6B40}
+.v2 .tbl.res{background:#F3EEFF;border-color:#D3C5FF;color:#4C34B0}
+.v2 .legend{display:flex;gap:14px;margin-top:14px;font-size:11.5px;color:#6B7690;font-weight:600}
+.v2 .legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+.v2 .t1{position:absolute;right:-24px;top:-74px}
+.v2 .t2{position:absolute;left:-40px;bottom:-76px}
+.v2 .sec{padding:100px 0}
+.v2 .sec.tint{background:#F6F8FC}
+.v2 h2{font-size:42px;letter-spacing:-.03em;line-height:1.1;font-weight:800;text-align:center}
+.v2 .sub{color:#5B6782;font-size:17px;margin:12px auto 0;max-width:620px;text-align:center}
+.v2 .roles{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:50px}
+.v2 .role{border-radius:26px;padding:26px;background:#fff;box-shadow:0 1px 0 #E6EBF3,0 12px 30px rgba(10,17,34,.04)}
+.v2 .role .ri{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;margin-bottom:18px}
+.v2 .role h3{font-size:20px;letter-spacing:-.02em}
+.v2 .role ul{list-style:none;margin-top:12px;display:grid;gap:9px}
+.v2 .role li{font-size:14px;color:#4A5672;display:flex;gap:8px}
+.v2 .role li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--blue);margin-top:8px;flex:none}
+.v2 .orbit-wrap{display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:center}
+.v2 .orbit-wrap h2,.v2 .orbit-wrap .sub{text-align:left;margin-left:0}
+.v2 .orbit{position:relative;width:460px;height:460px;margin:0 auto}
+.v2 .ring{position:absolute;inset:0;border-radius:50%;border:1.5px dashed #CDD8EC}
+.v2 .ring.r2{inset:80px}
+.v2 .core{position:absolute;inset:170px;border-radius:32px;background:#fff;display:grid;place-items:center;box-shadow:0 20px 50px rgba(26,95,224,.22)}
+.v2 .core svg{width:56px}
+.v2 .node{position:absolute;display:flex;align-items:center;gap:8px;background:#fff;border-radius:999px;padding:8px 14px 8px 8px;font-size:13px;font-weight:700;box-shadow:0 10px 26px rgba(10,17,34,.1);white-space:nowrap}
+.v2 .node i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center}
+.v2 .node i svg{width:15px;height:15px}
+.v2 .stat-list{display:grid;gap:14px;margin-top:28px}
+.v2 .stat-list div{display:flex;gap:14px;align-items:flex-start;font-size:15px;color:#4A5672}
+.v2 .stat-list b{color:#0E1726}
+.v2 .final{margin:0 28px 28px;border-radius:36px;background:linear-gradient(120deg,#1A5FE0,#2CA8FF);color:#fff;padding:80px 40px;text-align:center}
+.v2 .final h2{color:#fff}
+.v2 .final p{opacity:.85;font-size:18px;margin-top:12px}
+
+/* ═════════════════ 3 · BENTO ═════════════════ */
+.v3{background:#070B16;color:#E9EEF8}
+.v3 nav{display:flex;align-items:center;justify-content:space-between;height:76px;color:#fff}
+.v3 nav .links{display:flex;gap:30px;font-size:14.5px;font-weight:600;color:#9AA6BF}
+.v3 .hero{padding:40px 0 80px;background:radial-gradient(800px 500px at 15% 0%,rgba(26,95,224,.35),transparent 70%)}
+.v3 .top{display:grid;grid-template-columns:1.2fr 1fr;gap:40px;align-items:end;margin-bottom:40px}
+.v3 h1{font-size:62px;line-height:1.03;letter-spacing:-.04em;font-weight:800;color:#fff}
+.v3 h1 em{font-style:normal;color:#6EA2FF}
+.v3 .lead{font-size:17px;color:#9AA6BF}
+.v3 .ctas{display:flex;gap:12px;margin-top:22px;flex-wrap:wrap}
+.v3 .bento{display:grid;grid-template-columns:repeat(6,1fr);grid-auto-rows:150px;gap:14px}
+.v3 .tile{background:linear-gradient(180deg,#111A2F,#0D1426);border:1px solid #1C2742;border-radius:24px;padding:20px;position:relative;overflow:hidden}
+.v3 .tile h6{font-size:12px;color:#8592AD;font-weight:600;display:flex;justify-content:space-between}
+.v3 .tile .big{font-size:30px;font-weight:800;letter-spacing:-.03em;color:#fff;margin-top:6px}
+.v3 .s2{grid-column:span 2}.v3 .s3{grid-column:span 3}.v3 .s4{grid-column:span 4}.v3 .r2{grid-row:span 2}
+.v3 .area{position:absolute;left:0;bottom:0;width:100%;height:150px}
+.v3 .kds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.v3 .tk{background:#0A1020;border:1px solid #1E2A47;border-radius:12px;padding:9px;font-size:11.5px}
+.v3 .tk b{display:flex;justify-content:space-between;font-size:12px;color:#fff;margin-bottom:5px}
+.v3 .tk p{color:#9AA6BF}
+.v3 .tk.late{border-color:#6B2430;background:#1A0E16}
+.v3 .tk.late b span{color:#FF7A6E}
+.v3 .mini-row{display:flex;justify-content:space-between;font-size:13px;padding:7px 0;border-bottom:1px solid #1C2742;color:#C9D2E4}
+.v3 .mini-row:last-child{border:0}
+.v3 .day{padding:100px 0;border-top:1px solid #141D33}
+.v3 h2{font-size:44px;letter-spacing:-.03em;line-height:1.1;font-weight:800;color:#fff}
+.v3 .sub{color:#9AA6BF;font-size:17px;margin-top:12px;max-width:620px}
+.v3 .timeline{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:50px;position:relative}
+.v3 .timeline::before{content:"";position:absolute;left:0;right:0;top:27px;height:2px;background:linear-gradient(90deg,#1A5FE0,#2CC3FF,#7A5AF8)}
+.v3 .tl{position:relative}
+.v3 .tl .t{display:inline-block;background:#070B16;border:2px solid #2F6BFF;color:#fff;font-weight:800;border-radius:999px;padding:12px 18px;font-size:15px;position:relative}
+.v3 .tl h3{font-size:19px;color:#fff;margin:22px 0 8px;letter-spacing:-.02em}
+.v3 .tl p{color:#9AA6BF;font-size:14.5px}
+.v3 .tl .wcard{margin-top:16px}
+.v3 .final{text-align:center;padding:100px 0 130px;background:radial-gradient(700px 360px at 50% 100%,rgba(26,95,224,.45),transparent 70%)}
+.v3 .final h2{font-size:52px}
+.v3 .final p{color:#9AA6BF;font-size:18px;margin-top:12px}
+
+/* ═════════════════ 4 · STORIS ═════════════════ */
+.v4{background:#F7F8FB}
+.v4 nav{display:flex;align-items:center;justify-content:space-between;height:76px}
+.v4 nav .links{display:flex;gap:30px;font-size:14.5px;font-weight:600;color:#4A5672}
+.v4 .hero{text-align:center;padding:90px 0 70px}
+.v4 h1{font-size:76px;line-height:1;letter-spacing:-.045em;font-weight:800;max-width:980px;margin:0 auto}
+.v4 h1 .pill{display:inline-flex;vertical-align:middle;height:.78em;width:1.7em;border-radius:999px;background:linear-gradient(120deg,#1A5FE0,#2CC3FF);margin:0 .08em;position:relative;top:-.06em;overflow:hidden}
+.v4 h1 .pill::after{content:"";position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 50'%3E%3Cpath d='M0 40 L20 32 L40 36 L60 20 L80 24 L100 10 L120 14' stroke='white' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") center/80% no-repeat}
+.v4 .lead{font-size:19px;color:#4A5672;max-width:620px;margin:26px auto 0}
+.v4 .ctas{display:flex;gap:12px;justify-content:center;margin-top:34px;flex-wrap:wrap}
+.v4 .marquee{overflow:hidden;margin-top:70px;border-top:1px solid #E6EAF2;border-bottom:1px solid #E6EAF2;background:#fff}
+.v4 .marquee div{display:flex;gap:46px;padding:20px 0;white-space:nowrap;animation:mq 30s linear infinite;font-weight:700;color:#8A96B0;font-size:15px}
+.v4 .marquee span{display:flex;align-items:center;gap:10px}
+.v4 .marquee span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--blue)}
+@keyframes mq{to{transform:translateX(-50%)}}
+.v4 .story{display:grid;grid-template-columns:1fr 1fr;gap:60px;padding:110px 0}
+.v4 .steps{display:flex;flex-direction:column}
+.v4 .step{min-height:78vh;display:flex;flex-direction:column;justify-content:center;opacity:.28;transition:opacity .4s}
+.v4 .step.on{opacity:1}
+.v4 .step .n{font-size:13px;font-weight:800;color:var(--blue);letter-spacing:.06em}
+.v4 .step h3{font-size:40px;letter-spacing:-.03em;line-height:1.1;margin:10px 0 14px}
+.v4 .step p{font-size:17px;color:#4A5672;max-width:460px}
+.v4 .step .lbl{font-size:12px;font-weight:700;color:#8A96B0;margin:22px 0 8px}
+.v4 .step .lbl.now{color:var(--blue)}
+.v4 .step .old{display:flex;gap:6px;flex-wrap:wrap;font-size:13px;color:#6B7690}
+.v4 .step .old span{background:#EDF0F6;border-radius:999px;padding:6px 12px}
+.v4 .step .new{display:inline-flex;gap:10px;align-items:center;background:#fff;border-radius:16px;padding:12px 14px;box-shadow:0 10px 30px rgba(10,17,34,.08);font-size:14px;font-weight:600}
+.v4 .stick{position:sticky;top:8vh;height:84vh;border-radius:36px;display:grid;place-items:center;transition:background .6s;overflow:hidden}
+.v4 .stick[data-s="0"]{background:linear-gradient(160deg,#FFD9C2,#F6E6FF 60%,#DDE8FF)}
+.v4 .stick[data-s="1"]{background:linear-gradient(160deg,#C9DBFF,#E7DEFF 60%,#FFE4EC)}
+.v4 .stick[data-s="2"]{background:linear-gradient(160deg,#D2F5E4,#DCEBFF 60%,#F3E8FF)}
+.v4 .stick[data-s="3"]{background:linear-gradient(160deg,#1A2B5C,#3A2C7A 60%,#1A5FE0)}
+.v4 .ps{position:absolute;inset:0;opacity:0;transition:opacity .5s}
+.v4 .ps.on{opacity:1}
+.v4 .final{text-align:center;padding:40px 0 140px}
+.v4 .final .box{background:#0E1726;color:#fff;border-radius:40px;padding:90px 30px}
+.v4 .final h2{font-size:54px;letter-spacing:-.035em;line-height:1.05}
+.v4 .final p{color:#AEB9CF;font-size:18px;margin-top:12px}
+
+/* ═════════════════ 5 · ISSIQ ═════════════════ */
+.v5{background:#FBF7F1;color:#211A14}
+.v5 nav{display:flex;align-items:center;justify-content:space-between;height:76px}
+.v5 nav .links{display:flex;gap:30px;font-size:14.5px;font-weight:600;color:#6E6155}
+.v5 .serif{font-family:"Iowan Old Style","Palatino Linotype",Georgia,serif;font-weight:600}
+.v5 .hero{padding:50px 0 90px}
+.v5 .h-grid{display:grid;grid-template-columns:1.05fr 1fr;gap:50px;align-items:center}
+.v5 h1{font-size:66px;line-height:1.02;letter-spacing:-.025em}
+.v5 h1 i{color:var(--blue)}
+.v5 .lead{font-size:18px;color:#6E6155;margin-top:22px;max-width:520px}
+.v5 .ctas{display:flex;gap:12px;margin-top:32px;flex-wrap:wrap}
+.v5 .btn-ghost-w{background:#fff;color:#211A14;border:1px solid #EADFD2}
+.v5 .scene{position:relative;height:600px}
+.v5 .scene .blob{position:absolute;inset:40px 0 20px 40px;border-radius:44px;background:linear-gradient(150deg,#F3D7B8,#F7E9DA 55%,#E4ECFF)}
+.v5 .scene .phone{position:absolute;left:60px;top:10px}
+.v5 .ticket{position:absolute;right:0;width:230px;background:#fff;border-radius:16px;padding:14px;box-shadow:0 20px 40px rgba(60,40,20,.15);font-size:12.5px;border-top:5px solid var(--blue)}
+.v5 .ticket b{display:flex;justify-content:space-between;font-size:14px;margin-bottom:8px}
+.v5 .ticket .ln{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed #EEE3D6}
+.v5 .ticket .ln:last-child{border:0}
+.v5 .tk1{top:70px}
+.v5 .tk2{top:300px;right:30px;border-top-color:var(--green)}
+.v5 .sec{padding:100px 0}
+.v5 .sec.paper{background:#fff}
+.v5 h2{font-size:48px;line-height:1.08;letter-spacing:-.02em;text-align:center}
+.v5 .sub{color:#6E6155;font-size:17px;margin:14px auto 0;max-width:620px;text-align:center}
+.v5 .journey{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:56px;counter-reset:j}
+.v5 .jc{background:#FBF7F1;border-radius:28px;padding:26px;position:relative}
+.v5 .jc::before{counter-increment:j;content:counter(j);position:absolute;top:22px;right:24px;font-family:Georgia,serif;font-size:44px;color:#E8D9C6;font-weight:700;line-height:1}
+.v5 .jc .ji{width:52px;height:52px;border-radius:16px;background:#fff;display:grid;place-items:center;color:var(--blue);box-shadow:0 6px 16px rgba(60,40,20,.08);margin-bottom:18px}
+.v5 .jc h3{font-size:19px;letter-spacing:-.02em}
+.v5 .jc p{color:#6E6155;font-size:14px;margin-top:6px}
+.v5 .menu-demo{display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:center}
+.v5 .menu-demo h2,.v5 .menu-demo .sub{text-align:left;margin-left:0}
+.v5 .dish-list{display:grid;gap:12px}
+.v5 .dish{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;background:#fff;border-radius:20px;padding:14px 18px;box-shadow:0 1px 0 #EFE5D8}
+.v5 .dish .dot{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:20px}
+.v5 .dish b{display:block;font-size:15px}
+.v5 .dish small{color:#8A7B6C;font-size:12.5px}
+.v5 .dish .pc{text-align:right;font-weight:800;font-size:15px}
+.v5 .dish .pc small{display:block;font-weight:600}
+.v5 .final{text-align:center;padding:110px 0 140px;background:#211A14;color:#FBF7F1}
+.v5 .final h2{color:#FBF7F1}
+.v5 .final p{color:#BFB0A0;font-size:18px;margin-top:12px}
+
+/* Moslashuvchanlik */
+@media (max-width:980px){
+  .v1 nav .links,.v2 nav .links,.v3 nav .links,.v4 nav .links,.v5 nav .links{display:none}
+  .v1 h1{font-size:42px}.v1 .f1,.v1 .f2,.v1 .f3,.v1 .f4{display:none}
+  .v1 .pain-row,.v2 .h-grid,.v2 .orbit-wrap,.v3 .top,.v4 .story,.v5 .h-grid,.v5 .menu-demo{grid-template-columns:1fr}
+  .v1 .ba,.v1 .feat,.v2 .roles,.v3 .timeline,.v5 .journey{grid-template-columns:1fr 1fr}
+  .v3 .bento{grid-template-columns:1fr 1fr}.v3 .s2,.v3 .s3,.v3 .s4{grid-column:span 2}
+  .v2 h1,.v3 h1,.v5 h1{font-size:42px}.v4 h1{font-size:46px}
+  .v2 .t1,.v2 .t2{display:none}.v2 .trust{flex-wrap:wrap;gap:10px 18px}.v2 .tables{grid-template-columns:repeat(2,1fr)}
+  .v4 .stick{display:none}.v4 .step{min-height:auto;opacity:1;padding:30px 0}
+  .v2 .orbit{transform:scale(.7)}.v5 .scene{transform:scale(.8);transform-origin:top left}
+  .switcher button{padding:8px 10px;font-size:12px}.switcher button span{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- Savora logosi (lib/brand.ts bilan bir xil geometriya) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="lgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2CC3FF"/><stop offset=".5" stop-color="#1F86F7"/><stop offset="1" stop-color="#1F5BE6"/></linearGradient>
+    <linearGradient id="lgB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2AA2FF"/><stop offset=".5" stop-color="#2566F0"/><stop offset="1" stop-color="#2238D6"/></linearGradient>
+    <linearGradient id="lgC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2BB6FF"/><stop offset="1" stop-color="#1D5CE8"/></linearGradient>
+    <symbol id="logo" viewBox="6 2 222 298">
+      <path fill="url(#lgA)" d="M165,6 L168,50 C136,61 111,73 99,87 C92,95 91,102 92,110 L130,156 L100,157 C58,157 16,146 10,114 C5,88 20,70 45,58 C80,41 120,25 165,6 Z"/>
+      <path fill="url(#lgB)" d="M91,116 Q91,103 104,103 C152,106 204,130 217,166 C230,204 214,248 180,269 C155,284 120,292 78,293 L42,273 L148,214 C153,205 153,188 145,174 C135,158 115,149 91,148 Z"/>
+      <path fill="url(#lgC)" d="M26,221 Q26,212 35,212 L38.5,212 Q47.5,212 47.5,221 L47.5,261.2 L26,272.6 Z"/>
+      <path fill="url(#lgC)" d="M58.5,205 Q58.5,196 67.5,196 L72,196 Q81,196 81,205 L81,243.5 L58.5,255.4 Z"/>
+      <path fill="url(#lgC)" d="M91,188 Q91,179 100,179 L105,179 Q114,179 114,188 L114,226 L91,238.2 Z"/>
+    </symbol>
+    <!-- ikonkalar -->
+    <symbol id="i-table" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18M5 8v12M19 8v12M8 4h8"/></g></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3M21 14v7h-4M14 18v3"/></g></symbol>
+    <symbol id="i-chef" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13a4 4 0 1 1 2.5-7.1A4.5 4.5 0 0 1 16 5a4 4 0 0 1 2 8v6H6z"/><path d="M6 17h12"/></g></symbol>
+    <symbol id="i-cash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v4M18 10v4"/></g></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></g></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></g></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></g></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></g></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></g></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></g></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></g></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-apple" viewBox="0 0 24 24"><path fill="currentColor" d="M16.5 13.2c0-2.3 1.9-3.4 2-3.5a4.3 4.3 0 0 0-3.4-1.8c-1.4-.2-2.8.8-3.5.8s-1.8-.8-3-.8A4.5 4.5 0 0 0 4.8 10.3c-1.6 2.8-.4 6.9 1.1 9.1.8 1.1 1.7 2.3 2.9 2.3s1.6-.7 3-.7 1.8.7 3 .7 2-1.1 2.8-2.2c.9-1.3 1.2-2.5 1.3-2.6-.1 0-2.4-.9-2.4-3.7zM14.3 6.1A4 4 0 0 0 15.2 3a4.2 4.2 0 0 0-2.7 1.4 3.9 3.9 0 0 0-1 2.9 3.4 3.4 0 0 0 2.8-1.2z"/></symbol>
+    <symbol id="i-android" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16V11a7 7 0 0 1 14 0v5H5zM8 5 6.5 2.5M16 5l1.5-2.5M8 16v4M16 16v4"/></g></symbol>
+    <symbol id="i-tg" viewBox="0 0 24 24"><path fill="currentColor" d="M21.5 4.2 2.9 11.4c-1.3.5-1.2 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.4.8.8.8.4 0 .6-.2.9-.5l2.3-2.2 4.8 3.5c.9.5 1.5.2 1.7-.8l3.1-14.7c.3-1.3-.5-1.9-1.4-1.6zM8.3 13.9l9.6-6.1-7.4 7.2-.3 3.4z"/></symbol>
+  </defs>
+</svg>
+
+<div class="switcher" role="tablist">
+  <button class="on" data-v="1"><b>1</b>Tun<span> · Restory uslubi</span></button>
+  <button data-v="2"><b>2</b>Kun<span> · yorug'</span></button>
+  <button data-v="3"><b>3</b>Bento<span> · panel</span></button>
+  <button data-v="4"><b>4</b>Storis<span> · aylanma</span></button>
+  <button data-v="5"><b>5</b>Issiq<span> · restoran ruhi</span></button>
+</div>
+
+<!-- ══════════════════════════ 1 · TUN ══════════════════════════ -->
+<div class="variant v1 on" id="v1">
+  <header class="hero">
+    <div class="wrap">
+      <nav>
+        <a class="logo" href="#"><svg viewBox="6 2 222 298"><use href="#logo"/></svg>Savora</a>
+        <div class="links"><a>Imkoniyatlar</a><a>Oshxona</a><a>QR menyu</a><a>Narxlar</a><a>Savollar</a></div>
+        <div class="r"><a>Kirish</a><a class="btn btn-blue">7 kun bepul</a></div>
+      </nav>
+      <div class="h-txt">
+        <span class="eyebrow" style="background:rgba(255,255,255,.08);color:#C7D7FF;border:1px solid rgba(255,255,255,.12)">Restoran va kafelar uchun</span>
+        <h1 style="margin-top:22px">Zal, oshxona va kassa — <em>bitta ilovada</em></h1>
+        <p class="lead">Ofitsant telefondan buyurtma oladi, oshxona uni darhol ekranda ko'radi, kassir bir bosishda hisob chiqaradi. Siz esa har bir stolni va har bir so'mni ko'rib turasiz.</p>
+        <div class="ctas">
+          <a class="btn btn-blue">7 kun bepul sinab ko'rish<svg><use href="#i-arrow"/></svg></a>
+          <a class="btn btn-ghost-d"><svg><use href="#i-apple"/></svg>App Store</a>
+          <a class="btn btn-ghost-d"><svg><use href="#i-android"/></svg>Android</a>
+        </div>
+      </div>
+      <div class="stage">
+        <div class="wcard float f1">
+          <h6>Bugungi tushum</h6>
+          <div class="big num">18 450 000 so'm</div>
+          <span class="chip up" style="background:#E8F8F0;margin-top:6px">▲ 12% o'tgan payshanbadan</span>
+          <div class="bars"><i class="dim" style="height:30%"></i><i class="dim" style="height:45%"></i><i class="dim" style="height:38%"></i><i style="height:62%"></i><i style="height:80%"></i><i style="height:100%"></i><i style="height:70%"></i></div>
+        </div>
+        <div class="wcard dark float f2">
+          <h6>Tayyorlanish vaqti · bugun</h6>
+          <div class="row"><span>O'rtacha</span><b class="num">12 daq</b></div>
+          <div class="row"><span>90% holatda</span><b class="num">19 daq</b></div>
+          <div class="row"><span>Issiq sex</span><b class="num down">23 daq</b></div>
+        </div>
+        <div class="phone">
+          <div class="screen">
+            <div class="sbar"><span>9:41</span><span>●●● ▮</span></div>
+            <div class="scr-pad">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b style="font-size:15px">Stollar</b><span class="chip" style="background:#EAF1FF;color:#1A5FE0">Asosiy zal</span></div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px">
+                <div style="background:#EAF1FF;border-radius:12px;padding:9px;color:#1A3E8A"><b style="font-size:15px">1</b><br><small>4 kishi · 32 daq</small></div>
+                <div style="background:#F1F3F7;border-radius:12px;padding:9px;color:#8A96B0"><b style="font-size:15px">2</b><br><small>bo'sh</small></div>
+                <div style="background:#FFF6E5;border-radius:12px;padding:9px;color:#8A5600"><b style="font-size:15px">3</b><br><small>hisob chiqdi</small></div>
+                <div style="background:#E8F8F0;border-radius:12px;padding:9px;color:#0B6B40"><b style="font-size:15px">4</b><br><small>taom tayyor</small></div>
+                <div style="background:#EAF1FF;border-radius:12px;padding:9px;color:#1A3E8A"><b style="font-size:15px">5</b><br><small>2 kishi · 8 daq</small></div>
+                <div style="background:#F3EEFF;border-radius:12px;padding:9px;color:#4C34B0"><b style="font-size:15px">6</b><br><small>bron 19:30</small></div>
+              </div>
+              <div style="background:#fff;border-radius:16px;padding:12px;margin-top:12px">
+                <div style="display:flex;justify-content:space-between"><b>3-stol · hisob</b><span class="chip" style="background:#FFF6E5;color:#8A5600">pre-chek</span></div>
+                <div class="row"><span>Osh × 2</span><span class="num">84 000</span></div>
+                <div class="row"><span>Shashlik × 4</span><span class="num">128 000</span></div>
+                <div class="row"><span>Choy × 1</span><span class="num">8 000</span></div>
+                <div class="row"><span>Xizmat haqi 10%</span><span class="num">22 000</span></div>
+                <div class="row"><b>Jami</b><b class="num">242 000</b></div>
+              </div>
+              <div style="background:#1A5FE0;color:#fff;text-align:center;border-radius:14px;padding:11px;margin-top:10px;font-weight:700">To'lovni qabul qilish</div>
+            </div>
+          </div>
+        </div>
+        <div class="wcard float f3">
+          <h6>Oshxona ekrani</h6>
+          <div class="row"><span>#118 · 5-stol</span><span class="chip" style="background:#EAF1FF;color:#1A5FE0">yangi</span></div>
+          <div class="row"><span>#117 · saboy</span><span class="chip" style="background:#FFF6E5;color:#8A5600">tayyorlanmoqda</span></div>
+          <div class="row"><span>#116 · 4-stol</span><span class="chip" style="background:#E8F8F0;color:#0B6B40">tayyor</span></div>
+        </div>
+        <div class="toast float f4"><div class="ti" style="background:#F3EEFF;color:#7A5AF8"><svg class="ico"><use href="#i-cal"/></svg></div><div><b>Yangi bron · 19:30</b><small>6 kishi · Bahodir · 6-stol</small></div></div>
+        <div class="toast float f5"><div class="ti" style="background:#E7F3FF;color:#0BA5EC"><svg class="ico"><use href="#i-tg"/></svg></div><div><b>Kun yakuni · Telegram</b><small>Tushum 18,4 mln so'm · 146 chek · o'rtacha chek 126 000</small></div></div>
+      </div>
+    </div>
+  </header>
+
+  <section class="sec">
+    <div class="wrap">
+      <h2>Bu chatlarni taniysizmi?</h2>
+      <p class="sub">Har bir shunday xabar ortida kutayotgan mehmon, adashgan buyurtma va hisobga olinmagan pul turibdi.</p>
+      <div class="pain">
+        <div class="pain-row">
+          <div><h3>Qog'ozdagi buyurtma oshxonaga yetib bormaydi</h3><p>Ofitsant yozib oladi, oshpaz o'qiy olmaydi, taom kechikadi — mehmon esa norozi bo'lib ketadi.</p></div>
+          <div class="chat"><div class="chat-h"><b>Smena · Zal</b><small>9 ishtirokchi</small></div><div class="chat-b">
+            <div class="msg"><div class="av" style="background:#F04438">S</div><div class="bub"><small>Sardor · ofitsant</small>5-stol lag'mon so'ragan edi, qayerda? 25 daqiqa bo'ldi<time>13:42</time></div></div>
+            <div class="msg"><div class="av" style="background:#12B76A">J</div><div class="bub"><small>Jasur · oshpaz</small>Menga lag'mon kelmagan. Qog'ozda faqat osh yozilgan<time>13:44</time></div></div>
+          </div></div>
+        </div>
+        <div class="pain-row">
+          <div><h3>Kun yakuni — faqat ertasiga</h3><p>Tushum, chegirmalar, bekor qilingan taomlar — kassa daftaridan qo'lda yig'iladi, xatolar oy oxirida chiqadi.</p></div>
+          <div class="chat"><div class="chat-h"><b>Rahbariyat</b><small>4 ishtirokchi</small></div><div class="chat-b">
+            <div class="msg me"><div class="bub">Kecha qancha tushdi? Nega naqd kam chiqyapti?<time>09:05</time></div></div>
+            <div class="msg"><div class="av" style="background:#FFA800">D</div><div class="bub"><small>Dilnoza · kassir</small>Hali sanab chiqmadim, tushlikdan keyin yozaman<time>09:31</time></div></div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec white">
+    <div class="wrap">
+      <h2>Kuningiz qanday o'zgaradi</h2>
+      <p class="sub">O'sha jamoa, o'sha menyu — faqat endi hammasi bir tizimda.</p>
+      <div class="ba">
+        <div class="ba-card"><h3>Buyurtma</h3><div class="lbl">Oldin</div><div class="steps"><span>Qog'ozga yozish</span>→<span>Oshxonaga yugurish</span>→<span>Qayta so'rash</span></div><div class="lbl now">Endi</div><div class="toast" style="width:auto"><div class="ti" style="background:#EAF1FF;color:#1A5FE0"><svg class="ico"><use href="#i-chef"/></svg></div><div><b>Oshxona ekranida · darhol</b><small>Har bir taom o'z stansiyasiga ketadi</small></div></div></div>
+        <div class="ba-card"><h3>Hisob</h3><div class="lbl">Oldin</div><div class="steps"><span>Kalkulyator</span>→<span>Xizmat haqini qo'shish</span>→<span>Bahs</span></div><div class="lbl now">Endi</div><div class="toast" style="width:auto"><div class="ti" style="background:#FFF6E5;color:#B26B00"><svg class="ico"><use href="#i-cash"/></svg></div><div><b>Pre-chek bir bosishda</b><small>Xizmat haqi va qadoq avtomatik</small></div></div></div>
+        <div class="ba-card"><h3>Mahsulot</h3><div class="lbl">Oldin</div><div class="steps"><span>Kechqurun sanash</span>→<span>«Go'sht tugabdi»</span>→<span>Mehmonga rad</span></div><div class="lbl now">Endi</div><div class="toast" style="width:auto"><div class="ti" style="background:#FDECEC;color:#F04438"><svg class="ico"><use href="#i-stop"/></svg></div><div><b>Stop-list va qoldiq</b><small>Texkarta bo'yicha necha porsiya qolgani</small></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="wrap">
+      <h2>Restoran uchun hamma narsa</h2>
+      <p class="sub">Alohida dastur, alohida to'lov kerak emas.</p>
+      <div class="feat">
+        <div><span class="fi"><svg class="ico"><use href="#i-table"/></svg></span><b>Stollar va zallar</b><p>Holati rangda: band, hisob, tayyor, bron.</p></div>
+        <div><span class="fi"><svg class="ico"><use href="#i-qr"/></svg></span><b>QR menyu</b><p>Mehmon stoldan menyuni ko'radi va buyurtma beradi.</p></div>
+        <div><span class="fi"><svg class="ico"><use href="#i-chef"/></svg></span><b>Oshxona ekrani</b><p>Stansiyalar: issiq, sovuq, bar, pishiriq.</p></div>
+        <div><span class="fi"><svg class="ico"><use href="#i-cash"/></svg></span><b>Kassir oynasi</b><p>Pre-chek, xizmat haqi, saboy va qadoq.</p></div>
+        <div><span class="fi"><svg class="ico"><use href="#i-cal"/></svg></span><b>Bron</b><p>Vaqt, mehmonlar soni va stol bilan.</p></div>
+        <div><span class="fi"><svg class="ico"><use href="#i-box"/></svg></span><b>Texkarta va ombor</b><p>Taom tannarxi va qolgan porsiya.</p></div>
+        <div><span class="fi"><svg class="ico"><use href="#i-user"/></svg></span><b>Ofitsant kabineti</b><p>O'z stollari va o'z kunlik natijasi.</p></div>
+        <div><span class="fi"><svg class="ico"><use href="#i-chart"/></svg></span><b>Restoran hisobotlari</b><p>Tayyorlanish vaqti, ofitsantlar, yo'qotishlar.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="wrap">
+      <h2>Birinchi smenadan nazorat</h2>
+      <p>7 kun bepul. Karta talab qilinmaydi. Menyuni Excel'dan yuklash mumkin.</p>
+      <div class="ctas" style="display:flex;gap:12px;justify-content:center;margin-top:30px;flex-wrap:wrap">
+        <a class="btn btn-blue">Restoranni ulash<svg><use href="#i-arrow"/></svg></a>
+        <a class="btn btn-ghost-d"><svg><use href="#i-tg"/></svg>Telegram orqali yozish</a>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ══════════════════════════ 2 · KUN ══════════════════════════ -->
+<div class="variant v2" id="v2">
+  <header class="hero">
+    <div class="wrap">
+      <nav>
+        <a class="logo" href="#"><svg viewBox="6 2 222 298"><use href="#logo"/></svg>Savora</a>
+        <div class="links"><a>Imkoniyatlar</a><a>Kim uchun</a><a>Narxlar</a><a>Savollar</a></div>
+        <div style="display:flex;gap:14px;align-items:center;font-weight:600;font-size:14.5px"><a>Kirish</a><a class="btn btn-blue" style="height:42px;padding:0 18px;font-size:14px">Boshlash</a></div>
+      </nav>
+      <div class="h-grid">
+        <div>
+          <span class="eyebrow" style="background:#fff;color:#1A5FE0;box-shadow:0 1px 0 #DCE6F7">● Restoran · kafe · choyxona · fastfud</span>
+          <h1 style="margin-top:20px">Har bir stol <span>ko'z oldingizda</span></h1>
+          <p class="lead">Buyurtma, oshxona, hisob va bron bitta ekranda. Qaysi stol kutyapti, qaysi taom kechikyapti, bugun qancha tushdi — bir qarashda ko'rinadi.</p>
+          <div class="ctas"><a class="btn btn-blue">7 kun bepul<svg><use href="#i-arrow"/></svg></a><a class="btn btn-ghost-l">Demo ko'rish</a></div>
+          <div class="trust"><span><svg class="ico" style="width:16px"><use href="#i-check"/></svg>Karta kerak emas</span><span><svg class="ico" style="width:16px"><use href="#i-check"/></svg>O'zbek va rus tilida</span><span><svg class="ico" style="width:16px"><use href="#i-check"/></svg>Telefon va kompyuter</span></div>
+        </div>
+        <div class="tablet">
+          <div class="tb-h"><b>Stollar · Asosiy zal</b><div class="tabs"><span class="on">Stollar</span><span>Hisoblar</span><span>Bron</span></div></div>
+          <div class="tables">
+            <div class="tbl busy"><b>1</b><span>4 kishi · 32 daq<br>186 000</span></div>
+            <div class="tbl free"><b>2</b><span>bo'sh</span></div>
+            <div class="tbl bill"><b>3</b><span>hisob chiqdi<br>242 000</span></div>
+            <div class="tbl ready"><b>4</b><span>taom tayyor<br>2 ta</span></div>
+            <div class="tbl busy"><b>5</b><span>2 kishi · 8 daq<br>64 000</span></div>
+            <div class="tbl res"><b>6</b><span>bron 19:30<br>6 kishi</span></div>
+            <div class="tbl free"><b>7</b><span>bo'sh</span></div>
+            <div class="tbl busy"><b>8</b><span>3 kishi · 51 daq<br>310 000</span></div>
+          </div>
+          <div class="legend"><span><i style="background:#BFD3FF"></i>Band</span><span><i style="background:#FFD98A"></i>Hisob</span><span><i style="background:#9EE2C0"></i>Tayyor</span><span><i style="background:#D3C5FF"></i>Bron</span><span><i style="background:#E1E5EC"></i>Bo'sh</span></div>
+          <div class="toast t1"><div class="ti" style="background:#E8F8F0;color:#12B76A"><svg class="ico"><use href="#i-bell"/></svg></div><div><b>4-stol: taom tayyor</b><small>Shashlik × 4 · olib boring</small></div></div>
+          <div class="toast t2"><div class="ti" style="background:#FDECEC;color:#F04438"><svg class="ico"><use href="#i-stop"/></svg></div><div><b>Stop-list: Lag'mon</b><small>Go'sht 3 porsiyaga yetadi</small></div></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="sec tint">
+    <div class="wrap">
+      <h2>Har kim o'z ishini ko'radi</h2>
+      <p class="sub">Egadan ofitsantgacha — har bir xodimga faqat o'ziga kerakli narsa va o'z huquqlari.</p>
+      <div class="roles">
+        <div class="role"><span class="ri" style="background:#EAF1FF;color:#1A5FE0"><svg class="ico" style="width:24px;height:24px"><use href="#i-chart"/></svg></span><h3>Ega</h3><ul><li>Barcha filiallar bitta ekranda</li><li>Kun yakuni Telegram'ga</li><li>Bekor qilingan taomlar va yo'qotish</li></ul></div>
+        <div class="role"><span class="ri" style="background:#FFF6E5;color:#B26B00"><svg class="ico" style="width:24px;height:24px"><use href="#i-cash"/></svg></span><h3>Kassir</h3><ul><li>Barcha ochiq hisoblar bir oynada</li><li>Pre-chek va xizmat haqi</li><li>Saboy va qadoq</li></ul></div>
+        <div class="role"><span class="ri" style="background:#E8F8F0;color:#12B76A"><svg class="ico" style="width:24px;height:24px"><use href="#i-user"/></svg></span><h3>Ofitsant</h3><ul><li>Telefondan buyurtma</li><li>«Taom tayyor» ovozli xabari</li><li>O'z stollari va kunlik natija</li></ul></div>
+        <div class="role"><span class="ri" style="background:#FDECEC;color:#F04438"><svg class="ico" style="width:24px;height:24px"><use href="#i-chef"/></svg></span><h3>Oshpaz</h3><ul><li>Stansiya bo'yicha oshxona ekrani</li><li>Stop-listni o'zi boshqaradi</li><li>Texkarta va tannarx</li></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="wrap orbit-wrap">
+      <div>
+        <h2>Bitta tizim — integratsiyasiz</h2>
+        <p class="sub">Kassa, oshxona, ombor va bron alohida dasturlar emas. Ma'lumot bir joyda, shuning uchun hech narsa qo'lda ko'chirilmaydi.</p>
+        <div class="stat-list">
+          <div><svg class="ico" style="color:#12B76A"><use href="#i-check"/></svg><span><b>Buyurtma → oshxona</b> — soniyalar ichida, qog'ozsiz</span></div>
+          <div><svg class="ico" style="color:#12B76A"><use href="#i-check"/></svg><span><b>Sotuv → ombor</b> — texkarta bo'yicha qolgan porsiya</span></div>
+          <div><svg class="ico" style="color:#12B76A"><use href="#i-check"/></svg><span><b>Kassa → hisobot</b> — kun yakuni o'zi tayyor</span></div>
+        </div>
+      </div>
+      <div class="orbit">
+        <div class="ring"></div><div class="ring r2"></div>
+        <div class="core"><svg viewBox="6 2 222 298"><use href="#logo"/></svg></div>
+        <div class="node" style="left:150px;top:-14px"><i style="background:#EAF1FF;color:#1A5FE0"><svg><use href="#i-table"/></svg></i>Stollar</div>
+        <div class="node" style="right:-30px;top:110px"><i style="background:#FDECEC;color:#F04438"><svg><use href="#i-chef"/></svg></i>Oshxona</div>
+        <div class="node" style="right:-10px;bottom:90px"><i style="background:#FFF6E5;color:#B26B00"><svg><use href="#i-cash"/></svg></i>Kassa</div>
+        <div class="node" style="left:160px;bottom:-14px"><i style="background:#E8F8F0;color:#12B76A"><svg><use href="#i-box"/></svg></i>Ombor</div>
+        <div class="node" style="left:-30px;bottom:100px"><i style="background:#F3EEFF;color:#7A5AF8"><svg><use href="#i-cal"/></svg></i>Bron</div>
+        <div class="node" style="left:-24px;top:100px"><i style="background:#E7F3FF;color:#0BA5EC"><svg><use href="#i-qr"/></svg></i>QR menyu</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="final">
+    <h2>Ertaga birinchi smenani Savora bilan oching</h2>
+    <p>7 kun bepul · menyuni yuklashda yordam beramiz</p>
+    <div style="display:flex;gap:12px;justify-content:center;margin-top:30px;flex-wrap:wrap"><a class="btn" style="background:#fff;color:#1A5FE0">Bepul boshlash<svg><use href="#i-arrow"/></svg></a><a class="btn" style="background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.3)"><svg><use href="#i-tg"/></svg>Telegram</a></div>
+  </section>
+</div>
+
+<!-- ══════════════════════════ 3 · BENTO ══════════════════════════ -->
+<div class="variant v3" id="v3">
+  <header class="hero">
+    <div class="wrap">
+      <nav>
+        <a class="logo" href="#"><svg viewBox="6 2 222 298"><use href="#logo"/></svg>Savora</a>
+        <div class="links"><a>Imkoniyatlar</a><a>Hisobotlar</a><a>Narxlar</a><a>Savollar</a></div>
+        <a class="btn btn-blue" style="height:42px;padding:0 18px;font-size:14px">7 kun bepul</a>
+      </nav>
+      <div class="top">
+        <h1>Restoraningizning <em>pulsi</em> — real vaqtda</h1>
+        <div>
+          <p class="lead">Tushum, oshxona tezligi, stollar va qoldiq — har biri o'z kartasida. Kechqurun hisob yig'ish shart emas: raqamlar kun bo'yi o'zi yangilanadi.</p>
+          <div class="ctas"><a class="btn btn-blue">Bepul boshlash<svg><use href="#i-arrow"/></svg></a><a class="btn btn-ghost-d">Demo restoran</a></div>
+        </div>
+      </div>
+      <div class="bento">
+        <div class="tile s4 r2">
+          <h6><span>Tushum · soatlar bo'yicha</span><span class="up">▲ 12%</span></h6>
+          <div class="big num">18 450 000 so'm</div>
+          <svg class="area" viewBox="0 0 600 150" preserveAspectRatio="none"><defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F6BFF" stop-opacity=".55"/><stop offset="1" stop-color="#2F6BFF" stop-opacity="0"/></linearGradient></defs><path d="M0 130 C40 125 60 120 90 110 S150 60 190 70 S250 115 290 100 S350 40 400 30 S470 60 510 50 S570 20 600 25 V150 H0Z" fill="url(#ar)"/><path d="M0 130 C40 125 60 120 90 110 S150 60 190 70 S250 115 290 100 S350 40 400 30 S470 60 510 50 S570 20 600 25" fill="none" stroke="#6EA2FF" stroke-width="3"/></svg>
+        </div>
+        <div class="tile s2"><h6><span>Cheklar</span></h6><div class="big num">146</div><p style="color:#8592AD;font-size:13px">o'rtacha chek 126 000</p></div>
+        <div class="tile s2"><h6><span>Band stollar</span></h6><div class="big num">9 / 14</div><div style="display:flex;gap:3px;margin-top:10px">
+          <i style="flex:1;height:8px;border-radius:4px;background:#2F6BFF"></i><i style="flex:1;height:8px;border-radius:4px;background:#2F6BFF"></i><i style="flex:1;height:8px;border-radius:4px;background:#2F6BFF"></i><i style="flex:1;height:8px;border-radius:4px;background:#2F6BFF"></i><i style="flex:1;height:8px;border-radius:4px;background:#2F6BFF"></i><i style="flex:1;height:8px;border-radius:4px;background:#2F6BFF"></i><i style="flex:1;height:8px;border-radius:4px;background:#2F6BFF"></i><i style="flex:1;height:8px;border-radius:4px;background:#2F6BFF"></i><i style="flex:1;height:8px;border-radius:4px;background:#2F6BFF"></i><i style="flex:1;height:8px;border-radius:4px;background:#26314C"></i><i style="flex:1;height:8px;border-radius:4px;background:#26314C"></i><i style="flex:1;height:8px;border-radius:4px;background:#26314C"></i><i style="flex:1;height:8px;border-radius:4px;background:#26314C"></i><i style="flex:1;height:8px;border-radius:4px;background:#26314C"></i></div></div>
+        <div class="tile s4 r2">
+          <h6><span>Oshxona ekrani · hozir</span><span>3 stansiya</span></h6>
+          <div class="kds">
+            <div class="tk"><b>#118 <span>2 daq</span></b><p>5-stol · Issiq sex</p><p style="color:#fff;margin-top:4px">Osh × 2<br>Qozon kabob × 1</p></div>
+            <div class="tk"><b>#117 <span>9 daq</span></b><p>Saboy · Gril</p><p style="color:#fff;margin-top:4px">Shashlik × 6<br>Non × 2</p></div>
+            <div class="tk late"><b>#114 <span>24 daq</span></b><p>8-stol · Issiq sex</p><p style="color:#fff;margin-top:4px">Lag'mon × 3<br>Manti × 1</p></div>
+            <div class="tk"><b>#119 <span>1 daq</span></b><p>1-stol · Sovuq sex</p><p style="color:#fff;margin-top:4px">Achchiq-chuchuk × 2</p></div>
+            <div class="tk"><b>#120 <span>1 daq</span></b><p>QR · 7-stol · Bar</p><p style="color:#fff;margin-top:4px">Choy × 2<br>Limonad × 1</p></div>
+            <div class="tk"><b>#116 <span style="color:#5FD49B">tayyor</span></b><p>4-stol · Gril</p><p style="color:#fff;margin-top:4px">Shashlik × 4</p></div>
+          </div>
+        </div>
+        <div class="tile s2 r2">
+          <h6><span>Tayyorlanish vaqti</span></h6>
+          <div class="mini-row" style="margin-top:8px"><span>O'rtacha</span><b>12 daq</b></div>
+          <div class="mini-row"><span>Mediana</span><b>10 daq</b></div>
+          <div class="mini-row"><span>90% holatda</span><b>19 daq</b></div>
+          <div class="mini-row"><span>Issiq sex</span><b class="down">23 daq</b></div>
+          <div class="mini-row"><span>Bar</span><b class="up">4 daq</b></div>
+        </div>
+        <div class="tile s3"><h6><span>Stop-list</span><svg class="ico" style="width:16px;color:#FF7A6E"><use href="#i-stop"/></svg></h6><div class="mini-row" style="margin-top:6px"><span>Lag'mon</span><b style="color:#FF7A6E">3 porsiya qoldi</b></div><div class="mini-row"><span>Somsa</span><b style="color:#FF7A6E">stopda</b></div></div>
+        <div class="tile s3"><h6><span>Bugungi bronlar</span><svg class="ico" style="width:16px;color:#A48BFF"><use href="#i-cal"/></svg></h6><div class="mini-row" style="margin-top:6px"><span>19:30 · Bahodir</span><b>6 kishi · 6-stol</b></div><div class="mini-row"><span>20:00 · Malika</span><b>4 kishi · 2-stol</b></div></div>
+      </div>
+    </div>
+  </header>
+
+  <section class="day">
+    <div class="wrap">
+      <h2>Savora bilan bir kun</h2>
+      <p class="sub">Ochilishdan yopilishgacha — har bir bosqichda kim nima qiladi.</p>
+      <div class="timeline">
+        <div class="tl"><span class="t">09:00</span><h3>Smena ochiladi</h3><p>Kassir smenani ochadi, oshpaz stop-listni yangilaydi — ofitsantlar tugagan taomni darhol ko'radi.</p></div>
+        <div class="tl"><span class="t">13:00</span><h3>Tushlik oqimi</h3><p>Buyurtmalar telefondan oshxona ekraniga. Kechikayotgan taom qizil bilan ajralib turadi.</p></div>
+        <div class="tl"><span class="t">19:30</span><h3>Kechki bronlar</h3><p>Bron qilingan stol oldindan belgilangan, mehmon kelganda bir bosishda ochiladi.</p></div>
+        <div class="tl"><span class="t">23:30</span><h3>Kun yakuni</h3><p>Smena yopiladi, hisobot va yo'qotishlar ro'yxati egada.</p><div class="wcard dark"><h6>Telegram · Savora</h6>Tushum <b>18,4 mln</b> · 146 chek · bekor qilingan 2 taom (46 000)</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="wrap">
+      <h2>Raqamlar sizni kutmasin</h2>
+      <p>7 kun bepul · telefon va kompyuterda</p>
+      <div style="display:flex;gap:12px;justify-content:center;margin-top:30px;flex-wrap:wrap"><a class="btn btn-blue">Restoranni ulash<svg><use href="#i-arrow"/></svg></a><a class="btn btn-ghost-d"><svg><use href="#i-tg"/></svg>Telegram</a></div>
+    </div>
+  </section>
+</div>
+
+<!-- ══════════════════════════ 4 · STORIS ══════════════════════════ -->
+<div class="variant v4" id="v4">
+  <div class="wrap">
+    <nav>
+      <a class="logo" href="#"><svg viewBox="6 2 222 298"><use href="#logo"/></svg>Savora</a>
+      <div class="links"><a>Qanday ishlaydi</a><a>Imkoniyatlar</a><a>Narxlar</a></div>
+      <a class="btn btn-blue" style="height:42px;padding:0 18px;font-size:14px">7 kun bepul</a>
+    </nav>
+  </div>
+  <header class="hero">
+    <div class="wrap">
+      <h1>Buyurtmadan <span class="pill"></span> hisobotgacha — bitta zanjir</h1>
+      <p class="lead">Restoran va kafelar uchun Savora: ofitsant, oshxona, kassa va ega bir ilovada ishlaydi.</p>
+      <div class="ctas"><a class="btn btn-blue">Bepul boshlash<svg><use href="#i-arrow"/></svg></a><a class="btn btn-ghost-l">Qanday ishlashini ko'rish ↓</a></div>
+    </div>
+    <div class="marquee"><div>
+      <span>Stollar va zallar</span><span>QR menyu</span><span>Oshxona ekrani</span><span>Kassir oynasi</span><span>Bron</span><span>Texkarta</span><span>Stop-list</span><span>Ofitsant kabineti</span><span>Restoran hisobotlari</span><span>Telegram bildirishnomalar</span>
+      <span>Stollar va zallar</span><span>QR menyu</span><span>Oshxona ekrani</span><span>Kassir oynasi</span><span>Bron</span><span>Texkarta</span><span>Stop-list</span><span>Ofitsant kabineti</span><span>Restoran hisobotlari</span><span>Telegram bildirishnomalar</span>
+    </div></div>
+  </header>
+  <section class="wrap story">
+    <div class="steps">
+      <div class="step on" data-i="0"><span class="n">01 · OFITSANT</span><h3>Buyurtma telefondan olinadi</h3><p>Stolni tanlang, taomlarni qo'shing — qog'oz va qayta so'rashsiz. Tugagan taom menyuda ko'rinmaydi.</p><div class="lbl">Oldin</div><div class="old"><span>Bloknot</span><span>Oshxonaga yugurish</span><span>Adashish</span></div><div class="lbl now">Endi</div><div class="new"><svg class="ico" style="color:#1A5FE0"><use href="#i-check"/></svg>5-stol · 3 taom · yuborildi</div></div>
+      <div class="step" data-i="1"><span class="n">02 · OSHXONA</span><h3>Oshpaz darhol ko'radi</h3><p>Har bir taom o'z stansiyasiga: issiq sex, gril, bar. Tayyor bo'lganda ofitsantga ovozli xabar boradi.</p><div class="lbl">Oldin</div><div class="old"><span>Qichqirish</span><span>Unutilgan chek</span></div><div class="lbl now">Endi</div><div class="new"><svg class="ico" style="color:#12B76A"><use href="#i-bell"/></svg>«4-stol: taom tayyor»</div></div>
+      <div class="step" data-i="2"><span class="n">03 · KASSA</span><h3>Hisob bir bosishda</h3><p>Pre-chek, xizmat haqi, qadoq — avtomatik. Naqd, karta yoki aralash to'lov.</p><div class="lbl">Oldin</div><div class="old"><span>Kalkulyator</span><span>Mehmon bilan bahs</span></div><div class="lbl now">Endi</div><div class="new"><svg class="ico" style="color:#B26B00"><use href="#i-cash"/></svg>3-stol · 242 000 · to'landi</div></div>
+      <div class="step" data-i="3"><span class="n">04 · EGA</span><h3>Kun yakuni o'zi keladi</h3><p>Tushum, cheklar, oshxona tezligi va bekor qilingan taomlar — Telegram'ga va ilovaga.</p><div class="lbl">Oldin</div><div class="old"><span>Daftar sanash</span><span>Ertasiga bilish</span></div><div class="lbl now">Endi</div><div class="new"><svg class="ico" style="color:#0BA5EC"><use href="#i-tg"/></svg>Tushum 18,4 mln · 146 chek</div></div>
+    </div>
+    <div>
+      <div class="stick" data-s="0">
+        <div class="ps on" data-p="0"><div style="display:grid;place-items:center;height:100%"><div class="phone"><div class="screen"><div class="sbar"><span>9:41</span><span>●●● ▮</span></div><div class="scr-pad">
+          <b style="font-size:15px">5-stol · yangi buyurtma</b>
+          <div style="display:flex;gap:6px;margin:10px 0;overflow:hidden"><span class="chip" style="background:#1A5FE0;color:#fff">Issiq taomlar</span><span class="chip" style="background:#fff">Salatlar</span><span class="chip" style="background:#fff">Ichimlik</span></div>
+          <div style="display:grid;gap:7px">
+            <div class="wcard" style="box-shadow:none;display:flex;justify-content:space-between;align-items:center;padding:10px 12px"><div><b>Osh</b><br><small style="color:#6B7690">42 000</small></div><span class="chip" style="background:#EAF1FF;color:#1A5FE0">− 2 +</span></div>
+            <div class="wcard" style="box-shadow:none;display:flex;justify-content:space-between;align-items:center;padding:10px 12px"><div><b>Qozon kabob</b><br><small style="color:#6B7690">68 000</small></div><span class="chip" style="background:#EAF1FF;color:#1A5FE0">− 1 +</span></div>
+            <div class="wcard" style="box-shadow:none;display:flex;justify-content:space-between;align-items:center;padding:10px 12px"><div><b>Achchiq-chuchuk</b><br><small style="color:#6B7690">18 000</small></div><span class="chip" style="background:#F1F3F7;color:#6B7690">qo'shish</span></div>
+            <div class="wcard" style="box-shadow:none;display:flex;justify-content:space-between;align-items:center;padding:10px 12px;opacity:.5"><div><b>Lag'mon</b><br><small style="color:#F04438">stop-list</small></div></div>
+          </div>
+          <div style="background:#1A5FE0;color:#fff;text-align:center;border-radius:14px;padding:11px;margin-top:12px;font-weight:700">Oshxonaga yuborish · 152 000</div>
+        </div></div></div></div></div>
+        <div class="ps" data-p="1"><div style="display:grid;place-items:center;height:100%"><div style="width:440px;background:#0E1424;border-radius:24px;padding:16px;box-shadow:0 30px 70px rgba(10,17,34,.35)">
+          <div style="display:flex;justify-content:space-between;color:#fff;margin-bottom:12px"><b>Oshxona · Issiq sex</b><span class="chip" style="background:#1C2742;color:#9AA6BF">4 ta faol</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="tk" style="background:#141C33;border:1px solid #23304F;border-radius:14px;padding:12px;color:#fff;font-size:12.5px"><b style="display:flex;justify-content:space-between">#118 · 5-stol<span style="color:#6EA2FF">2 daq</span></b><p style="margin-top:6px">Osh × 2<br>Qozon kabob × 1</p><div style="margin-top:10px;background:#1A5FE0;border-radius:10px;text-align:center;padding:7px;font-weight:700">Boshlash</div></div>
+            <div class="tk" style="background:#141C33;border:1px solid #23304F;border-radius:14px;padding:12px;color:#fff;font-size:12.5px"><b style="display:flex;justify-content:space-between">#117 · saboy<span style="color:#FFC24D">9 daq</span></b><p style="margin-top:6px">Shashlik × 6</p><div style="margin-top:10px;background:#12B76A;border-radius:10px;text-align:center;padding:7px;font-weight:700">Tayyor</div></div>
+            <div class="tk" style="background:#1D1018;border:1px solid #6B2430;border-radius:14px;padding:12px;color:#fff;font-size:12.5px"><b style="display:flex;justify-content:space-between">#114 · 8-stol<span style="color:#FF7A6E">24 daq</span></b><p style="margin-top:6px">Manti × 1<br>Chuchvara × 2</p><div style="margin-top:10px;background:#12B76A;border-radius:10px;text-align:center;padding:7px;font-weight:700">Tayyor</div></div>
+            <div class="tk" style="background:#141C33;border:1px solid #23304F;border-radius:14px;padding:12px;color:#fff;font-size:12.5px"><b style="display:flex;justify-content:space-between">#119 · 1-stol<span style="color:#6EA2FF">1 daq</span></b><p style="margin-top:6px">Sho'rva × 2</p><div style="margin-top:10px;background:#1A5FE0;border-radius:10px;text-align:center;padding:7px;font-weight:700">Boshlash</div></div>
+          </div>
+        </div></div></div>
+        <div class="ps" data-p="2"><div style="display:grid;place-items:center;height:100%"><div class="wcard" style="width:320px;padding:22px;border-radius:24px">
+          <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">3-stol · pre-chek</b><span class="chip" style="background:#FFF6E5;color:#8A5600">fiskal chek emas</span></div>
+          <div style="margin-top:12px"><div class="row"><span>Osh × 2</span><span class="num">84 000</span></div><div class="row"><span>Shashlik × 4</span><span class="num">128 000</span></div><div class="row"><span>Choy × 1</span><span class="num">8 000</span></div><div class="row"><span>Xizmat haqi 10%</span><span class="num">22 000</span></div><div class="row"><b style="font-size:15px">Jami</b><b class="num" style="font-size:15px">242 000</b></div></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:14px;font-weight:700;text-align:center"><span style="background:#1A5FE0;color:#fff;border-radius:12px;padding:10px">Naqd</span><span style="background:#F1F4FA;border-radius:12px;padding:10px">Karta</span><span style="background:#F1F4FA;border-radius:12px;padding:10px">Aralash</span></div>
+        </div></div></div>
+        <div class="ps" data-p="3"><div style="display:grid;place-items:center;height:100%;color:#fff;text-align:center"><div><div style="font-size:84px;font-weight:800;letter-spacing:-.04em;line-height:1">23:30</div><div style="opacity:.7;margin:6px 0 26px">payshanba, 3-dekabr</div>
+          <div class="toast" style="margin:0 auto;text-align:left"><div class="ti" style="background:#E7F3FF;color:#0BA5EC"><svg class="ico"><use href="#i-tg"/></svg></div><div><b>Savora · kun yakuni</b><small>Tushum 18 450 000 so'm (+12%) · 146 chek · o'rtacha 126 000 · bekor qilingan 2 taom</small></div></div></div></div></div>
+      </div>
+    </div>
+  </section>
+  <section class="final"><div class="wrap"><div class="box"><h2>Zanjirni bugun ulang</h2><p>7 kun bepul · menyuni Excel'dan yuklash</p><div style="display:flex;gap:12px;justify-content:center;margin-top:30px;flex-wrap:wrap"><a class="btn btn-blue">Bepul boshlash<svg><use href="#i-arrow"/></svg></a><a class="btn btn-ghost-d"><svg><use href="#i-tg"/></svg>Telegram</a></div></div></div></section>
+</div>
+
+<!-- ══════════════════════════ 5 · ISSIQ ══════════════════════════ -->
+<div class="variant v5" id="v5">
+  <div class="wrap">
+    <nav>
+      <a class="logo" href="#"><svg viewBox="6 2 222 298"><use href="#logo"/></svg>Savora</a>
+      <div class="links"><a>Mehmon uchun</a><a>Jamoa uchun</a><a>Narxlar</a><a>Savollar</a></div>
+      <a class="btn btn-blue" style="height:42px;padding:0 18px;font-size:14px">7 kun bepul</a>
+    </nav>
+  </div>
+  <header class="hero">
+    <div class="wrap h-grid">
+      <div>
+        <span class="eyebrow" style="background:#fff;color:#8A5A2B;border:1px solid #EADFD2">Restoran · kafe · choyxona</span>
+        <h1 class="serif" style="margin-top:20px">Mehmon <i>mazani</i> eslasin, kutishni emas</h1>
+        <p class="lead">Stoldagi QR menyudan oshxonagacha, oshxonadan hisobgacha — Savora xizmatni tez va xatosiz qiladi. Siz esa oshxonaga e'tibor berasiz.</p>
+        <div class="ctas"><a class="btn btn-blue">7 kun bepul sinash<svg><use href="#i-arrow"/></svg></a><a class="btn btn-ghost-w">Demo menyuni ochish</a></div>
+      </div>
+      <div class="scene">
+        <div class="blob"></div>
+        <div class="phone"><div class="screen" style="background:#FFFBF6"><div class="sbar"><span>9:41</span><span>●●● ▮</span></div><div class="scr-pad">
+          <div style="text-align:center;margin-bottom:10px"><b style="font-size:16px" class="serif">«Lazzat» kafesi</b><br><small style="color:#8A7B6C">7-stol · QR menyu</small></div>
+          <div style="display:flex;gap:6px;margin-bottom:10px"><span class="chip" style="background:#211A14;color:#fff">Milliy</span><span class="chip" style="background:#fff">Salatlar</span><span class="chip" style="background:#fff">Choy</span></div>
+          <div style="display:grid;gap:8px">
+            <div style="display:flex;gap:10px;background:#fff;border-radius:16px;padding:8px"><div style="width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,#F2C08B,#C9783A)"></div><div style="flex:1"><b>Osh</b><br><small style="color:#8A7B6C">Devzira guruch, qazi</small><br><b class="num">42 000</b></div><span class="chip" style="background:#1A5FE0;color:#fff;align-self:end">+</span></div>
+            <div style="display:flex;gap:10px;background:#fff;border-radius:16px;padding:8px"><div style="width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,#E9A27A,#8E3B22)"></div><div style="flex:1"><b>Shashlik</b><br><small style="color:#8A7B6C">Qo'y go'shti, 1 six</small><br><b class="num">32 000</b></div><span class="chip" style="background:#1A5FE0;color:#fff;align-self:end">+</span></div>
+            <div style="display:flex;gap:10px;background:#fff;border-radius:16px;padding:8px"><div style="width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,#F5DDA6,#D49A3E)"></div><div style="flex:1"><b>Somsa</b><br><small style="color:#8A7B6C">Tandir somsa</small><br><b class="num">12 000</b></div><span class="chip" style="background:#1A5FE0;color:#fff;align-self:end">+</span></div>
+          </div>
+          <div style="background:#211A14;color:#fff;border-radius:14px;padding:11px;margin-top:12px;display:flex;justify-content:space-between;font-weight:700"><span>Savat · 3</span><span class="num">86 000</span></div>
+        </div></div></div>
+        <div class="ticket tk1"><b>#121 · 7-stol <span style="color:#1A5FE0;font-size:12px">QR · yangi</span></b><div class="ln"><span>Osh</span><span>× 1</span></div><div class="ln"><span>Shashlik</span><span>× 1</span></div><div class="ln"><span>Somsa</span><span>× 1</span></div></div>
+        <div class="ticket tk2"><b>#118 · 4-stol <span style="color:#12B76A;font-size:12px">tayyor</span></b><div class="ln"><span>Qozon kabob</span><span>× 2</span></div><div class="ln"><span>Non</span><span>× 2</span></div></div>
+      </div>
+    </div>
+  </header>
+
+  <section class="sec paper">
+    <div class="wrap">
+      <h2 class="serif">Mehmonning yo'li — to'rt qadam</h2>
+      <p class="sub">Har bir qadamda kim nimani ko'radi va nima avtomatik bo'ladi.</p>
+      <div class="journey">
+        <div class="jc"><span class="ji"><svg class="ico"><use href="#i-qr"/></svg></span><h3>QR'ni skanerlaydi</h3><p>Menyu rasmlari va narxlari bilan, ilova o'rnatmasdan ochiladi.</p></div>
+        <div class="jc"><span class="ji"><svg class="ico"><use href="#i-user"/></svg></span><h3>Ofitsant tasdiqlaydi</h3><p>Buyurtma ofitsant ochgan stolga tushadi — begona buyurtma bo'lmaydi.</p></div>
+        <div class="jc"><span class="ji"><svg class="ico"><use href="#i-chef"/></svg></span><h3>Oshxona tayyorlaydi</h3><p>Stansiya ekranida navbat; tayyor bo'lsa ofitsantga xabar boradi.</p></div>
+        <div class="jc"><span class="ji"><svg class="ico"><use href="#i-cash"/></svg></span><h3>Hisob yopiladi</h3><p>Pre-chek, xizmat haqi va to'lov — kassirda bir oynada.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="wrap menu-demo">
+      <div>
+        <h2 class="serif">Har bir taomning narxi va tannarxi</h2>
+        <p class="sub">Texkarta bo'yicha taom qanchaga tushishini va ombordagi mahsulot necha porsiyaga yetishini ko'rasiz. Tugasa — stop-list.</p>
+        <div style="margin-top:28px"><a class="btn btn-blue">Menyuni yuklash<svg><use href="#i-arrow"/></svg></a></div>
+      </div>
+      <div class="dish-list">
+        <div class="dish"><span class="dot" style="background:#FCEBD7">🍚</span><div><b>Osh</b><small>Tannarx 17 600 · 42%</small></div><div class="pc num">42 000<small style="color:#12B76A">38 porsiya</small></div></div>
+        <div class="dish"><span class="dot" style="background:#FBE2DA">🍢</span><div><b>Shashlik</b><small>Tannarx 14 100 · 44%</small></div><div class="pc num">32 000<small style="color:#12B76A">54 porsiya</small></div></div>
+        <div class="dish"><span class="dot" style="background:#FFF1CF">🥟</span><div><b>Somsa</b><small>Tannarx 4 300 · 36%</small></div><div class="pc num">12 000<small style="color:#B26B00">8 porsiya</small></div></div>
+        <div class="dish" style="opacity:.6"><span class="dot" style="background:#EFE7DE">🍜</span><div><b>Lag'mon</b><small>Go'sht tugadi</small></div><div class="pc num">38 000<small style="color:#F04438">stop-list</small></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="wrap">
+      <h2 class="serif">Xizmat tezlashsin, mehmon qaytib kelsin</h2>
+      <p>7 kun bepul · QR stikerlarni o'zingiz chop etasiz</p>
+      <div style="display:flex;gap:12px;justify-content:center;margin-top:30px;flex-wrap:wrap"><a class="btn btn-blue">Restoranni ulash<svg><use href="#i-arrow"/></svg></a><a class="btn" style="background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18)"><svg><use href="#i-tg"/></svg>Telegram</a></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  // Shablon almashtirish (URL'dagi #v3 kabi havola ham ishlaydi)
+  const btns = document.querySelectorAll('.switcher button');
+  function show(n){
+    document.querySelectorAll('.variant').forEach(v => v.classList.toggle('on', v.id === 'v' + n));
+    btns.forEach(b => b.classList.toggle('on', b.dataset.v === String(n)));
+    history.replaceState(null, '', '#v' + n);
+    window.scrollTo({ top: 0 });
+  }
+  btns.forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+  const m = location.hash.match(/^#v([1-5])$/); if (m) show(m[1]);
+
+  // 4-shablon: qadam ekranga kelganda telefon ekrani almashadi
+  // Tez aylantirishda ham qadam o'tkazib yuborilmasin: ekran markaziga eng yaqin qadam tanlanadi
+  const stick = document.querySelector('.v4 .stick');
+  const steps = [...document.querySelectorAll('.v4 .step')];
+  let cur = '0';
+  function sync(){
+    if (!document.getElementById('v4').classList.contains('on')) return;
+    const mid = innerHeight / 2;
+    let best = steps[0], dist = Infinity;
+    for (const s of steps) {
+      const r = s.getBoundingClientRect();
+      const d = Math.abs((r.top + r.bottom) / 2 - mid);
+      if (d < dist) { dist = d; best = s; }
+    }
+    const i = best.dataset.i;
+    if (i === cur) return;
+    cur = i;
+    steps.forEach(s => s.classList.toggle('on', s === best));
+    document.querySelectorAll('.v4 .ps').forEach(p => p.classList.toggle('on', p.dataset.p === i));
+    stick.dataset.s = i;
+  }
+  addEventListener('scroll', sync, { passive: true });
+</script>
+</body>
+</html>
