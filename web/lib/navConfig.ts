@@ -131,7 +131,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/app/tables/me', label: 'Mening kunim', feature: 'tables', permission: 'order.create' },
       { href: '/app/kitchen', label: 'Oshxona', feature: 'kitchen', permission: 'kitchen.view' },
       { href: '/app/sales', label: 'Sotuvlar', feature: 'sales', permission: 'sales.view' },
-      { href: '/app/kassa', label: 'Naqd kassa', feature: 'kassa', permission: 'kassa.view' },
       { href: '/app/shifts', label: 'Kassa smenalari', feature: 'kassa', permission: 'kassa.view' },
     ],
   },
@@ -159,6 +158,8 @@ export const NAV_GROUPS: NavGroup[] = [
     links: [
       // Kunlik kirim-chiqim (barcha pul harakati, Bugun / Sana) — Kassa → «Kirim-chiqim» bilan bir ko'rinish
       // Kassa / bank: hisoblar qoldig'i, kirim-chiqim jurnali va yangi yozuv (telefon do'konida standart)
+      // Naqd kassa — Moliya bo'limida (URL o'zgarmagan: /app/kassa; kassier ham ko'radi — kassa.view)
+      { href: '/app/kassa', label: 'Naqd kassa', feature: 'kassa', permission: 'kassa.view' },
       { href: '/app/finance/kassa-bank', label: 'Kassa / bank', feature: 'kassaBank', permission: 'kirimChiqim.manage', adminOnly: true },
       { href: '/app/finance/kunlik', label: 'Kirim-chiqim', feature: 'kirimChiqim', permission: 'kirimChiqim.manage', adminOnly: true },
       // Hisoblar holati va Toifalar — /app/finance sahifasidagi tablar (FinanceTabs)

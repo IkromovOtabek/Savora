@@ -4,6 +4,8 @@
    ════════════════════════════════════════════════════════════ */
 
 .kb-page { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+/* Kassa / bank sahifalari — ish maydonining to'liq kengligida (umumiy .t-main 1320px chegarasi bu yerda yo'q) */
+.t-main:has(.kb-page) { max-width: none; }
 .kb-num { font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
 .kb-in { color: var(--accent); }
 .kb-out { color: var(--danger); }
@@ -64,7 +66,7 @@
 .kb-stat--out .kb-stat-ic, .kb-stat--neg .kb-stat-ic { background: var(--danger-soft); color: var(--danger); }
 
 /* ── Forma + kategoriyalar ── */
-.kb-entry { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.kb-entry { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(260px, 1fr); gap: 18px; align-items: start; }
 .kb-form { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 14px; }
 .kb-h { margin: 0; font-size: 16px; font-weight: 700; }
 .kb-toggles { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -78,6 +80,8 @@
 .kb-seg--type button[aria-checked="true"][data-k="income"] { background: var(--accent-fill); color: #fff; }
 .kb-seg--type button[aria-checked="true"][data-k="transfer"] { background: var(--brand-fill); color: #fff; }
 .kb-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; }
+/* Kirim/chiqimda 2-qator: Manba (+ 3 tugma) va Sub manba (+ «+») kengroq, oxirgi ustun torroq */
+.kb-grid:has(.sa) { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, .9fr); }
 .kb-span2 { grid-column: span 2; }
 .kb-span3 { grid-column: 1 / -1; }
 .kb-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -86,6 +90,17 @@
   width: 100%; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 15px;
   background: var(--surface); color: var(--ink-1); min-width: 0;
 }
+/* SelectAdd (Manba / Sub manba): «+», tahrirlash, o'chirish — select ichida emas, yonida bir qatorda */
+.kb-field .sa { gap: 6px; }
+.kb-field .sa-field { display: flex; align-items: center; gap: 6px; }
+.kb-field .sa-field > select {
+  flex: 1; width: auto; min-width: 0; height: 44px; border: 1px solid var(--border); border-radius: 12px;
+  padding: 0 10px; font: inherit; font-size: 14px; background: var(--surface); color: var(--ink-1);
+  text-overflow: ellipsis;
+}
+.kb-field .sa-field--plus > select { padding-right: 12px; }
+.kb-field .sa-plus { position: static; transform: none; flex: none; width: 44px; height: 44px; border-radius: 12px; }
+.kb-field .sa-acts button { width: 44px; height: 44px; border-radius: 12px; }
 .kb-field small { font-size: 12px; color: var(--ink-3); }
 .kb-field-links { display: flex; gap: 12px; font-size: 12px; }
 .kb-field-links a { color: var(--ink-3); text-decoration: none; }
@@ -164,12 +179,13 @@
 .kb-acc:last-child { border-bottom: 0; }
 .kb-tag { font-size: 11.5px; font-weight: 600; color: var(--ink-3); background: var(--fill); border-radius: var(--r-pill); padding: 2px 8px; margin-left: 6px; }
 
-@media (max-width: 1100px) {
+/* Forma ustunlari Manba + 3 tugma va Sub manba placeholderi uchun tor bo'lmasin — kartalar ostiga tushadi */
+@media (max-width: 1440px) {
   .kb-entry { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
   .kb-cards { grid-template-columns: 1fr; }
-  .kb-grid { grid-template-columns: 1fr; }
+  .kb-grid, .kb-grid:has(.sa) { grid-template-columns: 1fr; }
   .kb-span2 { grid-column: auto; }
   .kb-acc { grid-template-columns: 1fr 1fr; }
 }
