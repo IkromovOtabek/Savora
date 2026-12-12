@@ -209,19 +209,46 @@ button.lp-btn { font-family: inherit; cursor: pointer; }
 .lp-store b { font-size: 1rem; font-weight: 600; white-space: nowrap; }
 
 @media (max-width: 960px) {
+  /* Bir ustun: matn markazda, sahna toraytirilgan — bildirishnomalar telefonga yaqin turadi */
+  .lp-hero { padding-block: 40px 28px; }
   .lp-hero-grid { grid-template-columns: 1fr; gap: 10px; }
-  .lp-stage { height: 560px; }
+  .lp-hero-copy { text-align: center; display: flex; flex-direction: column; align-items: center; }
+  .lp-sub { margin-inline: auto; }
+  .lp-cta, .lp-stats { justify-content: center; }
+  .lp-stage { height: 560px; width: 100%; max-width: 600px; margin-inline: auto; }
+  .lp-toast-a { top: 3%; }
 }
 @media (max-width: 520px) {
-  .lp-hero { padding-block: 30px 20px; }
-  .lp-stage { height: 540px; }
-  .lp-phone { width: 262px; height: 536px; }
-  .lp-toast { max-width: 210px; }
-  .lp-toast-a { left: -2%; top: 8%; }
-  .lp-toast-b { right: -2%; bottom: 8%; }
-  .lp-stats { gap: 20px; }
+  .lp-hero { padding-block: 24px 16px; }
+  .lp-pill-top { font-size: .8rem; padding-right: 12px; }
+  .lp-h1 { font-size: clamp(2.1rem, 10.5vw, 2.6rem); margin: 16px 0 14px; }
+  .lp-sub { font-size: 1.02rem; margin-bottom: 22px; }
+  .lp-cta { width: 100%; }
+  .lp-cta .lp-btn { flex: 1 1 140px; justify-content: center; padding-inline: 16px; }
+  /* 3 ko'rsatkich bitta qatorda */
+  .lp-stats { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 26px; }
+  .lp-stats b { font-size: 1.35rem; }
+  .lp-stats > div > span { font-size: .76rem; line-height: 1.25; }
+  .lp-stage { height: 520px; }
+  .lp-phone { width: 252px; height: 516px; }
+  .lp-toast { max-width: 190px; padding: 8px 12px 8px 8px; border-radius: 16px; }
+  .lp-toast b { font-size: 12px; }
+  .lp-toast small { font-size: 10.5px; }
+  .lp-toast-ic { width: 30px; height: 30px; }
+  .lp-toast-a { left: 0; top: 2%; }
+  .lp-toast-b { right: 0; bottom: 8%; }
+  .lp-coin-1 { right: 2%; top: 4%; width: 48px; height: 48px; font-size: 12px; }
+  .lp-coin-2 { left: 4%; }
   .lp-hero-dl { flex-direction: column; width: 100%; max-width: 320px; gap: 10px; }
   .lp-store { justify-content: center; }
+}
+@media (max-width: 360px) {
+  .lp-cta { flex-direction: column; }
+  .lp-cta .lp-btn { flex: none; width: 100%; }
+  .lp-stage { height: 480px; }
+  .lp-phone { width: 232px; height: 476px; border-radius: 44px; }
+  .lp-phone-scr { border-radius: 36px; }
+  .lp-toast { max-width: 170px; }
 }
 
 /* sohalar lentasi */
