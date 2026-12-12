@@ -27,6 +27,8 @@ import { permissionDeniedError } from '@/lib/permissions';
 import { getI18n } from '@/lib/i18n/server';
 import { qtyWithUnit, tr } from '@/lib/i18n/fmt';
 import { SALE_NOTES_MAX, editSale, type SaleEditError, type SaleEditInput } from '@/lib/saleEditOps';
+import { changeSaleType, type SaleTypeChangeError, type SaleTypeChangeInput } from '@/lib/saleTypeChange';
+import { parseBankPartsInput } from '@/lib/bankCredit';
 import { z } from 'zod';
 import { formToObject, parseInput, zId, zText, zMoney, zInt, zOptInt, zOptQty, zOptDate, zField, zOneOf } from '@/lib/validation';
 import { PAY_METHODS, type PayMethod } from '@/lib/payMethods';
@@ -457,6 +459,8 @@ export async function editSaleAction(_prev: State, formData: FormData): Promise<
   const { d } = await getI18n();
   const m = d.sales.actions;
   { const denied = await checkPermission(user, 'sale.edit'); if (denied) return denied; }
+  // Turni almashtirish — alohida yadro (lib/saleTypeChange)
+  if (formData.get('typeTo')) return changeSaleTypeForm(formData);
 
   const parsed = parseInput(z.object({
     saleId: zId(m.saleNotFound),
@@ -559,5 +563,96 @@ export async function editSaleAction(_prev: State, formData: FormData): Promise<
       : p && p.refundAmount > 0 ? tr(m.editedRefund, { sum: p.refundAmount.toLocaleString('uz-UZ') })
       : p && p.newRemaining > 0 ? tr(m.editedRemaining, { sum: p.newRemaining.toLocaleString('uz-UZ') })
       : m.edited,
+  };
+}
+
+/**
+ * Sotuv turini almashtirish (tahrir modalidan, `typeTo` bilan) — lib/saleTypeChange.
+ * Huquq: «sale.edit» (editSaleAction tekshirgan) + «sale.editPrice» — pul bilan bog'liq amal.
+ */
+async function changeSaleTypeForm(formData: FormData): Promise<State> {
+  const { user, Sale, Customer, CreditBank, features } = await getTenantSession();
+  const { locale, d } = await getI18n();
+  const m = d.sales.actions;
+  { const denied = await checkPermission(user, 'sale.editPrice'); if (denied) return denied; }
+
+  const parsed = parseInput(z.object({
+    saleId: zId(m.saleNotFound),
+    typeTo: zOneOf(['cash', 'debt', 'installment', 'bank_credit'] as const, d.common.invalidInput),
+    customerOn: zText(1),
+    customerId: zText(40),
+    customerName: zText(80, m.nameTooLong80),
+    customerPhone: zText(20, m.badPhone),
+    notes: zText(SALE_NOTES_MAX, d.common.tooLong),
+    totalAmount: zText(20),
+    method: zText(10),
+    installmentMonths: zOptInt(m.editBadMonths, 1, 60),
+    payDay: zOptInt(m.editBadPayDay, 1, 31),
+    dueDate: zOptDate(m.badDate),
+    bankParts: zText(4000, d.common.tooLong),
+    bankTermUnit: zText(10),
+    debtDays: zOptInt(tr(m.debtDaysRequired, { n: MAX_BANK_DEBT_DAYS }), 1, MAX_BANK_DEBT_DAYS),
+  }), formToObject(formData), d.common.invalidInput);
+  if (!parsed.ok) return { error: parsed.error };
+  const f = parsed.data;
+
+  const input: SaleTypeChangeInput = {
+    kind: f.typeTo,
+    notes: formData.has('notes') ? f.notes : undefined,
+    months: f.installmentMonths,
+    payDay: f.payDay ?? null,
+    dueDate: f.dueDate ?? null,
+    customerUnit: f.bankTermUnit === 'days' ? 'days' : 'months',
+    debtDays: f.debtDays,
+  };
+  if (f.customerOn === '1') {
+    input.customer = f.customerId || f.customerName.trim() || f.customerPhone.trim()
+      ? { id: f.customerId || undefined, name: f.customerName, phone: f.customerPhone }
+      : null;
+  }
+  if (f.totalAmount.trim()) {
+    const n = Number(f.totalAmount.replace(/\s/g, ''));
+    if (!Number.isSafeInteger(n)) return { error: m.editBadAmount };
+    input.totalAmount = n;
+  }
+  if (f.method) input.method = (PAY_METHODS as readonly string[]).includes(f.method) ? (f.method as PayMethod) : 'cash';
+  if (f.typeTo === 'bank_credit') {
+    const parts = parseBankPartsInput(f.bankParts);
+    if (parts === null) return { error: m.bankRequired };
+    input.bankParts = parts;
+  }
+
+  const res = await changeSaleType({ Sale, Customer }, user, f.saleId, input, {
+    canEditPrice: true,
+    features,
+    locale,
+    bankActive: async (names) => (await CreditBank.countDocuments({ name: { $in: names }, active: true })) === names.length,
+  });
+  if (!res.ok) {
+    if (res.error === 'terms') return { error: saleTermsErrorText(res.terms, d) };
+    const err: Record<Exclude<SaleTypeChangeError, 'pricePerm'>, string> = {
+      notFound: m.saleNotFound,
+      cancelled: m.editCancelled,
+      typeSame: m.editNoChanges,
+      typeReturned: m.editTypeReturned,
+      conflict: m.returnConflict,
+      customerRequired: m.editCustomerRequired,
+      badAmount: m.editBadAmount,
+      nothingOwed: m.editTypeNothingOwed,
+      bankRequired: m.bankRequired,
+      bankTooBig: m.editTypeBankTooBig,
+      nameRequired: m.nameRequired,
+      phoneRequired: m.phoneRequired,
+      badPhone: m.badPhone,
+    };
+    return res.error === 'pricePerm' ? permissionDeniedError('sale.editPrice') : { error: err[res.error] };
+  }
+
+  for (const path of ['/app/sales', `/app/sales/${f.saleId}`, '/app/kassa', '/app/debts', '/app/nasiya', '/app/kredit-kassa', '/app']) revalidatePath(path);
+  const c = res.calc;
+  return {
+    success: c.collectNow > 0 ? tr(m.editedCollectedPrice, { sum: c.collectNow.toLocaleString('uz-UZ') })
+      : c.refundAmount > 0 ? tr(m.editedRefund, { sum: c.refundAmount.toLocaleString('uz-UZ') })
+      : m.editedType,
   };
 }

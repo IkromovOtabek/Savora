@@ -4,11 +4,12 @@ import { useActionState, useCallback, useEffect, useMemo, useState } from 'react
 import { useToastOnState } from '@/lib/useToastOnState';
 import { editSaleAction } from '@/app/actions/sales';
 import { fmtMoney } from '@/lib/format';
-import { computeProductSwap, type SwapSettle } from '@/lib/saleEdit';
+import { computeProductSwap, computeTypeChange, saleKindOf, type SaleKind, type SwapSettle } from '@/lib/saleEdit';
 import type { PaymentType } from '@/lib/models/tenant/Sale';
 import type { ProductUnit } from '@/lib/businessTypes';
 import type { PayMethod } from '@/lib/payMethods';
 import { priceTimesQty } from '@/lib/qty';
+import { MAX_BANK_DEBT_DAYS, MAX_BANK_PARTS } from '@/lib/bankCredit';
 import PayMethodPicker from '@/components/tenant/PayMethodPicker';
 import PriceInput from '@/components/ui/PriceInput';
 import CustomerPicker, { type PickedCustomer } from '@/components/tenant/CustomerPicker';
@@ -43,7 +44,11 @@ interface Props {
   saleUnit: ProductUnit | null;
   /** Bank ulushlari jami (o'zgarmaydi) */
   bank: number;
+  /** Turni almashtirish (lib/saleTypeChange): ruxsat etilgan turlar va faol banklar; null — mumkin emas */
+  typeChange: { kinds: SaleKind[]; banks: string[] } | null;
 }
+
+type BankRow = { bank: string; amount: string };
 
 export interface SwapProduct {
   id: string;
@@ -56,7 +61,6 @@ export interface SwapProduct {
   unit: ProductUnit | null;
 }
 
-const PICK_LIMIT = 30;
 const HASH = '#tahrir';
 
 /**
@@ -82,8 +86,18 @@ export default function EditSaleForm(p: Props) {
   const [method, setMethod] = useState<PayMethod>('cash');
   const [months, setMonths] = useState(String(p.installmentMonths || ''));
   const [payDay, setPayDay] = useState(p.payDay ? String(p.payDay) : '');
+  // Sotuv turi: joriydan boshqasi tanlansa — tur almashtirish rejimi (typeTo)
+  const currentKind = saleKindOf(p.paymentType, p.bank);
+  const [kind, setKind] = useState<SaleKind>(currentKind);
+  const [bankRows, setBankRows] = useState<BankRow[]>([]);
+  const [unit, setUnit] = useState<'months' | 'days'>('months');
+  const [debtDays, setDebtDays] = useState('');
 
   const reset = useCallback(() => {
+    setKind(currentKind);
+    setBankRows([]);
+    setUnit('months');
+    setDebtDays('');
     setSwapOn(false);
     setPicked(null);
     setQuery('');
@@ -92,7 +106,7 @@ export default function EditSaleForm(p: Props) {
     setMethod('cash');
     setMonths(String(p.installmentMonths || ''));
     setPayDay(p.payDay ? String(p.payDay) : '');
-  }, [p.totalAmount, p.installmentMonths, p.payDay]);
+  }, [p.totalAmount, p.installmentMonths, p.payDay, currentKind]);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -125,13 +139,13 @@ export default function EditSaleForm(p: Props) {
   useEffect(() => { setCustomer({ id: cid, name: cname, phone: cphone }); setCustOn(!!(cname || cphone) || p.paymentType !== 'cash' || p.remainingAmount > 0); }, [cid, cname, cphone, p.paymentType, p.remainingAmount]);
   useEffect(() => { setPrice(String(p.totalAmount)); }, [p.totalAmount]);
 
-  // Tovar qidiruvi: nom, IMEI, shtrix-kod (bo'sh — birinchi tovarlar)
+  // Tovar qidiruvi: nom, IMEI, shtrix-kod (bo'sh — filialdagi barcha tovarlar)
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     const all = q
       ? p.swapProducts.filter((x) => x.name.toLowerCase().includes(q) || (x.imei ?? '').toLowerCase().includes(q) || (x.barcode ?? '') === q)
       : p.swapProducts;
-    return { items: all.slice(0, PICK_LIMIT), more: Math.max(0, all.length - PICK_LIMIT) };
+    return { items: all };
   }, [p.swapProducts, query]);
   // Miqdorli tovar (va xizmat) — shu miqdor; yagona dona — 1 (yadro checkSaleQty bilan bir xil)
   const swapQty = picked ? (picked.tracked ? p.saleQty : 1) : 0;
@@ -141,11 +155,12 @@ export default function EditSaleForm(p: Props) {
     setPrice(list > 0 ? String(list) : '');
   };
   const swapping = swapOn && !!picked;
+  const typeOn = kind !== currentKind;
 
   // Summa va pul oqibati — tovar almashtirilganda ham, narx o'zgarganda ham bitta hisob
   const total = Number(price);
   const priceChanged = price !== '' && total !== p.totalAmount;
-  const calcRes = (swapping || (p.canEditPrice && priceChanged)) && price !== ''
+  const calcRes = !typeOn && (swapping || (p.canEditPrice && priceChanged)) && price !== ''
     ? computeProductSwap({
       totalAmount: p.totalAmount, paidAmount: p.paidAmount, remainingAmount: p.remainingAmount,
       paymentType: p.paymentType, status: 'partial', bank: p.bank, downPayment: p.downPayment,
@@ -154,10 +169,31 @@ export default function EditSaleForm(p: Props) {
   const calc = calcRes?.ok ? calcRes.calc : null;
   const remainingAfter = calc ? calc.newRemaining : p.remainingAmount;
 
-  const isInstallment = p.paymentType === 'installment';
+  // Tur almashtirish hisobi (yadro bilan bir xil — lib/saleEdit computeTypeChange)
+  const bankAmount = (r: BankRow) => Number(r.amount) || 0;
+  const bankSum = bankRows.reduce((a, r) => a + bankAmount(r), 0);
+  const typeRes = typeOn && price !== ''
+    ? computeTypeChange({ totalAmount: p.totalAmount, paidAmount: p.paidAmount, status: 'partial' }, { kind, newTotal: total, bank: bankSum, customerUnit: unit })
+    : null;
+  const typeCalc = typeRes?.ok ? typeRes.calc : null;
+  const bankSplitPart = kind === 'bank_credit' && typeCalc ? typeCalc.customerPart : 0;
+  // Yangi turda nasiya jadvali (oddiy nasiya yoki bank + oylik mijoz qismi)
+  const typeInstallment = typeOn && (kind === 'installment' || (bankSplitPart > 0 && unit === 'months'));
+  const pickKind = (k: SaleKind) => {
+    setKind(k);
+    setSwapOn(false);
+    setPicked(null);
+    setSettle('now');
+    if (k === 'bank_credit' && bankRows.length === 0) {
+      setBankRows([{ bank: p.typeChange?.banks.length === 1 ? p.typeChange.banks[0] : '', amount: String(Math.max(0, (Number(price) || p.totalAmount) - p.paidAmount)) }]);
+    }
+  };
+  const typeLabel = (k: SaleKind) => t.typeKinds[k];
+
+  const isInstallment = !typeOn && p.paymentType === 'installment';
   // Qarz muddati — qarz yoki qoldiqli naqd sotuvda (nasiyada — oylik jadval)
-  const showDue = (p.paymentType === 'debt' || p.paymentType === 'cash') && (remainingAfter > 0 || p.dueDate !== '');
-  const customerRequired = p.paymentType !== 'cash' || remainingAfter > 0;
+  const showDue = !typeOn && (p.paymentType === 'debt' || p.paymentType === 'cash') && (remainingAfter > 0 || p.dueDate !== '');
+  const customerRequired = typeOn ? kind !== 'cash' : p.paymentType !== 'cash' || remainingAfter > 0;
   const customerChanged = customer.id !== cid || customer.name !== cname || customer.phone !== cphone;
   // Summa oshib qoldiq paydo bo'lsa — mijoz shart
   useEffect(() => { if (customerRequired) setCustOn(true); }, [customerRequired]);
@@ -166,8 +202,13 @@ export default function EditSaleForm(p: Props) {
   const monthsN = Number(months);
   const financed = Math.max(0, (calc ? calc.newTotal : p.totalAmount) - p.bank - (calc?.newDown ?? p.downPayment));
   const monthly = isInstallment && Number.isInteger(monthsN) && monthsN > 0 ? Math.round(financed / monthsN) : 0;
+  const typeFinanced = typeCalc ? (kind === 'bank_credit' ? typeCalc.customerPart : typeCalc.newRemaining) : 0;
+  const typeMonthly = typeInstallment && Number.isInteger(monthsN) && monthsN > 0 ? Math.round(typeFinanced / monthsN) : 0;
+  const bankRowsBad = kind === 'bank_credit' && (bankRows.length === 0 || bankRows.some((r) => !r.bank || bankAmount(r) < 1)
+    || new Set(bankRows.map((r) => r.bank)).size !== bankRows.length);
 
-  const blocked = isPending || (calcRes !== null && !calcRes.ok) || (swapOn && !picked);
+  const blocked = isPending || (calcRes !== null && !calcRes.ok) || (swapOn && !picked)
+    || (typeOn && (!typeCalc || (kind === 'bank_credit' && bankRowsBad)));
 
   if (!open) return null;
   return (
@@ -185,6 +226,24 @@ export default function EditSaleForm(p: Props) {
           <input type="hidden" name="settle" value={calc && !calc.canDebt ? 'now' : settle} />
           {state?.error && <div className="auth-alert auth-alert--error">{state.error}</div>}
           <p className="sl-return-text">{t.text}</p>
+
+          {/* Sotuv turi — joriydan boshqasi tanlansa tur almashtiriladi (lib/saleTypeChange) */}
+          {p.typeChange && (
+            <div className="auth-field">
+              <span className="sl-pm-l">{t.typeTitle}</span>
+              {typeOn && <input type="hidden" name="typeTo" value={kind} />}
+              <div className="sl-payform-quick" role="group" aria-label={t.typeTitle}>
+                {(['cash', 'debt', 'installment', 'bank_credit'] as const)
+                  .filter((k) => k === currentKind || p.typeChange!.kinds.includes(k))
+                  .map((k) => (
+                    <button key={k} type="button" className="sl-quick" aria-pressed={kind === k} onClick={() => pickKind(k)} disabled={isPending}>
+                      {typeLabel(k)}
+                    </button>
+                  ))}
+              </div>
+              {typeOn && <small className="sl-edit-hint">{t.typeHint}</small>}
+            </div>
+          )}
 
           {/* Mijoz — customerOn: faqat o'zgartirilganda yuboriladi; blok yopilgan bo'lsa — mijoz olib tashlanadi */}
           {(custOn ? customerChanged : hadCustomer) && <input type="hidden" name="customerOn" value="1" />}
@@ -212,7 +271,9 @@ export default function EditSaleForm(p: Props) {
           {/* Tovar */}
           <div className="auth-field">
             <span className="sl-pm-l">{t.product}</span>
-            {p.swapBlocked ? (
+            {typeOn ? (
+              <small className="sl-edit-hint">{t.typeNoSwap}</small>
+            ) : p.swapBlocked ? (
               <small className="sl-edit-hint">{t.productMarked}</small>
             ) : !swapOn ? (
               <button type="button" className="btn btn-tinted btn-sm btn-with-icon sl-edit-cust-x" onClick={() => setSwapOn(true)} disabled={isPending}>
@@ -259,7 +320,6 @@ export default function EditSaleForm(p: Props) {
                           </button>
                         </li>
                       ))}
-                      {matches.more > 0 && <li className="sl-picker-more">+{matches.more}</li>}
                     </ul>
                   </>
                 )}
@@ -290,6 +350,7 @@ export default function EditSaleForm(p: Props) {
               <ul className="sl-swap-rows">
                 <li><span>{t.swapOld}</span><b>{fmtMoney(p.totalAmount)}</b></li>
                 <li><span>{t.swapNew}</span><b>{fmtMoney(calc.newTotal)}</b></li>
+                {calc.delta !== 0 && <li><span>{t.swapDiff}</span><b>{calc.delta > 0 ? '+' : '−'}{fmtMoney(Math.abs(calc.delta))}</b></li>}
                 <li><span>{t.swapPaid}</span><b>{fmtMoney(p.paidAmount)}</b></li>
                 {p.bank > 0 && <li><span>{t.swapBank}</span><b>{fmtMoney(p.bank)}</b></li>}
                 {p.paymentType !== 'bank_credit' && p.remainingAmount > 0 && <li><span>{t.swapDebt}</span><b>{fmtMoney(p.remainingAmount)}</b></li>}
@@ -299,9 +360,9 @@ export default function EditSaleForm(p: Props) {
                   : calc.collectNow > 0 ? tr(t.swapCollect, { sum: fmtMoney(calc.collectNow) })
                   : calc.addedToDebt > 0 ? tr(t.swapToDebt, { sum: fmtMoney(calc.addedToDebt), rest: fmtMoney(calc.newRemaining) })
                   : calc.refundAmount > 0 ? tr(t.swapRefund, { sum: fmtMoney(calc.refundAmount) })
-                  : tr(t.swapDebtDown, { sum: fmtMoney(calc.newRemaining) })}
+                  : tr(t.swapDebtDown, { sum: fmtMoney(calc.debtReduced), rest: fmtMoney(calc.newRemaining) })}
               </strong>
-              {calc.refundAmount > 0 && calc.debtReduced > 0 && <span>{tr(t.swapDebtDown, { sum: fmtMoney(calc.newRemaining) })}</span>}
+              {calc.refundAmount > 0 && calc.debtReduced > 0 && <span>{tr(t.swapDebtDown, { sum: fmtMoney(calc.debtReduced), rest: fmtMoney(calc.newRemaining) })}</span>}
             </div>
           )}
           {calcRes && !calcRes.ok && (
@@ -322,6 +383,125 @@ export default function EditSaleForm(p: Props) {
             <small className="sl-edit-hint">{t.settleBankOnly}</small>
           ))}
           {calc && calc.collectNow > 0 && <PayMethodPicker value={method} onChange={setMethod} disabled={isPending} name="method" />}
+
+          {/* Tur almashtirish: bank ulushlari, pul oqibati, yangi turning muddatlari */}
+          {typeOn && kind === 'bank_credit' && (
+            <fieldset className="sl-edit-terms">
+              <legend className="sl-pm-l">{t.bankTitle}</legend>
+              <input type="hidden" name="bankParts" value={JSON.stringify(bankRows.map((r) => ({ bankName: r.bank, amount: bankAmount(r) })))} />
+              {(p.typeChange?.banks.length ?? 0) === 0 && <small className="sl-edit-hint">{t.bankNone}</small>}
+              {bankRows.map((r, i) => (
+                <div className="sl-edit-terms-row" key={i}>
+                  <div className="auth-field">
+                    <label htmlFor={`edit-bank-${i}`}>{t.bankPick}</label>
+                    <select
+                      id={`edit-bank-${i}`}
+                      value={r.bank}
+                      onChange={(e) => setBankRows((rows) => rows.map((x, j) => (j === i ? { ...x, bank: e.target.value } : x)))}
+                      disabled={isPending}
+                      required
+                    >
+                      <option value="">—</option>
+                      {p.typeChange?.banks.map((b) => <option key={b} value={b}>{b}</option>)}
+                    </select>
+                  </div>
+                  <div className="auth-field">
+                    <label htmlFor={`edit-bank-amt-${i}`}>{t.bankAmount}</label>
+                    <PriceInput
+                      id={`edit-bank-amt-${i}`}
+                      value={r.amount}
+                      onValueChange={(v) => setBankRows((rows) => rows.map((x, j) => (j === i ? { ...x, amount: v } : x)))}
+                      disabled={isPending}
+                      required
+                    />
+                  </div>
+                  {bankRows.length > 1 && (
+                    <button type="button" className="btn btn-ghost btn-sm btn-with-icon sl-edit-cust-x" onClick={() => setBankRows((rows) => rows.filter((_, j) => j !== i))} disabled={isPending}>
+                      <Icon name="close" size={14} />
+                      {t.bankRemove}
+                    </button>
+                  )}
+                </div>
+              ))}
+              {bankRows.length < MAX_BANK_PARTS && (p.typeChange?.banks.length ?? 0) > bankRows.length && (
+                <button type="button" className="btn btn-tinted btn-sm btn-with-icon sl-edit-cust-x" onClick={() => setBankRows((rows) => [...rows, { bank: '', amount: '' }])} disabled={isPending}>
+                  <Icon name="plus" size={14} />
+                  {t.bankAdd}
+                </button>
+              )}
+              {bankSplitPart > 0 && (
+                <>
+                  <span className="sl-pm-l">{t.bankRestTitle}</span>
+                  <input type="hidden" name="bankTermUnit" value={unit} />
+                  <div className="sl-payform-quick" role="group" aria-label={t.bankRestTitle}>
+                    {p.typeChange?.kinds.includes('installment') && (
+                      <button type="button" className="sl-quick" aria-pressed={unit === 'months'} onClick={() => setUnit('months')} disabled={isPending}>{t.unitMonths}</button>
+                    )}
+                    <button type="button" className="sl-quick" aria-pressed={unit === 'days'} onClick={() => setUnit('days')} disabled={isPending}>{t.unitDays}</button>
+                  </div>
+                  {unit === 'days' && (
+                    <div className="auth-field">
+                      <label htmlFor="edit-debt-days">{t.debtDays}</label>
+                      <input id="edit-debt-days" name="debtDays" type="number" inputMode="numeric" min={1} max={MAX_BANK_DEBT_DAYS} step={1} required value={debtDays} onChange={(e) => setDebtDays(e.target.value)} disabled={isPending} />
+                    </div>
+                  )}
+                </>
+              )}
+            </fieldset>
+          )}
+
+          {typeOn && typeCalc && (
+            <div className={`sl-remain-box sl-swap-box${typeCalc.refundAmount > 0 ? ' sl-remain-box--out' : ''}`} role="status" aria-label={t.typeTitle}>
+              <ul className="sl-swap-rows">
+                <li><span>{t.swapNew}</span><b>{fmtMoney(typeCalc.newTotal)}</b></li>
+                <li><span>{t.swapPaid}</span><b>{fmtMoney(p.paidAmount)}</b></li>
+                {kind === 'bank_credit' && <li><span>{t.swapBank}</span><b>{fmtMoney(bankSum)}</b></li>}
+              </ul>
+              <strong>
+                {typeCalc.collectNow > 0 ? tr(t.typeCollect, { sum: fmtMoney(typeCalc.collectNow) })
+                  : typeCalc.refundAmount > 0 ? tr(t.typeRefund, { sum: fmtMoney(typeCalc.refundAmount) })
+                  : kind === 'debt' ? tr(t.typeDebt, { sum: fmtMoney(typeCalc.newRemaining) })
+                  : kind === 'installment' ? tr(t.typeInstallment, { down: fmtMoney(p.paidAmount), sum: fmtMoney(typeCalc.newRemaining) })
+                  : kind === 'bank_credit' && bankSplitPart > 0 ? tr(t.typeBankSplit, { bank: fmtMoney(bankSum), sum: fmtMoney(bankSplitPart) })
+                  : kind === 'bank_credit' ? tr(t.typeBankPure, { sum: fmtMoney(bankSum) })
+                  : t.swapEven}
+              </strong>
+              {currentKind === 'bank_credit' && <span>{t.typeBankWarn}</span>}
+            </div>
+          )}
+          {typeRes && !typeRes.ok && (
+            <div className="auth-alert auth-alert--error">
+              {typeRes.error === 'nothingOwed' ? d.sales.actions.editTypeNothingOwed
+                : typeRes.error === 'bankTooBig' ? d.sales.actions.editTypeBankTooBig
+                : typeRes.error === 'bankRequired' ? d.sales.actions.bankRequired
+                : d.sales.actions.editBadAmount}
+            </div>
+          )}
+          {typeOn && typeCalc && typeCalc.collectNow > 0 && <PayMethodPicker value={method} onChange={setMethod} disabled={isPending} name="method" />}
+
+          {typeInstallment && (
+            <fieldset className="sl-edit-terms">
+              <legend className="sl-pm-l">{t.termsTitle}</legend>
+              <div className="sl-edit-terms-row">
+                <div className="auth-field">
+                  <label htmlFor="edit-months">{t.months}</label>
+                  <input id="edit-months" name="installmentMonths" type="number" inputMode="numeric" min={1} max={60} step={1} required value={months} onChange={(e) => setMonths(e.target.value)} disabled={isPending} />
+                </div>
+                <div className="auth-field">
+                  <label htmlFor="edit-payday">{t.payDay}</label>
+                  <input id="edit-payday" name="payDay" type="number" inputMode="numeric" min={1} max={31} step={1} value={payDay} onChange={(e) => setPayDay(e.target.value)} placeholder={t.payDayPh} disabled={isPending} />
+                </div>
+              </div>
+              {typeMonthly > 0 && <small className="sl-edit-hint">{tr(t.monthlyPreview, { sum: fmtMoney(typeMonthly) })}</small>}
+            </fieldset>
+          )}
+
+          {typeOn && kind === 'debt' && (
+            <div className="auth-field">
+              <label htmlFor="edit-due">{t.dueDate}</label>
+              <input id="edit-due" name="dueDate" type="date" defaultValue={p.dueDate} disabled={isPending} />
+            </div>
+          )}
 
           {/* Nasiya muddati: oylar soni va to'lov kuni */}
           {isInstallment && (
@@ -364,7 +544,9 @@ export default function EditSaleForm(p: Props) {
               className="btn btn-primary"
               disabled={blocked}
               onClick={(e) => {
-                if (calc && calc.refundAmount > 0 && !confirm(tr(t.confirmRefund, { sum: fmtMoney(calc.refundAmount) }))) e.preventDefault();
+                if (typeOn) {
+                  if (!confirm(tr(t.typeConfirm, { from: typeLabel(currentKind), to: typeLabel(kind) }))) e.preventDefault();
+                } else if (calc && calc.refundAmount > 0 && !confirm(tr(t.confirmRefund, { sum: fmtMoney(calc.refundAmount) }))) e.preventDefault();
                 else if (calc && calc.collectNow > 0 && !confirm(tr(t.confirmCollect, { sum: fmtMoney(calc.collectNow) }))) e.preventDefault();
               }}
             >

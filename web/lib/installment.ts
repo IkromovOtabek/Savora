@@ -36,7 +36,7 @@ type SaleForPlan = Pick<
   ISale,
   'totalAmount' | 'paidAmount' | 'remainingAmount' | 'installmentMonths' | 'payments' | 'downPayment' | 'createdAt'
   | 'payDay' | 'installmentAmounts'
-> & Partial<Pick<ISale, 'bankParts'>>;
+> & Partial<Pick<ISale, 'bankParts' | 'installmentStartAt'>>;
 
 /** To'lov kuni (1–31) — noto'g'ri qiymat bo'lsa yo'q */
 export function normPayDay(v: unknown): number | undefined {
@@ -113,7 +113,9 @@ export function computeInstallmentPlan(sale: SaleForPlan, now: Date = new Date()
 
   // Boshlang'ichdan keyin oylik to'lovlarga yo'nalgan summa
   let pool = Math.max(0, sale.paidAmount - down);
-  const start = sale.createdAt ? new Date(sale.createdAt) : now;
+  // Keyin nasiyaga o'tkazilgan sotuv — jadval o'tkazilgan kundan (lib/saleTypeChange)
+  const startAt = sale.installmentStartAt ?? sale.createdAt;
+  const start = startAt ? new Date(startAt) : now;
   const nowT = now.getTime();
 
   const schedule: InstallmentMonth[] = [];

@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react';
-import { View, Alert } from 'react-native';
+import { View, Alert, ActivityIndicator } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, errMsg } from '@/lib/api';
 import { useCan } from '@/lib/auth';
-import { useResource } from '@/lib/hooks';
+import { useDebounced, usePaged, useResource } from '@/lib/hooks';
+import type { PickedProduct } from '@/lib/pick';
+import { computeProductSwap, type SwapSettle } from '@/lib/saleSwap';
+import { priceTimesQty, qtyWithUnit } from '@/lib/qty';
 import { useTheme } from '@/lib/theme';
-import { fmtMoney, digits, grouped, startOfToday } from '@/lib/format';
+import { fmtMoney, digits, grouped, startOfToday, payMethodLabel, PAY_METHODS, type PayMethod } from '@/lib/format';
 import { uzPhoneE164 } from '@/lib/phone';
 import { useDict, tr } from '@/lib/i18n';
 import { CustomerPicker, EMPTY_CUSTOMER, type PickedCustomer } from '@/components/CustomerPicker';
-import { Screen, NavBar, LargeTitle, Field, Chips, Button, Loading, ErrorState } from '@/components/ui';
+import { Screen, NavBar, LargeTitle, Field, Chips, Button, Loading, ErrorState, EmptyState, SearchField, Group, Cell, AmountColumn } from '@/components/ui';
 
 /** GET /api/mobile/sales/[id] — tahrirlash uchun kerakli maydonlar */
 interface Sale {
@@ -19,6 +22,9 @@ interface Sale {
   notes?: string | null; paymentType: string; bankParts?: { bankName: string; amount: number }[];
   totalAmount: number; paidAmount: number; remainingAmount: number; dueDate: string | null; status: string;
   plan: { down: number } | null; checkoutItems?: number;
+  // Server 94e8b1b+ (eski serverda yo'q — almashtirish/muddat bloklari ko'rinmaydi)
+  qty?: number; unit?: string | null; productId?: string | null; branchId?: string; swapBlocked?: boolean;
+  bank?: number; down?: number; installmentMonths?: number | null; payDay?: number | null;
 }
 
 type DuePreset = '7' | '14' | '30' | 'none';
@@ -49,20 +55,6 @@ function inDays(n: number): string {
   return `${String(t.getDate()).padStart(2, '0')}.${String(t.getMonth() + 1).padStart(2, '0')}.${t.getFullYear()}`;
 }
 
-/**
- * Narx o'zgarishining pul oqibati — server (web/lib/saleEdit computePriceEdit) bilan bir xil qoida:
- * oshsa — farq qoldiqqa; kamaysa — avval qoldiq, ortig'i mijozga naqd qaytariladi.
- */
-function pricePreview(s: Sale, next: number) {
-  if (!next || next === s.totalAmount) return null;
-  if (s.paymentType === 'installment' && next <= (s.plan?.down ?? 0)) return { error: 'belowDown' as const };
-  const delta = next - s.totalAmount;
-  if (delta > 0) return { delta, remaining: s.remainingAmount + delta, refund: 0 };
-  const debtCut = Math.min(-delta, s.remainingAmount);
-  const refund = Math.min(-delta - debtCut, s.paidAmount);
-  return { delta, remaining: s.remainingAmount - debtCut, refund };
-}
-
 export default function SaleEdit() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const res = useResource<Sale>(id ? `/api/mobile/sales/${id}` : null);
@@ -78,6 +70,7 @@ export default function SaleEdit() {
   }
   return <EditForm sale={s} />;
 }
+
 
 function EditForm({ sale: s }: { sale: Sale }) {
   const router = useRouter();
@@ -98,21 +91,70 @@ function EditForm({ sale: s }: { sale: Sale }) {
   const [due, setDue] = useState(initialDue);
   const [price, setPrice] = useState(String(s.totalAmount));
   const [busy, setBusy] = useState(false);
+  // Tovar almashtirish
+  const swapSupported = s.branchId !== undefined;
+  const [searching, setSearching] = useState(false);
+  const [q, setQ] = useState('');
+  const dq = useDebounced(q.trim(), 300);
+  const [picked, setPicked] = useState<PickedProduct | null>(null);
+  const [settle, setSettle] = useState<SwapSettle>('now');
+  const [method, setMethod] = useState<PayMethod>('cash');
+  // Nasiya muddati
+  const isInstallment = s.paymentType === 'installment';
+  const termsOn = isInstallment && swapSupported;
+  const initialMonths = s.installmentMonths ? String(s.installmentMonths) : '';
+  const initialPayDay = s.payDay ? String(s.payDay) : '';
+  const [months, setMonths] = useState(initialMonths);
+  const [payDay, setPayDay] = useState(initialPayDay);
 
-  const bank = s.paymentType === 'bank_credit' || (s.bankParts?.length ?? 0) > 0;
-  const showPrice = can('sale.editPrice') && !bank;
+  const list = usePaged<PickedProduct>(searching && s.branchId
+    ? `/api/mobile/products?inStock=1&branch=${encodeURIComponent(s.branchId)}&q=${encodeURIComponent(dq)}`
+    : null);
+
+  const canPrice = can('sale.editPrice');
+  const bankTotal = s.bank ?? 0;
+  // Eski server: bank sotuvida narx tahrirlanmaydi (yangi serverda — bank ulushi o'zgarmay qoladi)
+  const bankLocked = !swapSupported && (s.paymentType === 'bank_credit' || (s.bankParts?.length ?? 0) > 0);
+  const saleQty = s.qty ?? 1;
+  const newQty = picked ? (picked.trackQuantity ? saleQty : 1) : saleQty;
   const priceN = Number(digits(price)) || 0;
-  const preview = showPrice ? pricePreview(s, priceN) : null;
-  const remainingAfter = preview && !('error' in preview) ? preview.remaining : s.remainingAmount;
+  const priceChanged = priceN > 0 && priceN !== s.totalAmount;
+  const calcRes = (picked || (canPrice && !bankLocked && priceChanged))
+    ? computeProductSwap({
+      totalAmount: s.totalAmount, paidAmount: s.paidAmount, remainingAmount: s.remainingAmount,
+      paymentType: s.paymentType as 'cash', status: s.status, bank: bankTotal, downPayment: s.down ?? s.plan?.down ?? 0,
+    }, priceN, settle)
+    : null;
+  const calc = calcRes?.ok ? calcRes.calc : null;
+  const calcErr = calcRes && !calcRes.ok ? calcRes.error : null;
+  const remainingAfter = calc ? calc.newRemaining : s.remainingAmount;
   const customerRequired = s.paymentType !== 'cash' || remainingAfter > 0;
   const showDue = (s.paymentType === 'debt' || s.paymentType === 'cash') && (remainingAfter > 0 || !!initialDue);
   const dueIso = due ? dmyToIso(due) : null;
   const dueBad = !!due && !dueIso;
+  const monthsN = Number(months);
+  const monthsBad = termsOn && months !== initialMonths && !(Number.isInteger(monthsN) && monthsN >= 1 && monthsN <= 60);
+  const payDayN = Number(payDay);
+  const payDayBad = termsOn && !!payDay && !(Number.isInteger(payDayN) && payDayN >= 1 && payDayN <= 31);
+  const financed = Math.max(0, (calc ? calc.newTotal : s.totalAmount) - bankTotal - (calc?.newDown ?? s.down ?? 0));
+  const monthly = termsOn && monthsN > 0 ? Math.round(financed / monthsN) : 0;
 
-  // Narx oshib qoldiq paydo bo'lsa — mijoz shart
+  // Summa oshib qoldiq paydo bo'lsa — mijoz shart
   useEffect(() => { if (customerRequired) setCustOn(true); }, [customerRequired]);
 
   const duePreset: DuePreset | null = !due ? 'none' : due === inDays(7) ? '7' : due === inDays(14) ? '14' : due === inDays(30) ? '30' : null;
+
+  function choose(p: PickedProduct) {
+    setPicked(p);
+    setSearching(false);
+    setQ('');
+    const list = priceTimesQty(p.salePrice, p.trackQuantity ? saleQty : 1);
+    setPrice(list > 0 ? String(list) : '');
+  }
+  function keepProduct() {
+    setPicked(null);
+    setPrice(String(s.totalAmount));
+  }
 
   async function save() {
     const body: Record<string, unknown> = {};
@@ -133,14 +175,28 @@ function EditForm({ sale: s }: { sale: Sale }) {
       if (dueBad) { Alert.alert(d.common.error, k.dueBad); return; }
       body.dueDate = dueIso;
     }
-    if (showPrice && priceN && priceN !== s.totalAmount) body.totalAmount = priceN;
+    if (picked) {
+      body.product = { id: picked.id };
+      // Huquq bo'lsa — kiritilgan summa (katalog narxidan farq qilsa ham)
+      if (canPrice && priceN) body.totalAmount = priceN;
+    } else if (canPrice && !bankLocked && priceChanged) {
+      body.totalAmount = priceN;
+    }
+    if (calc && calc.delta > 0) {
+      body.settle = calc.canDebt ? settle : 'now';
+      if (calc.collectNow > 0) body.method = method;
+    }
+    if (termsOn) {
+      if (months !== initialMonths) body.installmentMonths = monthsN;
+      if (payDay !== initialPayDay) body.payDay = payDay ? payDayN : null;
+    }
     if (Object.keys(body).length === 0) { Alert.alert(k.title, k.noChanges); return; }
 
     const send = async () => {
       setBusy(true);
       try {
         const r = await api<{ ok: boolean; message: string }>(`/api/mobile/sales/${s.id}`, { method: 'PATCH', body });
-        // Sotuv kartasi va ro'yxatlar yangilansin
+        // Sotuv kartasi, ro'yxatlar va ombor yangilansin
         void qc.invalidateQueries({ queryKey: ['res', `/api/mobile/sales/${s.id}`] });
         void qc.invalidateQueries({ queryKey: ['paged'] });
         Alert.alert(k.saved, r.message);
@@ -149,8 +205,15 @@ function EditForm({ sale: s }: { sale: Sale }) {
         Alert.alert(k.error, errMsg(e, k.error));
       } finally { setBusy(false); }
     };
-    if (preview && !('error' in preview) && preview.refund > 0 && body.totalAmount !== undefined) {
-      Alert.alert(k.confirmTitle, tr(k.confirmRefund, { v: fmtMoney(preview.refund, { suffix: true }) }), [
+    if (calc && calc.refundAmount > 0) {
+      Alert.alert(k.confirmTitle, tr(k.confirmRefund, { v: fmtMoney(calc.refundAmount, { suffix: true }) }), [
+        { text: d.common.cancel, style: 'cancel' },
+        { text: k.save, onPress: () => { void send(); } },
+      ]);
+      return;
+    }
+    if (calc && calc.collectNow > 0) {
+      Alert.alert(k.confirmCollectTitle, tr(k.confirmCollect, { v: fmtMoney(calc.collectNow, { suffix: true }) }), [
         { text: d.common.cancel, style: 'cancel' },
         { text: k.save, onPress: () => { void send(); } },
       ]);
@@ -159,11 +222,61 @@ function EditForm({ sale: s }: { sale: Sale }) {
     await send();
   }
 
+  // Yangi tovar qidiruvi — sotuv filialidagi, omborda bor tovarlar
+  if (searching) {
+    return (
+      <Screen keyboard header={<NavBar backLabel={d.common.cancel} onBack={() => { setSearching(false); setQ(''); }} />}>
+        <LargeTitle size="medium" title={k.productChange} subtitle={`№${s.saleNo} · ${s.product}`} />
+        <SearchField value={q} onChangeText={setQ} placeholder={k.productSearchPh} autoFocus />
+        {list.loading && list.items.length === 0 ? <Loading />
+          : list.error && list.items.length === 0 ? <ErrorState message={list.error} onRetry={list.retry} />
+          : list.items.filter((p) => p.id !== s.productId).length === 0 ? <EmptyState icon="search" title={k.productNone} />
+          : (
+            <Group>
+              {list.items.filter((p) => p.id !== s.productId).map((p) => {
+                const ok = p.status === 'in_stock' && p.available > 0;
+                return (
+                  <Cell
+                    key={p.id}
+                    icon="cube"
+                    iconColor={ok ? c.sq.b : c.sq.g}
+                    title={p.name}
+                    subtitle={p.trackQuantity && p.kind !== 'service' ? tr(d.saleNew.leftPcs, { n: qtyWithUnit(p.available, p.unit, d.productFields.units) }) : ((p as PickedProduct & { imei?: string }).imei || undefined)}
+                    right={<AmountColumn amount={fmtMoney(p.salePrice)} />}
+                    disabled={!ok}
+                    onPress={() => choose(p)}
+                  />
+                );
+              })}
+            </Group>
+          )}
+        {list.loadingMore ? <ActivityIndicator color={c.tint} /> : list.hasMore ? <Button title={d.common.showMore} variant="plain" onPress={list.loadMore} style={{ alignSelf: 'center' }} /> : null}
+      </Screen>
+    );
+  }
+
+  const blocked = busy || dueBad || !!calcErr || monthsBad || payDayBad || (!!picked && !(priceN > 0));
+  const box = (txt: string, tone: 'ok' | 'bad' | 'mut') => (
+    <View style={{ padding: 14, borderRadius: 12, gap: 6, backgroundColor: tone === 'bad' ? c.badSoft : c.fill2 }}>
+      {calc ? (
+        <>
+          <Row label={k.swapOld} value={fmtMoney(s.totalAmount)} />
+          <Row label={k.swapNew} value={fmtMoney(calc.newTotal)} />
+          {calc.delta !== 0 ? <Row label={k.swapDiff} value={`${calc.delta > 0 ? '+' : '−'}${fmtMoney(Math.abs(calc.delta))}`} /> : null}
+          <Row label={k.swapPaid} value={fmtMoney(s.paidAmount)} />
+          {bankTotal > 0 ? <Row label={k.swapBank} value={fmtMoney(bankTotal)} /> : null}
+          {s.paymentType !== 'bank_credit' && s.remainingAmount > 0 ? <Row label={k.swapDebt} value={fmtMoney(s.remainingAmount)} /> : null}
+        </>
+      ) : null}
+      <Text style={{ color: tone === 'bad' ? c.bad : c.ink, fontSize: 16, fontWeight: '700', marginTop: 4 }}>{txt}</Text>
+    </View>
+  );
+
   return (
     <Screen
       header={<NavBar backLabel={d.common.back} />}
       keyboard
-      footer={<Button title={k.save} size="lg" full loading={busy} disabled={busy || dueBad || (!!preview && 'error' in preview)} onPress={save} />}
+      footer={<Button title={k.save} size="lg" full loading={busy} disabled={blocked} onPress={save} />}
     >
       <LargeTitle size="medium" title={k.title} subtitle={`№${s.saleNo} · ${s.product}`} />
       <Text style={{ color: c.ink3, fontSize: 14, lineHeight: 20 }}>{k.hint}</Text>
@@ -181,7 +294,86 @@ function EditForm({ sale: s }: { sale: Sale }) {
         </View>
       )}
 
-      <Field label={d.saleDetail.notes} value={notes} onChangeText={setNotes} placeholder={k.notesPh} maxLength={500} multiline />
+      {/* Tovar */}
+      {swapSupported ? (
+        <View style={{ gap: 8 }}>
+          <Text style={{ color: c.ink3, fontSize: 13, fontWeight: '600' }}>{k.product}</Text>
+          {s.swapBlocked ? (
+            <Text style={{ color: c.ink3, fontSize: 14 }}>{k.productMarked}</Text>
+          ) : picked ? (
+            <>
+              <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>{s.product} → {picked.name}</Text>
+              <Text style={{ color: c.ink3, fontSize: 13 }}>{tr(k.productHint, { n: qtyWithUnit(newQty, picked.unit, d.productFields.units) })}</Text>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                <Button title={k.productOther} variant="tinted" icon="swap-horizontal" onPress={() => setSearching(true)} />
+                <Button title={k.productKeep} variant="plain" icon="close" onPress={keepProduct} />
+              </View>
+            </>
+          ) : (
+            <Button title={k.productChange} variant="tinted" icon="swap-horizontal" onPress={() => setSearching(true)} style={{ alignSelf: 'flex-start' }} />
+          )}
+        </View>
+      ) : null}
+
+      {/* Summa */}
+      {canPrice && !bankLocked ? (
+        <Field
+          label={picked ? k.swapPrice : k.price}
+          value={grouped(price)}
+          onChangeText={(v) => setPrice(digits(v))}
+          keyboardType="numeric"
+          suffix={d.format.currency}
+          hint={picked ? k.swapPriceHint : `${swapSupported ? k.priceAny : k.priceHint}${isInstallment ? ` ${k.priceInstallment}` : ''}`}
+          error={calcErr === 'belowDown' ? k.priceBelowDown : calcErr === 'belowBank' ? k.belowBank : calcErr ? k.badAmount : null}
+        />
+      ) : picked ? (
+        <Field label={k.swapPrice} value={grouped(price)} editable={false} suffix={d.format.currency} hint={k.priceNoPerm}
+          error={calcErr === 'belowDown' ? k.priceBelowDown : calcErr === 'belowBank' ? k.belowBank : calcErr ? k.badAmount : null} />
+      ) : (
+        <Text style={{ color: c.ink3, fontSize: 14 }}>{bankLocked ? k.priceLocked : k.priceNoPerm}</Text>
+      )}
+
+      {calc && (calc.delta !== 0 || picked) ? (
+        calc.delta === 0 ? box(k.swapEven, 'mut')
+          : calc.collectNow > 0 ? box(tr(k.swapCollect, { v: fmtMoney(calc.collectNow, { suffix: true }) }), 'ok')
+          : calc.addedToDebt > 0 ? box(tr(k.swapToDebt, { v: fmtMoney(calc.addedToDebt, { suffix: true }), r: fmtMoney(calc.newRemaining, { suffix: true }) }), 'ok')
+          : calc.refundAmount > 0 ? box(tr(k.swapRefund, { v: fmtMoney(calc.refundAmount, { suffix: true }) }), 'bad')
+          : box(tr(k.swapDebtDown, { v: fmtMoney(calc.debtReduced, { suffix: true }), r: fmtMoney(calc.newRemaining, { suffix: true }) }), 'ok')
+      ) : null}
+
+      {calc && calc.delta > 0 ? (calc.canDebt ? (
+        <Chips<SwapSettle>
+          options={[{ key: 'now', label: k.settleNow }, { key: 'debt', label: isInstallment ? k.settleInstallment : k.settleDebt }]}
+          value={settle}
+          onChange={setSettle}
+        />
+      ) : (
+        <Text style={{ color: c.ink3, fontSize: 13 }}>{k.settleBankOnly}</Text>
+      )) : null}
+      {calc && calc.collectNow > 0 ? (
+        <View style={{ gap: 8 }}>
+          <Text style={{ color: c.ink3, fontSize: 13, fontWeight: '600' }}>{k.method}</Text>
+          <Chips options={PAY_METHODS.map((m) => ({ key: m, label: payMethodLabel(m) }))} value={method} onChange={setMethod} />
+        </View>
+      ) : null}
+
+      {/* Nasiya muddati */}
+      {termsOn ? (
+        <View style={{ gap: 8 }}>
+          <Text style={{ color: c.ink3, fontSize: 13, fontWeight: '600' }}>{k.terms}</Text>
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <Field label={k.months} value={months} onChangeText={(v) => setMonths(digits(v).slice(0, 2))} keyboardType="numeric" maxLength={2} error={monthsBad ? k.badMonths : null} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field label={k.payDay} value={payDay} onChangeText={(v) => setPayDay(digits(v).slice(0, 2))} keyboardType="numeric" maxLength={2} placeholder={k.payDayPh} error={payDayBad ? k.badPayDay : null} />
+            </View>
+          </View>
+          <Text style={{ color: c.ink3, fontSize: 13 }}>
+            {monthly > 0 ? `${tr(k.monthly, { v: fmtMoney(monthly, { suffix: true }) })}. ` : ''}{k.termsHint}
+          </Text>
+        </View>
+      ) : null}
 
       {showDue ? (
         <View style={{ gap: 8 }}>
@@ -207,31 +399,17 @@ function EditForm({ sale: s }: { sale: Sale }) {
         </View>
       ) : null}
 
-      {showPrice ? (
-        <Field
-          label={k.price}
-          value={grouped(price)}
-          onChangeText={(v) => setPrice(digits(v))}
-          keyboardType="numeric"
-          suffix={d.format.currency}
-          hint={`${k.priceHint}${s.paymentType === 'installment' ? ` ${k.priceInstallment}` : ''}`}
-          error={preview && 'error' in preview ? k.priceBelowDown : null}
-        />
-      ) : (
-        <Text style={{ color: c.ink3, fontSize: 14 }}>{bank ? k.priceLocked : k.priceNoPerm}</Text>
-      )}
-
-      {preview && !('error' in preview) ? (
-        <View style={{ padding: 14, borderRadius: 12, backgroundColor: preview.refund > 0 ? c.badSoft : c.fill2 }}>
-          <Text style={{ color: preview.refund > 0 ? c.bad : c.ink, fontSize: 15, fontWeight: '600' }}>
-            {preview.refund > 0
-              ? tr(k.previewRefund, { v: fmtMoney(preview.refund, { suffix: true }) })
-              : preview.delta > 0
-                ? tr(k.previewUp, { v: fmtMoney(preview.remaining, { suffix: true }), d: fmtMoney(preview.delta) })
-                : tr(k.previewDebt, { v: fmtMoney(preview.remaining, { suffix: true }) })}
-          </Text>
-        </View>
-      ) : null}
+      <Field label={d.saleDetail.notes} value={notes} onChangeText={setNotes} placeholder={k.notesPh} maxLength={500} multiline />
     </Screen>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
+      <Text style={{ color: c.ink3, fontSize: 14 }}>{label}</Text>
+      <Text style={{ color: c.ink, fontSize: 14, fontWeight: '600' }}>{value}</Text>
+    </View>
   );
 }

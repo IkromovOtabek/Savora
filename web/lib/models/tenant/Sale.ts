@@ -47,7 +47,7 @@ export interface ISaleBankPart {
 }
 
 /** Sotuvni tahrirlash yozuvi (lib/saleEditOps) — sotuv sahifasida «Tahrirlash tarixi» */
-export type SaleEditField = 'customer' | 'notes' | 'dueDate' | 'totalAmount' | 'product' | 'installmentMonths' | 'payDay';
+export type SaleEditField = 'customer' | 'notes' | 'dueDate' | 'totalAmount' | 'product' | 'installmentMonths' | 'payDay' | 'paymentType' | 'bank';
 export interface ISaleEditChange {
   field: SaleEditField;
   /** Ko'rsatish uchun: summa — raqam satri, sana — YYYY-MM-DD, mijoz — «Ism · telefon» */
@@ -103,6 +103,8 @@ export interface ISale {
   installmentAmounts?: number[];
   /** Nasiya boshlang'ich to'lovi (sotuv paytida) — oy jadvali shu asosda hisoblanadi */
   downPayment?: number;
+  /** Nasiya jadvali boshlanishi — sotuv keyin nasiyaga o'tkazilganda (lib/saleTypeChange); yo'q — sotuv sanasi */
+  installmentStartAt?: Date;
   dueDate?: Date;
   status: SaleStatus;
   /** Bekor qilingan vaqt (yangi yozuvlar) — to'lovlar realizatsiya bo'lib qoladi, qaytarilgani kassadan chiqim */
@@ -181,6 +183,7 @@ export const saleSchema = new Schema<ISale>(
     payDay: { type: Number, min: 1, max: 31 },
     installmentAmounts: { type: [Number], default: undefined },
     downPayment: { type: Number, min: 0 },
+    installmentStartAt: { type: Date },
     dueDate: { type: Date },
     lastInstallmentNotifiedAt: { type: Date },
     status: { type: String, enum: ['paid', 'partial', 'cancelled'], default: 'paid' },
@@ -221,7 +224,7 @@ export const saleSchema = new Schema<ISale>(
         by: { type: String, required: true, trim: true },
         changes: [{
           _id: false,
-          field: { type: String, enum: ['customer', 'notes', 'dueDate', 'totalAmount', 'product', 'installmentMonths', 'payDay'], required: true },
+          field: { type: String, enum: ['customer', 'notes', 'dueDate', 'totalAmount', 'product', 'installmentMonths', 'payDay', 'paymentType', 'bank'], required: true },
           from: { type: String, maxlength: 300 },
           to: { type: String, maxlength: 300 },
         }],

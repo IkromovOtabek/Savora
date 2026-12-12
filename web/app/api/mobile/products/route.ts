@@ -65,6 +65,15 @@ export async function GET(req: Request) {
       // Restoran ombori: xom ashyo va tayyor tovar, tugaganlari ham (0 — to'ldirish kerak)
       ? { ...branchFilter(user), ...stockOnlyFilter(), $and: [{ $or: [{ status: { $ne: 'sold' } }, { trackQuantity: true }] }] }
       : { ...branchFilter(user), status: { $ne: 'sold' } };
+  // ?inStock=1&branch=<id> — sotuvda tovar almashtirish: faqat omborda bor va sotuv filialidagi tovarlar
+  if (!forBundle && !restaurant && url.searchParams.get('inStock') === '1') filter.status = 'in_stock';
+  const br = url.searchParams.get('branch');
+  if (!forBundle && br && Types.ObjectId.isValid(br)) {
+    const scoped = branchFilter(user) as { branchId?: unknown };
+    // Filial login faqat o'z filiali — boshqasi so'ralsa natija bo'sh
+    if (scoped.branchId === undefined || String(scoped.branchId) === br) filter.branchId = new Types.ObjectId(br);
+    else filter._id = { $exists: false };
+  }
   if (q) {
     const qn = q.replace(/\s/g, '');
     filter.$or = [

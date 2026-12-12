@@ -36,7 +36,7 @@ interface Sale {
   unit?: string | null;
   itemReturns?: { qty: number; amount: number; refund: number; at: string; by: string; reason: string | null }[];
 }
-type EditField = 'customer' | 'notes' | 'dueDate' | 'totalAmount';
+type EditField = 'customer' | 'notes' | 'dueDate' | 'totalAmount' | 'product' | 'installmentMonths' | 'payDay';
 
 /** Oy holati ko'rinishi — matni lug'atda (d.saleDetail.monthState) */
 const MONTH_STATE: Record<string, { tone: Tone; icon: IconName; sq: 'o' | 'a' | 'g' | 'r' | 'b' }> = {

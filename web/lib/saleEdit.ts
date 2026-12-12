@@ -201,3 +201,86 @@ export function computeProductSwap(
     },
   };
 }
+
+/**
+ * Sotuv turini almashtirish hisobi (naqd ↔ qarz ↔ nasiya ↔ bank krediti) — sof funksiya (forma oldindan ko'rsatadi,
+ * yadro lib/saleTypeChange yozadi).
+ * Qoida: mijoz to'lagan pul (paidAmount) joyida qoladi — u kassaga o'z kunida tushgan. Faqat qolgan summa qayta
+ * belgilanadi:
+ *  - naqd: qolgani hozir to'lanadi (`collectNow`, kassaga bugun); summa to'langandan kam bo'lsa — ortig'i qaytariladi
+ *  - qarz / nasiya: qolgani mijoz qarzi; nasiyada to'langan pul — boshlang'ich to'lov (jadval bugundan)
+ *  - bank krediti: bank ulushlari + (bo'lsa) mijoz qismi; sof bank kreditida qoldiq = bank ulushi (yangi sotuv bilan bir xil)
+ */
+export type SaleKind = 'cash' | 'debt' | 'installment' | 'bank_credit';
+
+/** Foydalanuvchi ko'radigan tur: bank ulushi bor sotuv (bank + nasiya / qarz ham) — «Bank krediti» */
+export function saleKindOf(paymentType: PaymentType, bank: number): SaleKind {
+  return bank > 0 ? 'bank_credit' : paymentType;
+}
+
+export type TypeChangeInput = {
+  totalAmount: number;
+  paidAmount: number;
+  status: string;
+};
+
+export type TypeChangeCalc = {
+  newTotal: number;
+  newPaid: number;
+  newRemaining: number;
+  newStatus: 'paid' | 'partial';
+  /** Naqdga o'tganda mijoz hozir to'laydigani (kassaga bugun) */
+  collectNow: number;
+  /** Summa to'langandan kam bo'lsa — mijozga naqd qaytariladigani */
+  refundAmount: number;
+  /** Bank krediti: mijoz zimmasidagi qism (nasiya / qarz); 0 — sof bank krediti */
+  customerPart: number;
+  /** Nasiya (yoki bank + nasiya): boshlang'ich to'lov = shu paytgacha to'langan */
+  newDown?: number;
+};
+
+export type TypeChangeError = 'cancelled' | 'badAmount' | 'nothingOwed' | 'bankRequired' | 'bankTooBig';
+
+export function computeTypeChange(
+  sale: TypeChangeInput,
+  to: { kind: SaleKind; newTotal: number; /** Bank ulushlari jami (faqat bank krediti) */ bank?: number; /** Bank + mijoz qismi muddati */ customerUnit?: 'months' | 'days' },
+): { ok: true; calc: TypeChangeCalc } | { ok: false; error: TypeChangeError } {
+  if (sale.status === 'cancelled') return { ok: false, error: 'cancelled' };
+  const total = to.newTotal;
+  if (!Number.isSafeInteger(total) || total < 1 || total > MAX_SALE_TOTAL) return { ok: false, error: 'badAmount' };
+  const paid = Math.max(0, sale.paidAmount);
+  const status = (newPaid: number, rem: number): 'paid' | 'partial' => (rem > 0 || newPaid < total ? 'partial' : 'paid');
+
+  if (to.kind === 'cash') {
+    const collectNow = Math.max(0, total - paid);
+    const refundAmount = Math.max(0, paid - total);
+    return { ok: true, calc: { newTotal: total, newPaid: total, newRemaining: 0, newStatus: 'paid', collectNow, refundAmount, customerPart: 0 } };
+  }
+
+  if (to.kind === 'debt' || to.kind === 'installment') {
+    // To'lab bo'lingan sotuv qarz/nasiya bo'lolmaydi — bu naqd
+    if (paid >= total) return { ok: false, error: 'nothingOwed' };
+    const rem = total - paid;
+    return {
+      ok: true,
+      calc: {
+        newTotal: total, newPaid: paid, newRemaining: rem, newStatus: status(paid, rem), collectNow: 0, refundAmount: 0, customerPart: rem,
+        ...(to.kind === 'installment' ? { newDown: paid } : {}),
+      },
+    };
+  }
+
+  const bank = Math.max(0, to.bank ?? 0);
+  if (!Number.isSafeInteger(bank) || bank < 1) return { ok: false, error: 'bankRequired' };
+  const customerPart = total - paid - bank;
+  if (customerPart < 0) return { ok: false, error: 'bankTooBig' };
+  // Sof bank krediti: qoldiq — bank ulushi (Kredit kassa); bank + mijoz qismi: qoldiq — faqat mijoz qarzi
+  const rem = customerPart > 0 ? customerPart : bank;
+  return {
+    ok: true,
+    calc: {
+      newTotal: total, newPaid: paid, newRemaining: rem, newStatus: status(paid, rem), collectNow: 0, refundAmount: 0, customerPart,
+      ...(customerPart > 0 && (to.customerUnit ?? 'months') === 'months' ? { newDown: paid } : {}),
+    },
+  };
+}

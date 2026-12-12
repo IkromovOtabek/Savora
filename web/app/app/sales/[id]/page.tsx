@@ -31,9 +31,10 @@ export async function generateMetadata() {
 }
 
 /** Tahrir tarixi qiymati: narx — so'm, sana — kun, bo'sh — «yo'q» */
-function editValueOf(c: ISaleEditChange, side: 'from' | 'to', none: string, sum: string): string {
+function editValueOf(c: ISaleEditChange, side: 'from' | 'to', none: string, sum: string, types: Record<string, string>): string {
   const v = c[side] ?? '';
   if (!v) return none;
+  if (c.field === 'paymentType') return types[v] ?? v;
   if (c.field === 'totalAmount') return `${fmtMoney(Number(v))} ${sum}`;
   if (c.field === 'dueDate') return fmtDate(new Date(v));
   return c.field === 'notes' ? `«${v}»` : v;
@@ -57,7 +58,7 @@ export default async function SaleDetailPage({
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { user, Sale, Product, org } = await getTenantSession();
+  const { user, Sale, Product, CreditBank, org, features } = await getTenantSession();
   const d = await getDict();
   const k = d.sales.detail;
   if (!Types.ObjectId.isValid(id)) notFound();
@@ -112,7 +113,14 @@ export default async function SaleDetailPage({
     id: String(x._id), name: x.name, imei: x.imei || undefined, barcode: x.barcode || undefined, salePrice: x.salePrice,
     tracked: sellOf(x).tracked, available: sellOf(x).available, unit: x.unit ?? null,
   }));
-  const editValue = (c: ISaleEditChange, side: 'from' | 'to') => editValueOf(c, side, d.sales.editForm.none, d.common.sum);
+  const editValue = (c: ISaleEditChange, side: 'from' | 'to') => editValueOf(c, side, d.sales.editForm.none, d.common.sum, d.sales.editForm.typeCodes);
+  // Turni almashtirish (lib/saleTypeChange): «sale.editPrice» bilan; dona qaytarilgan sotuvda — yo'q
+  const typeChangeOn = canEdit && perms.has('sale.editPrice') && !returns.some((r) => r.kind !== 'price');
+  const typeKinds = (['cash', 'debt', 'installment', 'bank_credit'] as const).filter((k) =>
+    k === 'installment' ? !!(features.nasiya || features.variant) : k === 'bank_credit' ? !!features.creditKassa : true);
+  const typeBanks = typeChangeOn && features.creditKassa
+    ? (await CreditBank.find({ active: true }).select('name').sort({ name: 1 }).lean()).map((b) => b.name)
+    : [];
 
   // Nasiya (variant) sotuvi bo'lsa — oylik to'lov jadvali
   // Bekor qilingan sotuvda jadval (navbatdagi oy, keyingi to'lov) ko'rsatilmaydi — to'lov kutilmaydi
@@ -433,6 +441,7 @@ export default async function SaleDetailPage({
               saleQty={sale.productSnapshot.saleQuantity ?? 1}
               saleUnit={sale.productSnapshot.unit ?? null}
               bank={bankPartsTotal(saleBankParts(sale))}
+              typeChange={typeChangeOn ? { kinds: [...typeKinds], banks: typeBanks } : null}
             />
           )}
           {canReturn && (

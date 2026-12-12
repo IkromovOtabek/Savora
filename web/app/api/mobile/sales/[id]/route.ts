@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { readJsonInput, zMoney, zOneOf, zText } from '@/lib/validation';
 import { PAY_METHODS, methodOf } from '@/lib/payMethods';
 import { receiptPath } from '@/lib/receiptLink';
-import { saleBankParts } from '@/lib/bankCredit';
+import { bankPartsTotal, saleBankParts } from '@/lib/bankCredit';
 import { SALE_NOTES_MAX, editSale, type SaleEditError, type SaleEditInput } from '@/lib/saleEditOps';
 
 /** Mobil ilova to'lovga qo'yadigan standart izoh (mobile/app/sale/[id].tsx) */
@@ -68,6 +68,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     unit: s.productSnapshot?.unit ?? null,
     itemReturns: (s.returns ?? []).filter((r) => r.kind !== 'price').map((r) => ({ qty: r.qty ?? 0, amount: r.amount ?? 0, refund: r.refundAmount ?? 0, at: r.returnedAt, by: r.by, reason: r.reason ?? null })),
     cancelledAt: s.cancelledAt ?? null,
+    // Tahrirlash (mobil 1.6 OTA 8+): tovar almashtirish, bank ulushi, nasiya boshlang'ichi va to'lov kuni
+    productId: s.productId ? String(s.productId) : null,
+    branchId: String(s.branchId),
+    swapBlocked: (s.markingKeys?.length ?? 0) > 0,
+    bank: bankPartsTotal(saleBankParts(s)),
+    down: s.paymentType === 'installment' ? plan?.down ?? computeInstallmentPlan({ ...s, installmentMonths: 1 })?.down ?? 0 : 0,
+    payDay: s.payDay ?? null,
     // Ochiq chek havolasi — faqat yangi (checkoutId bor) sotuvlarda
     receiptPath: s.checkoutId && user.organizationId && s.status !== 'cancelled' ? receiptPath(user.organizationId, s.checkoutId) : null,
     plan: plan ? {
