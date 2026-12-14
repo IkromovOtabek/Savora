@@ -115,9 +115,11 @@ button.lp-btn { font-family: inherit; cursor: pointer; }
 .lp-pill-top b { background: var(--lp-au); color: #1c1303; border-radius: 999px; padding: 3px 10px; font-size: .8rem; }
 .lp-h1 { font-size: clamp(2.5rem, 6vw, 4.6rem); line-height: 1.02; font-weight: 800; margin: 22px 0 18px; letter-spacing: -.045em; }
 .lp-h1 .lp-l2 { display: block; color: var(--lp-ink); }
-.lp-rot { position: relative; display: inline-block; vertical-align: bottom; overflow: hidden; height: 1.08em; color: var(--lp-br); }
+/* Barcha so'zlar bitta katakda — kenglik pikselda eng keng so'zga teng (harf soni bo'yicha emas) */
+.lp-rot { position: relative; display: inline-grid; justify-items: start; vertical-align: bottom; overflow: hidden; height: 1.08em; color: var(--lp-br); }
+.lp-rot > * { grid-area: 1 / 1; }
 .lp-rot-sizer { visibility: hidden; }
-.lp-rot-word { position: absolute; left: 0; top: 0; transform: translateY(60%); opacity: 0; transition: transform .9s cubic-bezier(.22, .61, .36, 1), opacity .8s ease; white-space: nowrap; }
+.lp-rot-word { transform: translateY(60%); opacity: 0; transition: transform .9s cubic-bezier(.22, .61, .36, 1), opacity .8s ease; white-space: nowrap; }
 .lp-rot-word.is-on { transform: none; opacity: 1; }
 .lp-rot-word.is-out { transform: translateY(-60%); opacity: 0; }
 .lp-sub { font-size: 1.15rem; line-height: 1.55; color: var(--lp-ink2); max-width: 34rem; margin: 0 0 28px; }
@@ -208,12 +210,35 @@ button.lp-btn { font-family: inherit; cursor: pointer; }
 .lp-store small { font-size: .74rem; opacity: .72; }
 .lp-store b { font-size: 1rem; font-weight: 600; white-space: nowrap; }
 
+/* Katta ekran: hero birinchi ekranni to'ldiradi (nav 62px + sohalar lentasi ~58px ko'rinib turadi) */
+@media (min-width: 961px) and (min-height: 700px) {
+  .lp-hero { min-height: calc(100svh - 62px - 58px); display: flex; align-items: center; padding-block: 32px; }
+  .lp-hero > .lp-wrap { width: 100%; }
+}
+/* Keng monitorlar: konteyner kengayadi, sarlavha va telefon kattalashadi */
+@media (min-width: 1440px) {
+  .lp-wrap { max-width: 1400px; padding-inline: 40px; }
+  .lp-hero-grid { gap: 72px; }
+  .lp-h1 { font-size: clamp(4.6rem, 4.6vw, 5.6rem); }
+  .lp-sub { font-size: 1.25rem; max-width: 38rem; }
+  .lp-stage { height: 680px; }
+  .lp-phone { zoom: 1.12; }
+  .lp-girih { width: 760px; }
+}
+@media (min-width: 1800px) {
+  .lp-wrap { max-width: 1600px; }
+  .lp-h1 { font-size: 6rem; }
+  .lp-stage { height: 740px; }
+  .lp-phone { zoom: 1.22; }
+}
+
 @media (max-width: 960px) {
   /* Bir ustun: matn markazda, sahna toraytirilgan — bildirishnomalar telefonga yaqin turadi */
   .lp-hero { padding-block: 40px 28px; }
   .lp-hero-grid { grid-template-columns: 1fr; gap: 10px; }
   .lp-hero-copy { text-align: center; display: flex; flex-direction: column; align-items: center; }
   .lp-sub { margin-inline: auto; }
+  .lp-rot { justify-items: center; }
   .lp-cta, .lp-stats { justify-content: center; }
   .lp-stage { height: 560px; width: 100%; max-width: 600px; margin-inline: auto; }
   .lp-toast-a { top: 3%; }
