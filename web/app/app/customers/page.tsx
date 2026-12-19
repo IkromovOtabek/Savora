@@ -1,13 +1,19 @@
 import Link from 'next/link';
+import { Types } from 'mongoose';
 import { getTenantSession } from '@/lib/tenantSession';
 import { userCan } from '@/lib/permissionGuard';
 import { searchPattern } from '@/lib/security';
-import { fmtDate } from '@/lib/format';
+import { SEGMENT_COLLATION } from '@/app/app/customers/segments/segmentRefs';
+import { fmtDate, fmtMoney } from '@/lib/format';
 import { getDict } from '@/lib/i18n/server';
 import { tr } from '@/lib/i18n/fmt';
 import Icon from '@/components/icons/Icon';
 import { Avatar, EmptyState } from '@/components/tenant/ClientsUi';
+import SegmentBadges from '@/components/tenant/customers/SegmentBadges';
+import BulkSegmentBar from '@/components/tenant/customers/BulkSegmentBar';
+import { BULK_FORM_ID, type SegmentOption } from '@/components/tenant/customers/types';
 import '@/components/tenant/styles/clients.css';
+import '@/components/tenant/customers/customersCrm.css';
 
 export async function generateMetadata() {
   const d = await getDict();
@@ -19,13 +25,23 @@ const PAGE_SIZE = 50;
 export default async function CustomersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string; created?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; created?: string; group?: string; tag?: string }>;
 }) {
   const sp = await searchParams;
-  const { Customer, user } = await getTenantSession();
-  const canManage = await userCan(user, 'customers.manage');
+  const { Customer, CustomerSegment, user } = await getTenantSession();
+  const [canManage, canSegments] = await Promise.all([userCan(user, 'customers.manage'), userCan(user, 'loyalty.manage')]);
   const d = await getDict();
   const cs = d.crm.customers;
+  const cc = d.customerCrm.list;
+
+  // Guruh/teg: filtr, belgilar va ommaviy amal uchun (odatda bir necha o'nta)
+  const segs = await CustomerSegment.find({}, { kind: 1, name: 1, color: 1 }).collation(SEGMENT_COLLATION).sort({ name: 1 }).lean();
+  const segOf = new Map<string, SegmentOption>(segs.map((x) => [String(x._id), { id: String(x._id), name: x.name, ...(x.color ? { color: x.color } : {}) }]));
+  const groups = segs.filter((x) => x.kind === 'group').map((x) => segOf.get(String(x._id))!);
+  const tags = segs.filter((x) => x.kind === 'tag').map((x) => segOf.get(String(x._id))!);
+  const isId = (v?: string) => !!v && /^[a-f0-9]{24}$/i.test(v);
+  const group = sp.group === 'none' || (isId(sp.group) && groups.some((g) => g.id === sp.group)) ? sp.group! : '';
+  const tag = isId(sp.tag) && tags.some((x) => x.id === sp.tag) ? sp.tag! : '';
 
   const q = (sp.q ?? '').trim();
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1);
@@ -40,6 +56,10 @@ export default async function CustomersPage({
       { phone: { $regex: pattern, $options: 'i' } },
     ];
   }
+  if (group === 'none') filter.groupId = null; // yo'q yoki null
+  else if (group) filter.groupId = new Types.ObjectId(group);
+  if (tag) filter.tagIds = new Types.ObjectId(tag);
+  const filtered = !!(q || group || tag);
 
   const [customers, total] = await Promise.all([
     Customer.find(filter).sort({ createdAt: -1 }).skip(skip).limit(PAGE_SIZE).lean(),
@@ -51,6 +71,8 @@ export default async function CustomersPage({
   function pageUrl(p: number) {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
+    if (group) params.set('group', group);
+    if (tag) params.set('tag', tag);
     if (p > 1) params.set('page', String(p));
     const s = params.toString();
     return `/app/customers${s ? `?${s}` : ''}`;
@@ -81,23 +103,48 @@ export default async function CustomersPage({
           <span className="sr-only">{cs.searchLabel}</span>
           <input id="cl-q" name="q" type="search" defaultValue={q} placeholder={cs.searchPlaceholder} autoComplete="off" />
         </label>
+        {group && <input type="hidden" name="group" value={group} />}
+        {tag && <input type="hidden" name="tag" value={tag} />}
         <button type="submit" className="btn btn-primary">{d.common.search}</button>
-        {q && <Link href="/app/customers" className="btn btn-ghost">{d.common.reset}</Link>}
+        {filtered && <Link href="/app/customers" className="btn btn-ghost">{d.common.reset}</Link>}
       </form>
+      {(groups.length > 0 || tags.length > 0) && (
+        <form method="get" className="cc-filters" aria-label={cc.filterGroup}>
+          {q && <input type="hidden" name="q" value={q} />}
+          {groups.length > 0 && (
+            <select name="group" defaultValue={group} aria-label={cc.filterGroup}>
+              <option value="">{cc.allGroups}</option>
+              <option value="none">{cc.noGroup}</option>
+              {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+          )}
+          {tags.length > 0 && (
+            <select name="tag" defaultValue={tag} aria-label={cc.filterTag}>
+              <option value="">{cc.allTags}</option>
+              {tags.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          )}
+          <button type="submit" className="btn btn-tinted btn-sm">{d.common.search}</button>
+        </form>
+      )}
 
       {customers.length === 0 ? (
         <div className="cl-card">
-          {q ? (
-            <EmptyState icon="search" title={cs.notFoundTitle} text={tr(cs.notFoundText, { q })} action={{ href: '/app/customers', label: cs.clearSearch }} />
+          {filtered ? (
+            <EmptyState icon="search" title={cs.notFoundTitle} text={tr(cs.notFoundText, { q: q || [group === 'none' ? cc.noGroup : segOf.get(group)?.name, segOf.get(tag)?.name].filter(Boolean).join(', ') })} action={{ href: '/app/customers', label: cs.clearSearch }} />
           ) : (
             <EmptyState icon="users" title={cs.emptyTitle} text={cs.emptyText} action={canManage ? { href: '/app/customers/new', label: cs.firstCustomer } : undefined} />
           )}
         </div>
       ) : (
         <>
+          {canSegments && segs.length > 0 && <BulkSegmentBar key={pageUrl(page)} groups={groups} tags={tags} />}
           <ul className="cl-cgrid" aria-label={cs.listAria}>
             {customers.map((c) => (
-              <li key={String(c._id)}>
+              <li key={String(c._id)} className={canSegments && segs.length > 0 ? 'cc-pick' : undefined}>
+                {canSegments && segs.length > 0 && (
+                  <input type="checkbox" name="customerIds" value={String(c._id)} form={BULK_FORM_ID} aria-label={tr(cc.selectAria, { name: c.fullName })} />
+                )}
                 <Link href={`/app/customers/${c._id}`} className="cl-ccard">
                   <Avatar name={c.fullName} photoUrl={c.photoUrl} />
                   <span className="cl-ccard-body">
@@ -106,6 +153,11 @@ export default async function CustomersPage({
                     <small className="cl-ccard-meta">
                       {c.address ? <><Icon name="map" size={12} /> {c.address}</> : c.createdAt ? tr(d.crm.customers.addedAt, { date: fmtDate(c.createdAt) }) : ''}
                     </small>
+                    <SegmentBadges
+                      group={c.groupId ? segOf.get(String(c.groupId)) : null}
+                      tags={(c.tagIds ?? []).map((x) => segOf.get(String(x))).filter((x): x is SegmentOption => !!x)}
+                    />
+                    {(c.bonusBalance ?? 0) !== 0 && <small className="cc-bonus t-num">{tr(cc.bonus, { sum: fmtMoney(Math.round(c.bonusBalance ?? 0)) })}</small>}
                   </span>
                   <Icon name="chevron" size={16} className="cl-chev" />
                 </Link>

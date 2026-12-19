@@ -35,6 +35,10 @@ import { saleRemaining, type SaleTerms } from './terms';
 import { emitSaleCreated } from '../webhooks/saleEvents';
 import { isBelowCost, type SaleRules } from './saleRules';
 import type { SaleRuleFlag } from '../models/tenant/Sale';
+import type { AppliedPromo } from '../promos/engine';
+import { getTenantModels } from '../tenantDb';
+import { initSalesLoyalty } from '../loyalty/ops';
+import { logError } from '../logger';
 
 type ProductDoc = IProduct & { _id: Types.ObjectId };
 
@@ -163,6 +167,15 @@ export interface SaleLineWrite extends PreparedLine {
   /** Chek jamini yaxlitlash farqining shu qatorga tushgan ulushi (ishorali) — `total` ichida (lib/sales/saleRules) */
   roundingAdjustment?: number;
   marking?: { codes: string[]; keys: string[] };
+  /** Aksiya ulushi (`discount` ichida), qo'llangan aksiyalar, daraja chegirmasi (lib/sales/pricing) */
+  promoDiscount?: number;
+  promos?: AppliedPromo[];
+  tierDiscount?: number;
+  tierPercent?: number;
+  /** Bonus bilan to'langan qism (pul emas; `total` ga kirmaydi) */
+  bonusRedeemed?: number;
+  /** Aksiya tannarxdan arzon sotishga ruxsat bergan — tannarx taqiqi qo'llanmaydi */
+  allowBelowCost?: boolean;
   /**
    * Sotilgan birlik narxi (tezkor sotuv, «Sotildi»). Yagona dona (IMEI) yoki narxsiz tovarda katalog narxi
    * shu bilan yangilanadi; miqdorli tovarda — qolgan zaxira narxi o'zgarmaydi.
@@ -188,20 +201,24 @@ export interface WrittenSale {
   discount?: number;
   roundingAdjustment?: number;
   ruleFlags?: SaleRuleFlag[];
+  promoDiscount?: number;
+  bonusRedeemed?: number;
 }
 
 /**
  * Do'kon qoidalari (yozishdan OLDIN, hamma yo'l uchun): tannarxdan arzon sotish taqiqi.
- * `flag` (oflayn sinxron — pul allaqachon olingan) — rad etilmaydi, qator belgilanadi.
+ * Bonus bilan to'langan qism narxga kiradi (bonus — to'lov kabi, chegirma emas); aksiya `allowBelowCost` bergan
+ * qatorga taqiq qo'llanmaydi. `flag` (oflayn sinxron — pul allaqachon olingan) — rad etilmaydi, qator belgilanadi.
  */
 export function checkLineRules(
-  lines: readonly Pick<SaleLineWrite, 'product' | 'qty' | 'total' | 'roundingAdjustment'>[],
+  lines: readonly (Pick<SaleLineWrite, 'product' | 'qty' | 'total' | 'roundingAdjustment'> & Partial<Pick<SaleLineWrite, 'bonusRedeemed' | 'allowBelowCost'>>)[],
   rules: Pick<SaleRules, 'forbidBelowCost'>,
   flag = false,
 ): { ok: true; flags: (SaleRuleFlag[] | undefined)[] } | { ok: false; error: SaleCoreError } {
   const flags: (SaleRuleFlag[] | undefined)[] = [];
   for (const l of lines) {
-    const below = rules.forbidBelowCost && isBelowCost({ total: l.total, roundingAdjustment: l.roundingAdjustment, purchasePrice: l.product.purchasePrice, qty: l.qty });
+    const below = rules.forbidBelowCost && !l.allowBelowCost
+      && isBelowCost({ total: l.total + (l.bonusRedeemed ?? 0), roundingAdjustment: l.roundingAdjustment, purchasePrice: l.product.purchasePrice, qty: l.qty });
     if (below && !flag) return { ok: false, error: { code: 'belowCost', name: l.product.name } };
     flags.push(below ? ['belowCost'] : undefined);
   }
@@ -303,6 +320,10 @@ export async function writeSales(
         checkoutId: input.checkoutId,
         ...(line.discount ? { discount: line.discount } : {}),
         ...(line.roundingAdjustment ? { roundingAdjustment: line.roundingAdjustment } : {}),
+        ...(line.promoDiscount ? { promoDiscount: line.promoDiscount } : {}),
+        ...(line.promos?.length ? { promos: line.promos.filter((p) => p.amount > 0).map((p) => ({ promoId: p.id, name: p.name, amount: p.amount, ...(p.code ? { code: p.code } : {}) })) } : {}),
+        ...(line.tierDiscount ? { tierDiscount: line.tierDiscount, tierPercent: line.tierPercent } : {}),
+        ...(line.bonusRedeemed ? { bonusRedeemed: line.bonusRedeemed } : {}),
         ...(seller ? { seller } : {}),
         ...(checked.flags[idx] ? { ruleFlags: checked.flags[idx] } : {}),
         // Kalit faqat birinchi qatorda (unikal indeks); savatning qolgani — checkoutId orqali
@@ -324,6 +345,7 @@ export async function writeSales(
       result: {
         saleId: String(saleId), saleNo, product, qty, total: line.total, remaining, bankParts: lineBank, discount: line.discount,
         roundingAdjustment: line.roundingAdjustment || undefined, ruleFlags: checked.flags[idx],
+        promoDiscount: line.promoDiscount || undefined, bonusRedeemed: line.bonusRedeemed || undefined,
       },
       undo: async () => {
         await m.Sale.deleteOne({ _id: saleId });
@@ -356,16 +378,27 @@ export async function afterSales(
       summary: `Sotuv ${r.saleNo}: ${r.product.name} · ${qtyLabel(r.qty, r.product.unit)} · ${r.total.toLocaleString('uz-UZ')} so'm (${terms.paymentType})`
         + `${sales.length > 1 ? ` · xarid ${sales.length} ta tovar` : ''}${r.discount ? ` · chegirma ${r.discount.toLocaleString('uz-UZ')}` : ''}`
         + `${r.roundingAdjustment ? ` · yaxlitlash ${r.roundingAdjustment > 0 ? '+' : ''}${r.roundingAdjustment.toLocaleString('uz-UZ')}` : ''}`
+        + `${r.promoDiscount ? ` · aksiya ${r.promoDiscount.toLocaleString('uz-UZ')}` : ''}${r.bonusRedeemed ? ` · bonus ${r.bonusRedeemed.toLocaleString('uz-UZ')}` : ''}`
         + `${r.ruleFlags?.includes('belowCost') ? ' · TANNARXDAN ARZON' : ''}${info.extra ? ` · ${info.extra}` : ''} [${source}]`,
       meta: {
         saleQty: r.qty, totalAmount: r.total, paymentType: terms.paymentType, methods: info.methods, source,
         ...(r.roundingAdjustment ? { roundingAdjustment: r.roundingAdjustment } : {}),
+        ...(r.promoDiscount ? { promoDiscount: r.promoDiscount } : {}),
+        ...(r.bonusRedeemed ? { bonusRedeemed: r.bonusRedeemed } : {}),
         ...(r.ruleFlags ? { ruleFlags: r.ruleFlags } : {}),
         ...(r.bankParts ? { bankParts: r.bankParts } : {}), ...(info.checkoutId ? { checkoutId: info.checkoutId } : {}),
       },
     });
   }
   if (sales.length) {
+    // Sodiqlik: stavka qotiriladi va to'langan pul uchun bonus (dastur o'chiq / mijozsiz — hech narsa). Xato sotuvni buzmaydi
+    if (user.dbName) {
+      try {
+        await initSalesLoyalty(await getTenantModels(user.dbName), user.username, sales);
+      } catch (err) {
+        logError('loyalty init failed', err, { dbName: user.dbName, saleNo: sales[0].saleNo });
+      }
+    }
     emitSaleCreated(user.dbName, sales, { paymentType: terms.paymentType, methods: info.methods, source, checkoutId: info.checkoutId });
     void notifyNewSale(user, {
       saleNo: [...sales.map((s) => s.saleNo)].sort()[0], items: sales.length, firstItem: sales[0].product.name, total,

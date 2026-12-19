@@ -1,5 +1,8 @@
 import type { Types } from 'mongoose';
 import type { getTenantModels } from './tenantDb';
+import { getTenantModels as tenantModels } from './tenantDb';
+import { syncSaleLoyalty } from './loyalty/ops';
+import { logError } from './logger';
 import type { SessionUser } from './session';
 import type { ISaleEditChange, ISaleReturn } from './models/tenant/Sale';
 import { branchFilter } from './branchScope';
@@ -54,7 +57,9 @@ export interface SaleEditInput {
 export type SaleEditError =
   | 'notFound' | 'noChanges' | 'conflict' | 'pricePerm' | 'customerRequired' | 'dueNotAllowed' | 'badDate'
   | Exclude<PriceEditError, 'same'> | SwapError | SaleCustomerError
-  | 'swapSame' | 'swapNotInStock' | 'swapQty' | 'swapMarked' | 'swapNoPrice' | 'termsNotAllowed' | 'badMonths' | 'badPayDay';
+  | 'swapSame' | 'swapNotInStock' | 'swapQty' | 'swapMarked' | 'swapNoPrice' | 'termsNotAllowed' | 'badMonths' | 'badPayDay'
+  /** Bonus hisoblangan yoki bonus bilan to'langan sotuvda mijozni almashtirib bo'lmaydi (bonus boshqa mijozniki bo'lib qoladi) */
+  | 'loyaltyCustomer';
 
 export type SaleEditResult =
   | { ok: true; saleNo: string; changes: ISaleEditChange[]; price: SwapCalc | null; swap: SwapCalc | null; siblings: number }
@@ -164,8 +169,10 @@ export async function editSale(
         purchasePrice: product.purchasePrice, saleQuantity: qty, unit: product.unit,
         ...(product.ikpu ? { ikpu: product.ikpu } : {}),
       };
-      // Chegirma eski tovar narxidan edi
+      // Chegirma (aksiya, daraja ham) eski tovar narxidan edi
       if (sale.discount) unset.discount = '';
+      if (sale.promoDiscount) { unset.promoDiscount = ''; unset.promos = ''; }
+      if (sale.tierDiscount) { unset.tierDiscount = ''; unset.tierPercent = ''; }
       changes.push({ field: 'product', from: snap(sale.productSnapshot?.name ?? ''), to: snap(product.name) });
     }
     if (c.delta !== 0) changes.push({ field: 'totalAmount', from: String(sale.totalAmount), to: String(c.newTotal) });
@@ -200,6 +207,7 @@ export async function editSale(
       }
     }
   }
+  if ((customerSet || customerCleared) && ((sale.loyaltyAccrued ?? 0) !== 0 || (sale.bonusRedeemed ?? 0) > 0)) return { ok: false, error: 'loyaltyCustomer' };
   if (customerSet) Object.assign(set, customerSet);
   if (customerCleared) { unset.customerId = ''; unset.customerSnapshot = ''; }
 
@@ -367,5 +375,13 @@ export async function editSale(
     },
   });
 
+  await loyaltyResync(user, sale);
   return { ok: true, saleNo: sale.saleNo, changes, price, swap: swap?.calc ?? null, siblings };
 }
+
+/** Sodiqlik: sotuv puli o'zgargach bonus to'langan pulga moslanadi (dasturdagi sotuv bo'lsa) */
+async function loyaltyResync(user: SessionUser, sale: { _id: unknown; loyaltyRate?: number; customerId?: unknown }): Promise<void> {
+  if (sale.loyaltyRate == null || !sale.customerId || !user.dbName) return;
+  try { await syncSaleLoyalty(await tenantModels(user.dbName), String(sale._id), user.username); } catch (err) { logError('loyalty edit sync failed', err, { saleId: String(sale._id) }); }
+}
+

@@ -2,6 +2,7 @@ import type { Model } from 'mongoose';
 import type { IShopSettings } from './models/tenant/ShopSettings';
 import { DEFAULT_RESTAURANT_SETTINGS } from './restaurant/types';
 import { saleRulesOf, type SaleRules } from './sales/saleRules';
+import { loyaltySettingsOf, type LoyaltySettings } from './loyalty/calc';
 
 export type ShopSettings = Omit<IShopSettings, 'key' | 'createdAt' | 'updatedAt'>;
 
@@ -32,6 +33,8 @@ export function mergeShopSettings(doc?: Partial<ShopSettings> | null): ShopSetti
     ecom: { ...d.ecom, ...stripUndef(doc?.ecom) },
     // Sotuv qoidalari — to'liq ko'rinishi lib/sales/saleRules.ts → saleRulesOf (sukut shu yerda emas)
     sale: { ...stripUndef(doc?.sale) },
+    // Sodiqlik — to'liq ko'rinishi lib/loyalty/calc.ts → loyaltySettingsOf
+    loyalty: { ...stripUndef(doc?.loyalty) },
     // Sukut biznes turiga bog'liq — lib/labels/settings.ts → resolveLabelSettings(label, isPhoneShop(org))
     label: { ...stripUndef(doc?.label) },
     updatedBy: doc?.updatedBy,
@@ -55,8 +58,14 @@ export async function getSaleRules(M: Model<IShopSettings>): Promise<SaleRules> 
   return saleRulesOf(doc?.sale);
 }
 
+/** Sodiqlik dasturi sozlamasi (keshbek, bonus, daraja chegirmasi) — kassa va sotuv yadrosi shu orqali o'qiydi */
+export async function getLoyaltySettings(M: Model<IShopSettings>): Promise<LoyaltySettings> {
+  const doc = await M.findOne({ key: 'main' }, { loyalty: 1 }).lean();
+  return loyaltySettingsOf(doc?.loyalty);
+}
+
 /** Bitta bo'limni yangilash (upsert) */
-export async function saveShopSettingsPart<K extends 'receipt' | 'currency' | 'notify' | 'restaurant' | 'stock' | 'ecom' | 'label' | 'sale'>(
+export async function saveShopSettingsPart<K extends 'receipt' | 'currency' | 'notify' | 'restaurant' | 'stock' | 'ecom' | 'label' | 'sale' | 'loyalty'>(
   M: Model<IShopSettings>, part: K, value: Partial<NonNullable<ShopSettings[K]>>, by: string,
 ): Promise<void> {
   // by bo'sh — avtomatik yangilanish (CBU kursi), oxirgi tahrirlovchi o'zgarmaydi

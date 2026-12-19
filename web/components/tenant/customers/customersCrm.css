@@ -1,0 +1,78 @@
+/* Mijoz guruh/teglari, ommaviy tanlash va «Sodiqlik» bloki — components/tenant/customers */
+
+/* Guruh/teg belgisi (rang nuqtasi bilan) */
+.cc-seg {
+  display: inline-flex; align-items: center; gap: 5px;
+  min-height: 22px; padding: 2px 8px; border-radius: var(--r-pill);
+  background: var(--fill); font-size: 12px; font-weight: 500; color: var(--ink-1); white-space: nowrap;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+.cc-seg::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--seg, var(--ink-3)); }
+.cc-seg--group { font-weight: 600; background: color-mix(in srgb, var(--seg, var(--ink-3)) 14%, transparent); }
+.cc-segs { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.cc-bonus { font-size: 12px; font-weight: 600; color: var(--gold, var(--warn)); }
+
+/* Ro'yxat filtrlari */
+.cc-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.cc-filters select { min-height: 40px; max-width: 220px; }
+
+/* Ommaviy tanlash */
+.cc-pick { position: relative; }
+.cc-pick > input[type="checkbox"] {
+  position: absolute; z-index: 1; top: 10px; left: 10px; width: 20px; height: 20px; margin: 0; accent-color: var(--brand);
+}
+.cc-pick > .cl-ccard { padding-left: 40px; }
+.cc-bulk {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  padding: 10px 12px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-sm);
+}
+.cc-bulk select { min-height: 38px; max-width: 220px; }
+.cc-bulk-n { font-size: 13px; font-weight: 600; color: var(--ink-2); margin-right: auto; }
+.cc-bulk label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+
+/* Segmentlar sahifasi */
+.cc-seg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.cc-seg-list { list-style: none; margin: 0; padding: 0; }
+.cc-seg-row { padding: 12px 14px; display: grid; gap: 8px; }
+.cc-seg-row + .cc-seg-row { box-shadow: inset 0 .5px 0 var(--sep); }
+.cc-seg-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
+.cc-seg-form input[type="text"] { flex: 1 1 140px; min-width: 0; min-height: 38px; }
+.cc-seg-form input[type="color"] { width: 38px; height: 38px; padding: 2px; border-radius: 10px; border: 0; background: var(--fill); }
+.cc-seg-form input[inputmode="decimal"] { width: 120px; min-height: 38px; }
+.cc-seg-form .cc-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.cc-seg-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--ink-3); }
+.cc-seg-meta a { color: var(--brand); }
+.cc-seg-new { padding: 12px 14px; box-shadow: inset 0 -.5px 0 var(--sep); }
+.cc-hint { margin: 0; font-size: 12px; color: var(--ink-3); }
+
+/* Tag tanlovi (checkbox chiplar) */
+.cc-tagpick { display: flex; flex-wrap: wrap; gap: 6px; }
+.cc-tagpick label {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  min-height: 32px; padding: 4px 10px; border-radius: var(--r-pill);
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--sep); font-size: 13px;
+}
+.cc-tagpick label:has(input:checked) { background: var(--brand-fill); color: var(--on-brand); box-shadow: none; }
+.cc-tagpick input { accent-color: var(--brand); margin: 0; }
+
+/* «Sodiqlik» bloki */
+.cc-loy-body { display: grid; gap: 14px; padding: 14px 16px; }
+.cc-loy-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.cc-loy-kpi { display: grid; gap: 4px; padding: 12px; border-radius: var(--r-lg); background: var(--fill); min-width: 0; }
+.cc-loy-kpi span { font-size: 12px; color: var(--ink-3); }
+.cc-loy-kpi b { font-size: 18px; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.cc-loy-kpi small { font-size: 12px; color: var(--ink-3); }
+.cc-neg { color: var(--danger); }
+.cc-pos { color: var(--ok, var(--brand)); }
+.cc-loy-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; align-items: start; }
+.cc-loy-box { display: grid; gap: 10px; padding: 12px; border-radius: var(--r-lg); box-shadow: inset 0 0 0 1px var(--sep); }
+.cc-loy-box h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.cc-loy-box form { display: grid; gap: 10px; margin: 0; }
+.cc-table-wrap { overflow-x: auto; }
+.cc-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cc-table th { text-align: left; font-weight: 600; color: var(--ink-3); font-size: 12px; padding: 8px 10px; box-shadow: inset 0 -.5px 0 var(--sep); white-space: nowrap; }
+.cc-table td { padding: 8px 10px; box-shadow: inset 0 -.5px 0 var(--sep); vertical-align: top; }
+.cc-table td.t-num, .cc-table th.t-num { text-align: right; white-space: nowrap; }
+.cc-field-l { font-size: 13px; font-weight: 500; color: var(--ink-2); }
+/* Teg chiplaridagi label — .auth-field label uslubini bekor qiladi */
+.cc-tagpick label { font-weight: 500; color: inherit; }

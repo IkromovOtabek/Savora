@@ -38,8 +38,11 @@ import { salesTargetSchema, ISalesTarget } from './models/tenant/SalesTarget';
 import { inventoryCountSchema, IInventoryCount } from './models/tenant/InventoryCount';
 import { inventoryCountLineSchema, IInventoryCountLine } from './models/tenant/InventoryCountLine';
 import { parkedCartSchema, IParkedCart } from './models/tenant/ParkedCart';
+import { customerSegmentSchema, ICustomerSegment } from './models/tenant/CustomerSegment';
+import { loyaltyEntrySchema, ILoyaltyEntry } from './models/tenant/LoyaltyEntry';
+import { promoSchema, IPromo } from './models/tenant/Promo';
 
-const TENANT_MODELS_VERSION = 31;
+const TENANT_MODELS_VERSION = 32;
 
 type TenantModelsMap = Map<string, ReturnType<typeof registerModels>>;
 const globalForTenant = global as unknown as { _savdoproTenantCache?: TenantModelsMap };
@@ -123,7 +126,12 @@ function registerModels(conn: import('mongoose').Connection) {
   // Kassa: kechiktirilgan savatchalar (app/actions/parkedCarts.ts)
   const ParkedCart =
     (conn.models.ParkedCart as Model<IParkedCart>) || conn.model<IParkedCart>('ParkedCart', parkedCartSchema);
-  return { conn, User, Branch, Product, Customer, Sale, CreditBank, BankReceipt, CashFlow, Transfer, AuditLog, LedgerEntry, Task, AiReport, Supplier, SupplierEntry, CashShift, StockAdjustment, FinanceCategory, Role, ShopSettings, ProductCategory, Brand, Hall, Table, KitchenStation, Order, PrintJob, Reservation, Recipe, ProductionOrder, GoodsReceipt, PurchaseOrder, PieceworkEntry, Notification, MoneyAccount, SalesTarget, InventoryCount, InventoryCountLine, ParkedCart };
+  const CustomerSegment =
+    (conn.models.CustomerSegment as Model<ICustomerSegment>) || conn.model<ICustomerSegment>('CustomerSegment', customerSegmentSchema);
+  const LoyaltyEntry =
+    (conn.models.LoyaltyEntry as Model<ILoyaltyEntry>) || conn.model<ILoyaltyEntry>('LoyaltyEntry', loyaltyEntrySchema);
+  const Promo = (conn.models.Promo as Model<IPromo>) || conn.model<IPromo>('Promo', promoSchema);
+  return { conn, User, Branch, Product, Customer, Sale, CreditBank, BankReceipt, CashFlow, Transfer, AuditLog, LedgerEntry, Task, AiReport, Supplier, SupplierEntry, CashShift, StockAdjustment, FinanceCategory, Role, ShopSettings, ProductCategory, Brand, Hall, Table, KitchenStation, Order, PrintJob, Reservation, Recipe, ProductionOrder, GoodsReceipt, PurchaseOrder, PieceworkEntry, Notification, MoneyAccount, SalesTarget, InventoryCount, InventoryCountLine, ParkedCart, CustomerSegment, LoyaltyEntry, Promo };
 }
 
 /**

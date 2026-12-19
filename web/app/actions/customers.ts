@@ -11,6 +11,7 @@ import { isOwnUploadUrl } from '@/lib/fileUrl';
 import { z } from 'zod';
 import { formToObject, parseInput, zId, zText } from '@/lib/validation';
 import { canonicalPhone } from '@/lib/phone';
+import { readSegmentForm, segmentUpdate } from '@/app/app/customers/segments/segmentRefs';
 
 /** Mijoz maydonlari — majburiylik xabarlari action ichida (eski tartib saqlanadi) */
 const customerFields = (tooLong: string) => z.object({
@@ -25,13 +26,20 @@ const customerFields = (tooLong: string) => z.object({
 type State = { error?: string; success?: string } | null;
 
 export async function createCustomerAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, features, Customer } = await getTenantSession();
+  const { user, features, Customer, CustomerSegment } = await getTenantSession();
   const d = await getDict();
   if (!(await userCan(user, 'customers.manage'))) {
     return { error: tr(d.catalog.permissionDeniedNamed, { label: d.catalog.permissions['customers.manage'].label }) };
   }
 
   const parsed = parseInput(customerFields(d.common.tooLong), formToObject(formData), d.common.invalidInput);
+  // Guruh/teg — faqat formada ko'rsatilgan bo'lsa va `loyalty.manage` huquqi bilan (aks holda e'tiborsiz)
+  let segments: { $set?: Record<string, unknown> } | null = null;
+  if (formData.get('segmentsField') === '1' && (await userCan(user, 'loyalty.manage'))) {
+    const input = readSegmentForm(formData);
+    segments = input ? await segmentUpdate(CustomerSegment, input) : null;
+    if (!segments) return { error: d.customerCrm.assign.errBadSegment };
+  }
   if (!parsed.ok) return { error: parsed.error };
   const { fullName, phone, address, notes, photoUrl, returnTo } = parsed.data;
   if (photoUrl) {
@@ -50,6 +58,7 @@ export async function createCustomerAction(_prev: State, formData: FormData): Pr
       address: address || undefined,
       notes: notes || undefined,
       photoUrl: photoUrl || undefined,
+      ...(segments?.$set ?? {}),
     });
     revalidatePath('/app/customers');
     revalidatePath('/app/sales/new');

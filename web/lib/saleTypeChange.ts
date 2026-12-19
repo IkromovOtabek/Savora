@@ -1,5 +1,8 @@
 import type { Types } from 'mongoose';
 import type { getTenantModels } from './tenantDb';
+import { getTenantModels as tenantModels } from './tenantDb';
+import { syncSaleLoyalty } from './loyalty/ops';
+import { logError } from './logger';
 import type { SessionUser } from './session';
 import type { ISaleEditChange, ISaleReturn, PaymentType } from './models/tenant/Sale';
 import type { Locale } from './i18n/config';
@@ -49,7 +52,7 @@ export interface SaleTypeChangeInput {
 }
 
 export type SaleTypeChangeError =
-  | 'notFound' | 'typeSame' | 'typeReturned' | 'pricePerm' | 'conflict' | 'customerRequired'
+  | 'notFound' | 'typeSame' | 'typeReturned' | 'pricePerm' | 'conflict' | 'customerRequired' | 'loyaltyCustomer'
   | TypeChangeError | SaleCustomerError;
 
 export type SaleTypeChangeResult =
@@ -205,6 +208,7 @@ export async function changeSaleType(
   } else if (customerRequired && !hadCustomer) {
     return { ok: false, error: 'customerRequired' };
   }
+  if ((customerSet || customerCleared) && ((sale.loyaltyAccrued ?? 0) !== 0 || (sale.bonusRedeemed ?? 0) > 0)) return { ok: false, error: 'loyaltyCustomer' };
   if (customerSet) Object.assign(set, customerSet);
   if (customerCleared) { unset.customerId = ''; unset.customerSnapshot = ''; }
 
@@ -301,5 +305,13 @@ export async function changeSaleType(
     },
   });
 
+  await loyaltyResync(user, sale);
   return { ok: true, saleNo: sale.saleNo, changes, calc, siblings };
 }
+
+/** Sodiqlik: sotuv puli o'zgargach bonus to'langan pulga moslanadi (dasturdagi sotuv bo'lsa) */
+async function loyaltyResync(user: SessionUser, sale: { _id: unknown; loyaltyRate?: number; customerId?: unknown }): Promise<void> {
+  if (sale.loyaltyRate == null || !sale.customerId || !user.dbName) return;
+  try { await syncSaleLoyalty(await tenantModels(user.dbName), String(sale._id), user.username); } catch (err) { logError('loyalty edit sync failed', err, { saleId: String(sale._id) }); }
+}
+

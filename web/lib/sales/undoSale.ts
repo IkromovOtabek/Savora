@@ -2,7 +2,7 @@
  * Sotuvni bekor qilish va qisman qaytarish — YAGONA yo'l (web sotuv sahifasi va mobil ilova).
  * Huquq (sale.cancel / sale.return) chaqiruvchida; xatolar kod bilan, matn — `saleUndoErrorText`.
  */
-import type { Model } from 'mongoose';
+import { Types, type Model } from 'mongoose';
 import type { ISale } from '../models/tenant/Sale';
 import type { IProduct } from '../models/tenant/Product';
 import type { ICashFlow } from '../models/tenant/CashFlow';
@@ -18,6 +18,31 @@ import { logError } from '../logger';
 import { computePartialReturn } from '../saleReturn';
 import { qtyLabel } from '../qty';
 import { emitSaleReturned } from '../webhooks/saleEvents';
+import { getTenantModels } from '../tenantDb';
+import { bonusRefundFor } from '../loyalty/calc';
+import { refundBonus, syncSaleLoyalty } from '../loyalty/ops';
+
+/**
+ * Sodiqlik (lib/loyalty): sarflangan bonusning qaytgan qismi mijoz balansiga, hisoblangan bonus — to'langan pulga
+ * moslab (bekor — 0). Xato sotuv amalini buzmaydi (log; balans ledgerdan qayta hisoblanadi — reconcileBalance).
+ */
+async function loyaltyAfterUndo(
+  user: SessionUser,
+  sale: Pick<ISale, 'customerId' | 'loyaltyRate' | 'saleNo' | 'branchId'> & { _id: unknown },
+  bonusBack: number,
+  opKey: string,
+): Promise<void> {
+  if (!user.dbName || !sale.customerId || (sale.loyaltyRate == null && !(bonusBack > 0))) return;
+  try {
+    const lm = await getTenantModels(user.dbName);
+    if (bonusBack > 0) {
+      await refundBonus(lm, { customerId: sale.customerId, amount: bonusBack, by: user.username, saleId: String(sale._id), saleNo: sale.saleNo, branchId: sale.branchId, opKey, note: `${sale.saleNo} qaytarildi` });
+    }
+    if (sale.loyaltyRate != null) await syncSaleLoyalty(lm, String(sale._id), user.username);
+  } catch (err) {
+    logError('loyalty undo failed', err, { saleNo: sale.saleNo, dbName: user.dbName });
+  }
+}
 
 export type SaleUndoError = 'saleNotFound' | 'alreadyCancelled' | 'returnBankCredit' | 'returnBadQty' | 'returnUseCancel' | 'returnConflict';
 
@@ -83,6 +108,8 @@ export async function cancelSale(
     }
   }
 
+  await loyaltyAfterUndo(user, sale, sale.bonusRedeemed ?? 0, `refund:cancel:${String(sale._id)}`);
+
   if (sale.productId) {
     const saleQty = sale.productSnapshot?.saleQuantity ?? 1;
     await releaseStock(Product, sale.productId, saleQty, {
@@ -102,7 +129,7 @@ export async function cancelSale(
     meta: { paidAmount: sale.paidAmount, paymentType: sale.paymentType, totalAmount: sale.totalAmount, refund },
   });
 
-  emitSaleReturned(user.dbName, { saleId, saleNo: sale.saleNo, type: 'cancel', qty: sale.productSnapshot?.saleQuantity ?? 1, amount: sale.totalAmount, refund });
+  emitSaleReturned(user.dbName, { saleId, saleNo: sale.saleNo, type: 'cancel', qty: sale.productSnapshot?.saleQuantity ?? 1, amount: sale.totalAmount, refund, bonusRefund: sale.bonusRedeemed ?? 0 });
   return { ok: true, saleNo: sale.saleNo, refund };
 }
 
@@ -140,6 +167,9 @@ export async function returnSaleItems(
   }
   const c = res.calc;
   const now = new Date();
+  // Sarflangan bonusning qaytgan donalarga to'g'ri keladigan qismi (miqdorga mutanosib) mijozga qaytadi
+  const bonusBack = bonusRefundFor(sale.bonusRedeemed ?? 0, qty, returnQty);
+  const returnId = new Types.ObjectId();
 
   // Optimistik qulf: sotuv o'qilgandan beri o'zgarmagan bo'lsagina yoziladi —
   // ikki marta bosish yoki parallel to'lov ikki marta qaytarishga olib kelmaydi.
@@ -152,6 +182,7 @@ export async function returnSaleItems(
       paidAmount: sale.paidAmount,
       remainingAmount: sale.remainingAmount,
       'productSnapshot.saleQuantity': qty, // qisman qaytarish faqat qty > 1 da — maydon doim bor
+      ...(bonusBack > 0 ? { bonusRedeemed: sale.bonusRedeemed } : {}),
     },
     {
       $set: {
@@ -160,9 +191,12 @@ export async function returnSaleItems(
         paidAmount: c.newPaid,
         remainingAmount: c.newRemaining,
         status: c.newStatus,
+        ...(bonusBack > 0 ? { bonusRedeemed: (sale.bonusRedeemed ?? 0) - bonusBack } : {}),
       },
       $push: {
         returns: {
+          _id: returnId,
+          ...(bonusBack > 0 ? { bonusRefund: bonusBack } : {}),
           qty: returnQty,
           amount: c.amount,
           debtReduced: c.debtReduced,
@@ -176,6 +210,7 @@ export async function returnSaleItems(
     { new: true }
   ).lean();
   if (!updated) return { ok: false, error: 'returnConflict' };
+  await loyaltyAfterUndo(user, sale, bonusBack, `refund:${String(returnId)}`);
 
   if (sale.productId) {
     await releaseStock(Product, sale.productId, returnQty, {
@@ -194,7 +229,7 @@ export async function returnSaleItems(
     meta: { qty: returnQty, amount: c.amount, debtReduced: c.debtReduced, refundAmount: c.refundAmount, reason },
   });
 
-  emitSaleReturned(user.dbName, { saleId, saleNo: sale.saleNo, type: 'partial', qty: returnQty, amount: c.amount, refund: c.refundAmount, reason });
+  emitSaleReturned(user.dbName, { saleId, saleNo: sale.saleNo, type: 'partial', qty: returnQty, amount: c.amount, refund: c.refundAmount, bonusRefund: bonusBack, reason });
   return { ok: true, saleNo: sale.saleNo, qty: returnQty, unit, refundAmount: c.refundAmount };
 }
 

@@ -47,6 +47,8 @@ export const NAV_ICONS: Record<string, IconName> = {
   '/app/settings': 'store',
   '/app/kredit-kassa': 'plans',
   '/app/customers': 'user',
+  '/app/customers/segments': 'users',
+  '/app/promos': 'percent',
   '/app/suppliers': 'store',
   '/app/transferred': 'send',
   '/app/audit': 'history',
@@ -138,6 +140,10 @@ export const NAV_GROUPS: NavGroup[] = [
     title: 'Mijozlar',
     links: [
       { href: '/app/customers', label: 'Mijozlar', feature: 'sales', permission: 'customers.view' },
+      // Mijoz guruhlari va teglari (sodiqlik dasturi — Sozlamalar → «Sodiqlik»)
+      { href: '/app/customers/segments', label: 'Guruh va teglar', feature: 'sales', permission: 'loyalty.manage' },
+      // Aksiyalar, promokodlar va «Aksiya samaradorligi» hisoboti
+      { href: '/app/promos', label: 'Aksiyalar', feature: 'sales', permission: 'promo.manage' },
       { href: '/app/debts', label: 'Qarzdorlik', feature: 'sales', permission: 'debts.view' },
       { href: '/app/nasiya', label: 'Nasiya', feature: 'nasiya', permission: 'nasiya.view' },
       { href: '/app/daftar', label: 'Daftar', feature: 'daftar', permission: 'daftar.manage' },
