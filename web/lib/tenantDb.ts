@@ -34,8 +34,10 @@ import { purchaseOrderSchema, IPurchaseOrder } from './models/tenant/PurchaseOrd
 import { pieceworkEntrySchema, IPieceworkEntry } from './models/tenant/PieceworkEntry';
 import { notificationSchema, INotification } from './models/tenant/Notification';
 import { reservationSchema, IReservation } from './models/tenant/Reservation';
+import { inventoryCountSchema, IInventoryCount } from './models/tenant/InventoryCount';
+import { inventoryCountLineSchema, IInventoryCountLine } from './models/tenant/InventoryCountLine';
 
-const TENANT_MODELS_VERSION = 27;
+const TENANT_MODELS_VERSION = 28;
 
 type TenantModelsMap = Map<string, ReturnType<typeof registerModels>>;
 const globalForTenant = global as unknown as { _savdoproTenantCache?: TenantModelsMap };
@@ -108,7 +110,12 @@ function registerModels(conn: import('mongoose').Connection) {
   // Ilova ichidagi bildirishnomalar (lib/notify.ts)
   const Notification =
     (conn.models.Notification as Model<INotification>) || conn.model<INotification>('Notification', notificationSchema);
-  return { conn, User, Branch, Product, Customer, Sale, CreditBank, BankReceipt, CashFlow, Transfer, AuditLog, LedgerEntry, Task, AiReport, Supplier, SupplierEntry, CashShift, StockAdjustment, FinanceCategory, Role, ShopSettings, ProductCategory, Brand, Hall, Table, KitchenStation, Order, PrintJob, Reservation, Recipe, ProductionOrder, GoodsReceipt, PurchaseOrder, PieceworkEntry, Notification, MoneyAccount };
+  // Inventarizatsiya (sanoq) — lib/inventoryCount
+  const InventoryCount =
+    (conn.models.InventoryCount as Model<IInventoryCount>) || conn.model<IInventoryCount>('InventoryCount', inventoryCountSchema);
+  const InventoryCountLine =
+    (conn.models.InventoryCountLine as Model<IInventoryCountLine>) || conn.model<IInventoryCountLine>('InventoryCountLine', inventoryCountLineSchema);
+  return { conn, User, Branch, Product, Customer, Sale, CreditBank, BankReceipt, CashFlow, Transfer, AuditLog, LedgerEntry, Task, AiReport, Supplier, SupplierEntry, CashShift, StockAdjustment, FinanceCategory, Role, ShopSettings, ProductCategory, Brand, Hall, Table, KitchenStation, Order, PrintJob, Reservation, Recipe, ProductionOrder, GoodsReceipt, PurchaseOrder, PieceworkEntry, Notification, MoneyAccount, InventoryCount, InventoryCountLine };
 }
 
 /**

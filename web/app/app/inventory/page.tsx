@@ -1,207 +1,115 @@
 import Link from 'next/link';
-import { getTenantSession } from '@/lib/tenantSession';
-import { branchFilter, isBranchScoped } from '@/lib/branchScope';
-import { fmtMoney } from '@/lib/format';
 import Icon from '@/components/icons/Icon';
-import Tilt from '@/components/ui/Tilt';
+import StockOverview from '@/components/tenant/inventory/StockOverview';
+import { inventoryCtxFromSession } from '@/lib/inventoryCount/session';
+import { listCounts } from '@/lib/inventoryCount/ops';
+import { fmtDateTime, fmtMoney } from '@/lib/format';
+import { tr } from '@/lib/i18n/fmt';
+import { netTotals } from '@/lib/inventoryCount/calc';
 import { getDict } from '@/lib/i18n/server';
-import { qtyByUnits, qtyWithUnit, tr } from '@/lib/i18n/fmt';
-import { getStockQty } from '@/lib/productQuantity';
-import { fmtQty, priceTimesQty } from '@/lib/qty';
-import { addQtyByUnit, qtyByUnitEntries, singleUnit, type QtyByUnit } from '@/lib/unitTotals';
 
 export async function generateMetadata() {
-  const d = await getDict();
-  return { title: d.stock.inventory.metaTitle };
+  return { title: (await getDict()).inventoryCount.metaTitle };
 }
 
-export default async function InventoryPage() {
+/** Inventarizatsiya: «Sanoqlar» (sukut) va «Qoldiqlar» (filiallar bo'yicha qoldiq) tablari */
+export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string }> }) {
+  const sp = await searchParams;
+  const tab = sp?.tab === 'stock' ? 'stock' : 'counts';
   const d = await getDict();
-  const t = d.stock.inventory;
-  const { user, Product, Branch } = await getTenantSession();
+  const k = d.inventoryCount;
+  const ctx = await inventoryCtxFromSession();
+  const canCount = ctx.perms.has('inventory.count');
 
-  const branchScopeFilter = branchFilter(user);
-  const [branchesAll, products] = await Promise.all([
-    Branch.find({ active: true }).lean(),
-    // Inventarizatsiya — faqat jismoniy tovar (xizmat/to'plam sanalmaydi)
-    Product.find({ ...branchScopeFilter, status: 'in_stock', kind: { $nin: ['service', 'bundle'] } }).lean(),
-  ]);
-  // Filial login — faqat o'z filiali ko'rinadi
-  const branches = isBranchScoped(user)
-    ? branchesAll.filter((b) => String(b._id) === user.branchId)
-    : branchesAll;
-
-  // Son bilan hisoblanadigan mahsulotda qoldiq (umumiy − sotilgan); aks holda 1 dona
-  // (kg/m… mahsulotda qoldiq kasr bo'lishi mumkin — qiymat butun so'mga yaxlitlanadi)
-  const unitsOf = (p: (typeof products)[number]) => (p.trackQuantity ? getStockQty(p) : 1);
-  const valueOf = (p: (typeof products)[number]) => priceTimesQty(p.salePrice ?? 0, unitsOf(p));
-  // Miqdor birlik bo'yicha yig'iladi — "dona" va "kg" bitta songa qo'shilmaydi
-  const qtyOf = (items: typeof products) =>
-    items.reduce<QtyByUnit>((acc, p) => addQtyByUnit(acc, unitsOf(p), p.trackQuantity ? p.unit : 'dona'), {});
-
-  const byBranch = branches
-    .map((b) => {
-      const bid = String(b._id);
-      const items = products.filter((p) => String(p.branchId) === bid);
-      const totalValue = items.reduce((s, p) => s + valueOf(p), 0);
-      const qty = qtyOf(items);
-      return { branch: b, count: items.length, qty, totalValue, items };
-    })
-    // Mahsuloti bor filiallar oldinda — bo'shlari oxirida ixcham qatorda
-    .sort((a, b) => (b.count > 0 ? 1 : 0) - (a.count > 0 ? 1 : 0) || b.totalValue - a.totalValue);
-
-  const totalProducts = products.length;
-  const totalQty = qtyOf(products);
-  const totalUnit = singleUnit(totalQty);
-  const totalValue = products.reduce((s, p) => s + valueOf(p), 0);
-
-  const PREVIEW = 20;
-  const filled = byBranch.filter((b) => b.count > 0);
-  const empty = byBranch.filter((b) => b.count === 0);
-  // Ulush — sotuv qiymati bo'yicha; qiymat yo'q bo'lsa — miqdor bo'yicha (birlik bitta bo'lsa),
-  // birliklar aralash bo'lsa — mahsulot turlari soni bo'yicha (dona + kg qo'shilmaydi)
-  const shareBy = totalValue > 0 ? 'value' : totalUnit ? 'units' : 'types';
-  const metricOf = (v: number, qty: QtyByUnit, count: number) =>
-    shareBy === 'value' ? v : shareBy === 'units' ? (qty[totalUnit!] ?? 0) : count;
-  const shareBase = metricOf(totalValue, totalQty, totalProducts);
-  const shareOf = (b: (typeof byBranch)[number]) =>
-    shareBase > 0 ? (metricOf(b.totalValue, b.qty, b.count) / shareBase) * 100 : 0;
-
-  return (
+  const head = (
     <>
       <div className="t-page-head">
         <div>
-          <h1 className="t-page-title">{t.title}</h1>
-          <p className="t-page-sub">{t.subtitle}</p>
+          <h1 className="t-page-title">{d.stock.inventory.title}</h1>
+          <p className="t-page-sub">{tab === 'stock' ? d.stock.inventory.subtitle : k.subtitle}</p>
         </div>
-        <div className="t-page-actions ux-hide-mobile">
-          <Link href="/app/products" className="btn btn-ghost btn-with-icon">
-            <Icon name="box" size={18} /> {t.goToStock}
-          </Link>
+        <div className="t-page-actions">
+          {tab === 'counts' && canCount && (
+            <Link href="/app/inventory/new" className="btn btn-primary btn-with-icon">
+              <Icon name="plus" size={18} /> {k.newCount}
+            </Link>
+          )}
+          {tab === 'stock' && (
+            <Link href="/app/products" className="btn btn-ghost btn-with-icon ux-hide-mobile">
+              <Icon name="box" size={18} /> {d.stock.inventory.goToStock}
+            </Link>
+          )}
         </div>
       </div>
+      <nav className="t-period-seg ic-tabs" aria-label={d.stock.inventory.title}>
+        <Link href="/app/inventory" aria-current={tab === 'counts' ? 'page' : undefined}>{k.tabCounts}</Link>
+        <Link href="/app/inventory?tab=stock" aria-current={tab === 'stock' ? 'page' : undefined}>{k.tabStock}</Link>
+      </nav>
+    </>
+  );
 
-      {/* Sahifaning asosiy ob'ekti — umumiy sotuv qiymati (3D to'plam) + filiallar ulushi */}
-      <Tilt as="section" stack max={4} className="st-inv-hero">
-        <div className="st-inv-hero-top">
-          <div>
-            <div className="st-inv-hero-l">{t.saleValue}</div>
-            <div className="st-inv-hero-v ux-z">{fmtMoney(totalValue)} <small>{d.common.sum}</small></div>
-            <div className="st-inv-hero-s">{t.saleValueHint}</div>
-          </div>
-          <dl className="st-inv-kpis">
-            <div>
-              <dt>{d.common.product}</dt>
-              <dd>{totalProducts} <small>{t.types}</small></dd>
-            </div>
-            <div>
-              <dt>{d.common.remaining}</dt>
-              {/* Birliklar aralash bo'lsa — har biri alohida (dona + kg qo'shilmaydi), tor ekranda qatorga o'tadi */}
-              <dd className="st-inv-qty">
-                {qtyByUnitEntries(totalQty).length === 0
-                  ? <span>0 <small>{d.stock.unit}</small></span>
-                  : qtyByUnitEntries(totalQty).map(([u, n]) => (
-                    <span key={u}>{fmtQty(n)} <small>{d.stock.fields.units[u]}</small></span>
-                  ))}
-              </dd>
-            </div>
-            <div>
-              <dt>{d.common.branch}</dt>
-              <dd>{branches.length}</dd>
-            </div>
-          </dl>
-        </div>
+  if (tab === 'stock') return <StockOverview head={head} />;
 
-        {shareBase > 0 && (
-          <div className="st-inv-share">
-            <div className="st-inv-share-h">
-              <span>{t.shareTitle}</span>
-              <span>{shareBy === 'value' ? t.byValue : shareBy === 'units' ? t.byUnits : t.byTypes}</span>
-            </div>
-            <div
-              className="st-dist-bar st-dist-bar--hero"
-              role="img"
-              aria-label={tr(t.shareAria, { list: filled.map((b) => `${b.branch.name} ${Math.round(shareOf(b))}%`).join(', ') })}
-            >
-              {filled.map((b, i) => (
-                <span
-                  key={String(b.branch._id)}
-                  className={`st-dist-seg st-hc${i % 4}`}
-                  style={{ width: `${shareOf(b)}%` }}
-                />
-              ))}
-            </div>
-            <ul className="st-inv-legend">
-              {filled.map((b, i) => (
-                <li key={String(b.branch._id)}>
-                  <span className={`st-dist-sw st-hc${i % 4}`} aria-hidden="true" />
-                  <span className="st-inv-legend-n">{b.branch.name}</span>
-                  <b>{Math.round(shareOf(b))}%</b>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </Tilt>
+  const page = Math.max(1, parseInt(sp?.page ?? '1', 10) || 1);
+  const r = await listCounts(ctx, { page, limit: 30 });
+  const items = r.ok ? r.data.items : [];
+  const pages = r.ok ? r.data.pages : 1;
 
-      {totalProducts === 0 ? (
+  return (
+    <>
+      {head}
+      {!r.ok ? (
+        <div className="ux-empty"><b>{r.error}</b></div>
+      ) : items.length === 0 ? (
         <div className="st-group st-section">
           <div className="ux-empty">
             <span className="ux-empty-ic"><Icon name="clipboard" size={26} /></span>
-            <b>{t.emptyTitle}</b>
-            <p>{t.emptyHint}</p>
-            <Link href="/app/products" className="btn btn-tinted">{t.goToStock}</Link>
+            <b>{k.listEmpty}</b>
+            <p>{k.listEmptyHint}</p>
+            {canCount && <Link href="/app/inventory/new" className="btn btn-tinted">{k.newCount}</Link>}
           </div>
         </div>
       ) : (
-        <div className="st-inv-grid st-section">
-          {filled.map(({ branch, count, qty, totalValue: tv, items }) => (
-            <section key={String(branch._id)} aria-label={branch.name}>
-              <div className="st-ghead">
-                <span>{branch.name}</span>
-                <strong>{singleUnit(qty) === 'dona' && qty.dona === count ? tr(d.common.nPcs, { n: count }) : tr(t.typesUnits, { count, units: qtyByUnits(qty, d.stock.fields.units) })} · {fmtMoney(tv)} {d.common.sum}</strong>
-              </div>
-              <div className="st-group">
-                {items.slice(0, PREVIEW).map((p) => {
-                  const u = unitsOf(p);
-                  return (
-                    <Link key={String(p._id)} href={`/app/products/${p._id}`} className="st-cell">
-                      <span className="st-cell-t">
-                        <b>{p.name}</b>
-                        <small><code className="st-mono">{p.barcode || p.imei || '—'}</code> · {d.stock.status[p.status]}</small>
-                      </span>
-                      <span className="st-cell-v">
-                        {fmtMoney(p.salePrice)}
-                        {p.trackQuantity && <small className="st-cell-sub">× {qtyWithUnit(u, p.unit, d.stock.fields.units)}</small>}
-                      </span>
-                      <span className="st-cell-chev" aria-hidden="true"><Icon name="chevron" size={16} /></span>
-                    </Link>
-                  );
-                })}
-                {items.length > PREVIEW && (
-                  <Link href={`/app/products?branch=${branch._id}`} className="st-cell st-cell--more">
-                    {tr(t.more, { n: items.length - PREVIEW })}
-                  </Link>
-                )}
-              </div>
-            </section>
-          ))}
-
-          {empty.length > 0 && (
-            <section aria-labelledby="st-inv-empty">
-              <div className="st-ghead"><span id="st-inv-empty">{t.emptyBranches}</span><strong>{tr(d.common.nPcs, { n: empty.length })}</strong></div>
-              <div className="st-group">
-                {empty.map(({ branch }) => (
-                  <div key={String(branch._id)} className="st-cell st-cell--quiet">
-                    <span className="st-cell-ic" aria-hidden="true"><Icon name="building" size={15} /></span>
-                    <span className="st-cell-t"><b>{branch.name}</b></span>
-                    <span className="st-cell-v st-muted">{tr(d.common.nPcs, { n: 0 })}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
+        <div className="table-wrap ic-table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>{k.colNo}</th>
+                <th>{k.colBranch}</th>
+                <th>{k.colType}</th>
+                <th>{k.colStatus}</th>
+                <th>{k.colDate}</th>
+                <th className="num">{k.colProgress}</th>
+                <th className="num">{k.colResult}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((c) => {
+                const net = c.status === 'completed' && c.totals ? netTotals(c.totals).sale : null;
+                return (
+                  <tr key={c.id}>
+                    <td><Link href={`/app/inventory/counts/${c.id}`} className="ic-link"><b>{c.docNo}</b></Link>{c.note ? <small className="ic-sub">{c.note}</small> : null}</td>
+                    <td>{c.branchName}</td>
+                    <td>{k.types[c.type]}</td>
+                    <td><span className={`badge-status ic-st ic-st--${c.status}`}>{c.applying ? k.applyingBadge : k.status[c.status]}</span></td>
+                    <td>{c.createdAt ? fmtDateTime(c.createdAt) : ''}<small className="ic-sub">{c.createdBy}</small></td>
+                    <td className="num">{c.totals ? tr(k.progress, { counted: c.totals.counted, lines: c.totals.lines }) : '—'}</td>
+                    <td className={`num${net !== null && net < 0 ? ' ic-neg' : net ? ' ic-pos' : ''}`}>
+                      {net === null ? '—' : `${net > 0 ? '+' : net < 0 ? '−' : ''}${fmtMoney(Math.abs(net))} ${d.common.sum}`}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
+      )}
+      {pages > 1 && (
+        <nav className="t-period-seg ic-pages" aria-label={k.pagesAria}>
+          {Array.from({ length: Math.min(pages, 20) }, (_, i) => i + 1).map((n) => (
+            <Link key={n} href={n === 1 ? '/app/inventory' : `/app/inventory?page=${n}`} aria-current={n === page ? 'page' : undefined}>{n}</Link>
+          ))}
+        </nav>
       )}
     </>
   );

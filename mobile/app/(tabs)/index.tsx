@@ -108,6 +108,8 @@ export default function Home() {
     // Server: lib/production/receipts.ts → RECEIPT_READ_PERMS (production.view ham — sex xodimi xom ashyo kelganini ko'radi)
     ...(f.purchasing && (can('receipt.create') || can('po.manage') || can('suppliers.view') || can('production.view'))
       ? [{ key: 'receipts', label: d.production.receipts.tile, icon: 'archive' as const, color: c.sq.t, onPress: () => router.push('/receipts') }] : []),
+    // Inventarizatsiya: ochiq sanoqlarni skaner bilan sanash (server: inventory moduli + inventory.count)
+    ...(f.inventory && can('inventory.count') ? [{ key: 'inventory', label: d.inventory.tile, icon: 'clipboard' as const, color: c.sq.t, onPress: () => router.push('/inventory') }] : []),
     ...(can('sale.create') ? [{ key: 'sale', label: d.tabs.newSale, icon: 'add-circle' as const, color: c.sq.b, onPress: () => router.push('/sale-new') }] : []),
     ...(canSales ? [
       { key: 'sales', label: d.home.allSales, icon: 'receipt' as const, color: c.sq.b, onPress: () => router.push('/(tabs)/sales') },

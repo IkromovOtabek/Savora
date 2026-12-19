@@ -220,7 +220,7 @@ export const uz = {
     pctApply: "Qo'llash",
     pctHint: 'Masalan 10 yoki -5',
     reason: 'Sabab',
-    reasons: { defective: 'Nuqsonli / singan', lost: "Yo'qolgan", expired: "Muddati o'tgan", other: 'Boshqa', production_scrap: 'Ishlab chiqarish braki', offcut: "Bichim qoldig'i / chiqindi" },
+    reasons: { defective: 'Nuqsonli / singan', lost: "Yo'qolgan", expired: "Muddati o'tgan", other: 'Boshqa', production_scrap: 'Ishlab chiqarish braki', offcut: "Bichim qoldig'i / chiqindi", inventory: 'Inventarizatsiya kamomadi' },
     note: 'Izoh (ixtiyoriy)',
     saveReval: 'Narxlarni saqlash',
     saveWo: 'Hisobdan chiqarish',
@@ -245,6 +245,7 @@ export const uz = {
     doneCancel: '{no} bekor qilindi',
     cancelChanged: "«{name}» shu orada o'zgardi (sotildi yoki narxi o'zgardi) — hujjatni bekor qilib bo'lmaydi",
     cancelScrap: 'Ishlab chiqarish braki ishlab chiqarish akti bilan boshqariladi',
+    cancelInventory: "Inventarizatsiya natijasi sanoq akti bilan qo'llangan — bekor qilib bo'lmaydi",
   },
 
   /** Yo'nalishga xos mahsulot maydonlari (lib/businessTypes.ts → PRODUCT_FIELDS) */
@@ -951,7 +952,7 @@ export const ru: typeof uz = {
     pctApply: 'Применить',
     pctHint: 'Например 10 или -5',
     reason: 'Причина',
-    reasons: { defective: 'Брак / поломка', lost: 'Утерян', expired: 'Просрочен', other: 'Другое', production_scrap: 'Производственный брак', offcut: 'Обрезки / отходы' },
+    reasons: { defective: 'Брак / поломка', lost: 'Утерян', expired: 'Просрочен', other: 'Другое', production_scrap: 'Производственный брак', offcut: 'Обрезки / отходы', inventory: 'Недостача по инвентаризации' },
     note: 'Комментарий (необязательно)',
     saveReval: 'Сохранить цены',
     saveWo: 'Списать',
@@ -975,6 +976,7 @@ export const ru: typeof uz = {
     doneCancel: '{no} отменён',
     cancelChanged: '«{name}» за это время изменился (продан или изменена цена) — документ отменить нельзя',
     cancelScrap: 'Брак производства управляется актом производства',
+    cancelInventory: 'Результат инвентаризации применён актом пересчёта — отменить нельзя',
   },
 
   fields: {

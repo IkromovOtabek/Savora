@@ -1,0 +1,103 @@
+/* ==========================================================================
+   INVENTARIZATSIYA (sanoq) — /app/inventory, /app/inventory/counts/[id], /app/reports/inventory   ·   Prefiks: ic-
+   Asos: tenant.css (t-page-head, t-period-seg), stockAdjust.css (sa-num, sa-empty), globals (data-table, chip)
+   ========================================================================== */
+
+.ic-tabs { margin: 0 0 16px; }
+.ic-tabs a, .ic-screen .t-period-seg button {
+  min-height: 36px; padding: 0 16px; display: inline-flex; align-items: center; border-radius: 10px; border: 0; background: transparent;
+  font: inherit; font-size: 14px; font-weight: 600; color: var(--ink-2); text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.ic-screen .t-period-seg button[aria-current="page"] { background: var(--fill-3); color: var(--ink-1); font-weight: 700; }
+.ic-pages { margin-top: 14px; }
+
+.ic-table-wrap { background: var(--surface); border-radius: var(--r-xl); box-shadow: var(--shadow-sm); }
+.ic-link { color: var(--brand); text-decoration: none; }
+.ic-sub { display: block; font-size: 12px; color: var(--ink-3); font-weight: 400; }
+.ic-var { color: var(--ink-2); }
+.ic-neg { color: var(--danger); font-weight: 700; }
+.ic-pos { color: var(--accent); font-weight: 700; }
+.ic-muted { color: var(--ink-3); }
+.ic-st--counting { background: var(--brand-soft); color: var(--brand); }
+.ic-st--completed { background: var(--accent-soft); color: var(--accent); }
+.ic-st--cancelled { background: var(--fill-2); color: var(--ink-3); }
+.ic-hint { margin: 6px 0; font-size: 13px; color: var(--ink-3); }
+.ic-pad { padding: 10px 20px; }
+.ic-spacer { flex: 1; }
+
+/* Yangi sanoq formasi */
+.ic-form { display: grid; gap: 18px; max-width: 640px; }
+.ic-field { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
+.ic-field > span, .ic-field > legend { font-size: 13px; font-weight: 600; color: var(--ink-2); padding: 0; }
+.ic-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ic-type {
+  display: grid; gap: 4px; padding: 14px 16px; text-align: left; border-radius: 16px; border: 1.5px solid var(--sep);
+  background: var(--surface); color: var(--ink-1); cursor: pointer; font: inherit;
+}
+.ic-type small { color: var(--ink-3); font-size: 12px; line-height: 1.4; }
+.ic-type.is-on { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
+.ic-cats { list-style: none; margin: 0; padding: 8px; display: grid; gap: 2px; max-height: 320px; overflow-y: auto; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.ic-check { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; cursor: pointer; font-size: 14px; }
+.ic-check input { width: 18px; height: 18px; accent-color: var(--brand); }
+
+/* Sanash */
+.ic-progress { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ic-progress-bar { flex: 1; height: 8px; border-radius: 8px; background: var(--fill-2); overflow: hidden; }
+.ic-progress-bar span { display: block; height: 100%; background: var(--brand); border-radius: 8px; transition: width .2s; }
+.ic-scan-row { display: grid; gap: 6px; margin-bottom: 16px; }
+.ic-scan {
+  display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 8px 0 14px; border-radius: 16px;
+  background: var(--surface); box-shadow: var(--shadow-sm); color: var(--ink-3);
+}
+.ic-scan:focus-within { box-shadow: 0 0 0 3px var(--brand-ring); }
+.ic-scan input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 17px; color: var(--ink-1); }
+.ic-cont { font-size: 13px; color: var(--ink-2); }
+.ic-last { margin: 0; padding: 8px 12px; border-radius: 12px; font-size: 14px; font-weight: 600; }
+.ic-last--ok { background: var(--accent-soft); color: var(--accent); }
+.ic-last--warn { background: var(--warn-soft); color: var(--warn); }
+.ic-last--err { background: var(--danger-soft); color: var(--danger); }
+.ic-add { position: relative; max-width: 520px; }
+.ic-found {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; list-style: none; margin: 0; padding: 6px;
+  border-radius: 14px; background: var(--surface); border: 1px solid var(--sep); box-shadow: var(--shadow-lg); max-height: 360px; overflow-y: auto;
+}
+.ic-found--static { position: static; box-shadow: none; border: 0; max-height: 60vh; }
+.ic-found button {
+  width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--ink-1); text-align: left; cursor: pointer; font: inherit;
+}
+.ic-found button:hover, .ic-found button:focus-visible { background: var(--fill-2); }
+.ic-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; }
+.ic-q { max-width: 320px; }
+.ic-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ic-row--todo td:first-child b { color: var(--ink-2); }
+.ic-moved { display: block; margin-top: 3px; font-size: 11px; color: var(--warn); }
+.ic-qty { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Farq akti */
+.ic-akt { display: grid; gap: 12px; }
+.ic-print-head { display: none; }
+.ic-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ic-card { display: grid; gap: 4px; padding: 16px 18px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.ic-card > span { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.ic-card > b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.ic-card > small { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ic-card--neg > b { color: var(--danger); }
+.ic-card--pos > b { color: var(--accent); }
+.ic-signs { display: none; }
+.ic-pick { max-width: 480px; }
+
+@media (max-width: 720px) {
+  .ic-types, .ic-cards { grid-template-columns: 1fr; }
+  .ic-q { max-width: none; flex: 1 1 100%; }
+}
+
+@media print {
+  .no-print, .t-side, .t-toolbar, .t-tabbar, .ux-fab, .ic-scan-row, .ic-progress { display: none !important; }
+  .ic-screen > .t-page-head { display: none; }
+  .ic-print-head { display: block; }
+  .ic-print-head h2 { margin: 0 0 4px; font-size: 18px; }
+  .ic-print-head p { margin: 0 0 8px; font-size: 12px; }
+  .ic-card, .ic-table-wrap { box-shadow: none; border: 1px solid #ccc; }
+  .ic-signs { display: flex; justify-content: space-between; gap: 24px; margin-top: 28px; font-size: 13px; }
+}

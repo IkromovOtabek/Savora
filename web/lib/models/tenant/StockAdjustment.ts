@@ -1,9 +1,15 @@
 import { Schema, Types } from 'mongoose';
 
-/** Ombor hujjati turi: narxni qayta baholash yoki hisobdan chiqarish */
-export type StockAdjustmentType = 'revaluation' | 'writeoff';
-/** production_scrap — ishlab chiqarish brak (akt bilan avtomatik), offcut — bichim qoldig'i/chiqindi */
-export const WRITE_OFF_REASONS = ['defective', 'lost', 'expired', 'other', 'production_scrap', 'offcut'] as const;
+/**
+ * Ombor hujjati turi: narxni qayta baholash, hisobdan chiqarish yoki ortiqcha (inventarizatsiyada topilgan
+ * hisobdan ortiq tovar — omborga kirim; faqat inventarizatsiya akti yozadi, lib/inventoryCount).
+ */
+export type StockAdjustmentType = 'revaluation' | 'writeoff' | 'surplus';
+/**
+ * production_scrap — ishlab chiqarish brak (akt bilan avtomatik), offcut — bichim qoldig'i/chiqindi,
+ * inventory — inventarizatsiya kamomadi (faqat sanoq akti yozadi; bekor qilinmaydi — akt bilan boshqariladi)
+ */
+export const WRITE_OFF_REASONS = ['defective', 'lost', 'expired', 'other', 'production_scrap', 'offcut', 'inventory'] as const;
 export type WriteOffReason = (typeof WRITE_OFF_REASONS)[number];
 
 export interface IStockAdjustmentItem {
@@ -24,7 +30,7 @@ export interface IStockAdjustmentItem {
  * (revalued / writtenOff); hujjat esa umumiy tarix va zarar hisobi uchun.
  */
 export interface IStockAdjustment {
-  /** QB-0001 (qayta baholash) / HC-0001 (hisobdan chiqarish) */
+  /** QB-0001 (qayta baholash) / HC-0001 (hisobdan chiqarish) / OR-0001 (ortiqcha) */
   docNo: string;
   type: StockAdjustmentType;
   reason?: WriteOffReason;
@@ -33,8 +39,10 @@ export interface IStockAdjustment {
   /** Hisobdan chiqarishda umumiy zarar (kelish narxida) */
   totalCost: number;
   by: string;
-  /** Filial login bajargan bo'lsa — uning filiali */
+  /** Filial login bajargan bo'lsa — uning filiali (inventarizatsiya hujjatida — doim sanoq filiali) */
   branchId?: Types.ObjectId;
+  /** Inventarizatsiya akti (reason 'inventory' yoki type 'surplus') */
+  inventoryCountId?: Types.ObjectId;
   /** Bekor qilingan: ombor/narx avvalgi holatiga qaytarilgan (hujjat tarixda qoladi) */
   cancelledAt?: Date;
   cancelledBy?: string;
@@ -59,13 +67,14 @@ const itemSchema = new Schema<IStockAdjustmentItem>(
 export const stockAdjustmentSchema = new Schema<IStockAdjustment>(
   {
     docNo: { type: String, required: true, trim: true },
-    type: { type: String, enum: ['revaluation', 'writeoff'], required: true },
+    type: { type: String, enum: ['revaluation', 'writeoff', 'surplus'], required: true },
     reason: { type: String, enum: WRITE_OFF_REASONS },
     note: { type: String, trim: true, maxlength: 300 },
     items: { type: [itemSchema], required: true },
     totalCost: { type: Number, default: 0, min: 0 },
     by: { type: String, required: true, trim: true },
     branchId: { type: Schema.Types.ObjectId, ref: 'Branch' },
+    inventoryCountId: { type: Schema.Types.ObjectId, ref: 'InventoryCount' },
     cancelledAt: { type: Date },
     cancelledBy: { type: String, trim: true },
   },

@@ -216,6 +216,8 @@ export async function cancelStockAdjustmentAction(_prev: State, formData: FormDa
   const denied = await checkPermission(user, doc.type === 'writeoff' ? 'stock.writeOff' : 'stock.adjust');
   if (denied) return denied;
   if (doc.reason === 'production_scrap') return { error: k.cancelScrap };
+  // Inventarizatsiya kamomadi/ortiqchasi — sanoq akti bilan boshqariladi (akt qo'llangan, qaytarilmaydi)
+  if (doc.reason === 'inventory' || doc.type === 'surplus') return { error: k.cancelInventory };
 
   const scope = branchFilter(user);
   const at = new Date();

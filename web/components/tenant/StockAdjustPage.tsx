@@ -86,7 +86,7 @@ export default async function StockAdjustPage({ mode, initialIds }: { mode: 'rev
                     </li>
                   ))}
                 </ul>
-                {canCancel && !doc.cancelledAt && doc.reason !== 'production_scrap' && (
+                {canCancel && !doc.cancelledAt && doc.reason !== 'production_scrap' && doc.reason !== 'inventory' && (
                   <CancelAdjustButton docId={String(doc._id)} docNo={doc.docNo} />
                 )}
                 {doc.cancelledAt && (
