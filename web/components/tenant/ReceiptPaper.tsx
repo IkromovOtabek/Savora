@@ -1,4 +1,5 @@
 import type { ISale } from '@/lib/models/tenant/Sale';
+import { percentOff, saleListPrice } from '@/lib/posCart';
 import type { ShopSettings } from '@/lib/shopSettings';
 import { fmtDate, fmtDateTime, fmtMoney } from '@/lib/format';
 import { computeInstallmentPlan } from '@/lib/installment';
@@ -9,7 +10,7 @@ import { PAY_METHODS, methodOf, type PayMethod } from '@/lib/payMethods';
 import { isBankDebt, isBankNasiya, saleBankParts } from '@/lib/bankCredit';
 import { markingLabel } from '@/lib/gs1';
 
-type ReceiptSale = Pick<ISale, 'saleNo' | 'productSnapshot' | 'customerSnapshot' | 'paymentType' | 'bankName' | 'bankParts' | 'totalAmount' | 'paidAmount' | 'remainingAmount' | 'soldBy' | 'dueDate' | 'createdAt' | 'discount'> & Partial<Pick<ISale, 'tableNumber' | 'forTableNumber' | 'markingCodes'>> & Parameters<typeof computeInstallmentPlan>[0];
+type ReceiptSale = Pick<ISale, 'saleNo' | 'productSnapshot' | 'customerSnapshot' | 'paymentType' | 'bankName' | 'bankParts' | 'totalAmount' | 'paidAmount' | 'remainingAmount' | 'soldBy' | 'dueDate' | 'createdAt' | 'discount'> & Partial<Pick<ISale, 'listTotal' | 'tableNumber' | 'forTableNumber' | 'markingCodes'>> & Parameters<typeof computeInstallmentPlan>[0];
 
 /**
  * Chek qog'ozi — bitta sotuv yoki kassadagi bir nechta qatorli sotuv (har qator — alohida Sale).
@@ -35,7 +36,8 @@ export default function ReceiptPaper({ sales, org, receipt, d, publicView = fals
   const customer = receipt.showCustomer ? first.customerSnapshot?.fullName : undefined;
   const phone = receipt.showCustomer && !publicView ? first.customerSnapshot?.phone : undefined;
   const no = sales.length > 1 ? `${first.saleNo} – ${sales[sales.length - 1].saleNo}` : first.saleNo;
-  const discount = sales.reduce((s, x) => s + (x.discount ?? 0), 0);
+  // Chegirma: qator narxi tushirilgani + kassa chegirmasi (asl narx − sotuv summasi)
+  const discount = sales.reduce((s, x) => s + saleListPrice(x) - x.totalAmount, 0);
   // Jami mahsulotlar soni: kasr birlik (kg/m…) aralashsa — qatorlar soni
   const fractional = sales.some((x) => isFractionalUnit(x.productSnapshot.unit));
   const itemsCount = fractional ? sales.length : sales.reduce((s, x) => s + (x.productSnapshot.saleQuantity ?? 1), 0);
@@ -77,16 +79,18 @@ export default function ReceiptPaper({ sales, org, receipt, d, publicView = fals
       <div className="sl-rc-items">
         {sales.map((s) => {
           const qty = s.productSnapshot.saleQuantity ?? 1;
-          // Birlik narx — chegirmadan oldingi (chekda "1 dona × 15 000", chegirma alohida)
-          const before = s.totalAmount + (s.discount ?? 0);
+          // Birlik narx — chegirmadan oldingi asl narx (chekda "1 dona × 15 000", chegirma alohida)
+          const before = saleListPrice(s);
           const unit = qty > 0 ? Math.round(before / qty) : before;
+          const off = percentOff(before, s.totalAmount);
           return (
             <div key={s.saleNo} className="sl-rc-item">
               <div className="sl-rc-item-top">
                 <b>{s.productSnapshot.name}</b>
-                <strong>{fmtMoney(s.totalAmount)}</strong>
+                <strong>{off > 0 && <s>{fmtMoney(before)}</s>} {fmtMoney(s.totalAmount)}</strong>
               </div>
-              <small>{qtyWithUnit(qty, s.productSnapshot.unit, d.stock.fields.units)} × {fmtMoney(unit)}{s.discount ? ` − ${fmtMoney(s.discount)}` : ''}</small>
+              <small>{qtyWithUnit(qty, s.productSnapshot.unit, d.stock.fields.units)} × {fmtMoney(unit)}</small>
+              {off > 0 && <small>{tr(k.lineDiscount, { sum: fmtMoney(before - s.totalAmount), pct: off })}</small>}
               {s.productSnapshot.imei && <small>{tr(k.code, { code: s.productSnapshot.imei })}</small>}
               {/* Soliq: MXIK va markirovka belgisi (seriya) — fiskal chek EMAS, pastdagi yozuv */}
               {s.productSnapshot.ikpu && <small>{tr(k.mxik, { code: s.productSnapshot.ikpu })}</small>}

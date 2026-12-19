@@ -61,6 +61,7 @@ export const uz = {
     newTitle: 'Yangi mijoz',
     newSub: 'Ism va telefon majburiy, qolganlari ixtiyoriy',
     profileAria: 'Mijoz profili',
+    photosAria: 'Mijoz rasmlari',
     /** {date} — mijoz bo'lgan sana */
     since: 'Mijoz: {date} dan',
     call: "Qo'ng'iroq",
@@ -627,6 +628,7 @@ export const ru: typeof uz = {
     newTitle: 'Новый клиент',
     newSub: 'Имя и телефон обязательны, остальное — по желанию',
     profileAria: 'Профиль клиента',
+    photosAria: 'Фото клиента',
     since: 'Клиент с {date}',
     call: 'Позвонить',
     sms: 'SMS',

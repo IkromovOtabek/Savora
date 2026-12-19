@@ -5,7 +5,10 @@ export interface ICustomer {
   phone: string;
   address?: string;
   notes?: string;
+  /** Asosiy rasm (avatar) — `photoUrls[0]` bilan bir xil; eski yozuvlarda faqat shu */
   photoUrl?: string;
+  /** Mijoz rasmlari (yuz, pasport, hujjat…) — ko'pi bilan CUSTOMER_PHOTOS_MAX (lib/customerPhotos) */
+  photoUrls?: string[];
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -17,6 +20,7 @@ export const customerSchema = new Schema<ICustomer>(
     address: { type: String, trim: true },
     notes: { type: String, trim: true },
     photoUrl: { type: String, trim: true },
+    photoUrls: { type: [String], default: undefined },
   },
   { timestamps: true, collection: 'customers' }
 );

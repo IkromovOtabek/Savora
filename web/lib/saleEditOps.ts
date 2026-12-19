@@ -164,8 +164,9 @@ export async function editSale(
         purchasePrice: product.purchasePrice, saleQuantity: qty, unit: product.unit,
         ...(product.ikpu ? { ikpu: product.ikpu } : {}),
       };
-      // Chegirma eski tovar narxidan edi
+      // Chegirma va asl narx eski tovarniki edi
       if (sale.discount) unset.discount = '';
+      if (sale.listTotal) unset.listTotal = '';
       changes.push({ field: 'product', from: snap(sale.productSnapshot?.name ?? ''), to: snap(product.name) });
     }
     if (c.delta !== 0) changes.push({ field: 'totalAmount', from: String(sale.totalAmount), to: String(c.newTotal) });

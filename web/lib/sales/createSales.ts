@@ -252,6 +252,8 @@ export async function writeSales(
         payments: line.parts.filter((p) => p.amount > 0).map((p) => ({ amount: p.amount, paidAt: now, note: note(p.method), recordedBy: user.username, method: p.method })),
         checkoutId: input.checkoutId,
         ...(line.discount ? { discount: line.discount } : {}),
+        // Asl narx — berilgan narxdan yuqori bo'lsa (qator narxi tushirilgan yoki chegirma)
+        ...(line.listTotal > line.total ? { listTotal: line.listTotal } : {}),
         // Kalit faqat birinchi qatorda (unikal indeks); savatning qolgani — checkoutId orqali
         ...(input.clientSaleId && idx === 0 ? { clientSaleId: input.clientSaleId } : {}),
         soldBy: user.username,

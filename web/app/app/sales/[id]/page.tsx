@@ -1,4 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
+import { percentOff, saleListPrice } from '@/lib/posCart';
 import { methodOf } from '@/lib/payMethods';
 import Link from 'next/link';
 import BackLink from '@/components/ui/BackLink';
@@ -89,6 +90,7 @@ export default async function SaleDetailPage({
   // Bank krediti + qarz: banklar qismi Kredit kassada, sotuv qoldig'i — mijozning bir martalik qarzi
   const bankDebt = isBankDebt(sale);
   const bankSplit = bankNasiya || bankDebt;
+  const listPrice = saleListPrice(sale);
   const customerTotal = bankSplit ? Math.max(0, sale.totalAmount - bankPartsTotal(bankParts)) : sale.totalAmount;
   const payLabel = bankNasiya ? d.sales.bankNasiya : bankDebt ? d.sales.bankDebt : d.sales.paymentTypesFull[sale.paymentType];
   const canCancel = perms.has('sale.cancel') && sale.status !== 'cancelled';
@@ -195,6 +197,12 @@ export default async function SaleDetailPage({
                   <span className="sl-hero-sub">
                     {qty !== 1 ? `${qtyWithUnit(qty, sale.productSnapshot.unit, d.stock.fields.units)} × ${fmtMoney(Math.round(sale.totalAmount / qty))} ${d.common.sum}` : sale.productSnapshot.name}
                   </span>
+                  {/* Asl narx → berilgan narx, chegirma foizi (qator narxi tushirilgan / kassa chegirmasi) */}
+                  {listPrice > sale.totalAmount && (
+                    <span className="sl-hero-sub sl-hero-disc">
+                      {tr(k.listPriceLine, { list: fmtMoney(listPrice), sum: fmtMoney(listPrice - sale.totalAmount), pct: percentOff(listPrice, sale.totalAmount) })}
+                    </span>
+                  )}
                 </div>
                 <div className="sl-ring ux-z" role="img" aria-label={tr(k.pctPaid, { pct })}>
                   <svg viewBox="0 0 100 100">

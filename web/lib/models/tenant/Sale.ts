@@ -124,6 +124,11 @@ export interface ISale {
   checkoutId?: string;
   /** Shu qatorga tushgan chegirma (so'm) — chekda ko'rsatish uchun; totalAmount allaqachon chegirmali */
   discount?: number;
+  /**
+   * Asl narx (ro'yxat narxi × miqdor) — sotuv summasidan yuqori bo'lsa (qator narxi tushirilgan / chegirma)
+   * saqlanadi: chek va sotuvda «asl narx → berilgan, −X%». Yo'q — chegirma yo'q.
+   */
+  listTotal?: number;
   /** Oflayn POS: qurilma bergan noyob kalit — bir sotuv ikki marta yozilmasin (idempotentlik) */
   clientSaleId?: string;
   /** Oflayn qilingan va keyin sinxronlangan sotuv */
@@ -236,6 +241,7 @@ export const saleSchema = new Schema<ISale>(
     photoUrl: { type: String, trim: true },
     checkoutId: { type: String, trim: true, maxlength: 32 },
     discount: { type: Number, min: 0 },
+    listTotal: { type: Number, min: 0 },
     clientSaleId: { type: String, trim: true, maxlength: 64 },
     offline: { type: Boolean },
     syncedAt: { type: Date },

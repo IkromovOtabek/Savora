@@ -1,4 +1,5 @@
 import { isPhoneQuery, nameWords, wordPattern } from './saleCustomer';
+import { searchWords, wordsFilter } from './textSearch';
 
 /** Qidiruv satri uzunligi chegarasi (regex DB'ni qiynamasligi uchun) */
 export const SALE_QUERY_MAX = 60;
@@ -37,6 +38,10 @@ export function saleSearchFilter(raw: unknown): Record<string, unknown> | null {
       ],
     };
   }
+  // Bir necha so'z («iphone 15 pro») — har so'z so'z boshi sifatida (tovar/mijoz qidiruvi bilan bir xil):
+  // «15» sotuv raqamidagi «S20261115» ga mos kelmaydi
+  const words = searchWords(q);
+  if (words.length > 1) return wordsFilter([...TEXT_FIELDS], words);
   return {
     $and: nameWords(q).map((w) => {
       const re = { $regex: wordPattern(w), $options: 'i' };

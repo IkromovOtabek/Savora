@@ -102,18 +102,22 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
   // Tovarlar (filial doirasi, omborda, miqdor) — lib/sales/createSales (barcha sotuv yo'llari bilan bir yadro)
   const loaded = await loadSaleLines({ Product }, user, lines.map((l) => ({ productId: l.productId, qty: l.qty })));
   if (!loaded.ok) return { error: saleCoreErrorText(loaded.error, d) };
-  // Birlik narxi: ulgurji / chakana; boshqa narx — «Narxni o'zgartirish» huquqi bilan
+  // Birlik narxi: ulgurji / chakana; arzonroq — «Chegirma», qimmatroq — «Narxni o'zgartirish» huquqi bilan.
+  // Asl narx (listTotal) sotuvda saqlanadi — chek va sotuvda «asl narx → berilgan, −X%» ko'rinadi.
   const canEditPrice = await userCan(user, 'sale.editPrice');
+  const canDiscount = canEditPrice || (await userCan(user, 'sale.discount'));
   const prepared = [];
   for (const [i, pl] of loaded.lines.entries()) {
-    let unit = unitPriceFor(pl.product, wholesale);
+    const base = unitPriceFor(pl.product, wholesale);
+    let unit = base;
     const price = lines[i].price;
     if (price > 0 && price !== unit) {
-      if (unit > 0 && !canEditPrice) return permissionDeniedError('sale.editPrice');
+      if (base > 0 && price > base && !canEditPrice) return permissionDeniedError('sale.editPrice');
+      if (base > 0 && price < base && !canDiscount) return permissionDeniedError('sale.discount');
       unit = price;
     }
     if (!unit || unit <= 0) return { error: tr(m.enterPriceFor, { name: pl.product.name }) };
-    prepared.push({ ...pl, unit });
+    prepared.push({ ...pl, unit, listTotal: base > 0 ? priceTimesQty(base, pl.qty) : 0 });
   }
 
   // Markirovka: kodlar formati, tovarga mosligi, avval sotilmaganligi; «majburiy» rejimda kodsiz sotilmaydi
