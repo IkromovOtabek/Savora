@@ -34,7 +34,8 @@ export const ORDER_MAX_LINES = 50;
 
 export type CartLine = { listingId: string; qty: number; price?: number };
 /** clientId — ilovaning buyurtma urinishi kaliti: javob kelmay qayta yuborilsa avval yaratilgan buyurtmalar qaytadi */
-export type PlaceOrderInput = { lines: CartLine[]; delivery: MarketDelivery; address?: string; note?: string; clientId?: unknown };
+/** channel — buyurtma manbai (Instagram AI sotuvchi); yo'q — Market */
+export type PlaceOrderInput = { lines: CartLine[]; delivery: MarketDelivery; address?: string; note?: string; clientId?: unknown; channel?: 'instagram' };
 export type PlaceOrderError =
   | 'emptyCart' | 'badQty' | 'unavailable' | 'notEnough' | 'priceChanged' | 'addressRequired' | 'rateLimited' | 'failed';
 export type PlacedOrder = { id: string; orderNo: string; shopName: string; shopSlug: string; total: number };
@@ -155,13 +156,14 @@ export async function placeMarketOrders(
         orgId: p.org._id, shopSlug: p.org.slug, shopName: p.org.name, items: p.items, total,
         delivery: input.delivery, address: input.delivery === 'delivery' ? address : undefined, note: note || undefined,
         status: 'new', history: [{ status: 'new', at: new Date(), by: buyer.name }], ...(clientId ? { clientId } : {}),
+        ...(input.channel ? { channel: input.channel } : {}),
       });
       placed.push({ id: String(o._id), orderNo, shopName: p.org.name, shopSlug: p.org.slug, total });
       emitWebhook(p.org.dbName, 'order.created', {
         id: String(o._id), orderNo, status: 'new', total, currency: 'UZS', source: opts.source ?? 'market', delivery: input.delivery,
         items: p.items.map((i) => ({ listingId: String(i.listingId), name: i.name, price: i.price, qty: i.qty, total: i.total })),
       });
-      void notifyShopNewOrder(p.org, { orderNo, total, buyerName: buyer.name, items: p.items.length, firstItem: p.items[0].name, delivery: input.delivery });
+      void notifyShopNewOrder(p.org, { orderNo, total, buyerName: buyer.name, items: p.items.length, firstItem: p.items[0].name, delivery: input.delivery, channel: input.channel });
     } catch (e) {
       // Ikki marta bosildi (parallel so'rov) — o'sha urinishning buyurtmasi allaqachon bor
       const twin = clientId && (e as { code?: number })?.code === 11000
@@ -188,19 +190,19 @@ function placedView(o: Pick<OrderDoc, '_id' | 'orderNo' | 'shopName' | 'shopSlug
 
 async function notifyShopNewOrder(
   org: { name: string; dbName: string; telegramChatId?: string },
-  o: { orderNo: string; total: number; buyerName: string; items: number; firstItem: string; delivery: MarketDelivery },
+  o: { orderNo: string; total: number; buyerName: string; items: number; firstItem: string; delivery: MarketDelivery; channel?: 'instagram' },
 ): Promise<void> {
   const what = o.items > 1 ? `${o.firstItem} va yana ${o.items - 1} ta` : o.firstItem;
   const how = o.delivery === 'delivery' ? 'yetkazib berish' : 'olib ketish';
   try {
     await pushToShop(org.dbName, { admins: true }, {
-      title: `Onlayn buyurtma ${o.orderNo} · ${money(o.total)} so'm`,
+      title: `${o.channel === 'instagram' ? 'Instagram buyurtma' : 'Onlayn buyurtma'} ${o.orderNo} · ${money(o.total)} so'm`,
       body: `${o.buyerName}: ${what} (${how})`,
       url: '/ecom-orders',
     });
     if (org.telegramChatId) {
       await sendTelegramTo(org.telegramChatId, [
-        `🛒 <b>${tgEscape(org.name)}</b> — yangi onlayn buyurtma <b>${tgEscape(o.orderNo)}</b>`,
+        `${o.channel === 'instagram' ? '📸' : '🛒'} <b>${tgEscape(org.name)}</b> — yangi ${o.channel === 'instagram' ? 'Instagram' : 'onlayn'} buyurtma <b>${tgEscape(o.orderNo)}</b>`,
         `${tgEscape(o.buyerName)}: ${tgEscape(what)}`,
         `Jami: <b>${money(o.total)} so'm</b> · ${how}`,
       ].join('\n'));

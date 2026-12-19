@@ -143,6 +143,13 @@ export function validateEnv(env: Env, production = env.NODE_ENV === 'production'
     warnings.push("R2 sozlanmagan — rasmlar lokal public/uploads ga saqlanadi. Docker'da uploads volume ulanganiga ishonch hosil qiling.");
   }
 
+  // Instagram Direct (lib/instagram): ilova id + secret + webhook tasdiqlash tokeni birga kerak
+  const igKeys = ['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET', 'INSTAGRAM_WEBHOOK_VERIFY_TOKEN'];
+  const igSet = igKeys.filter((k) => val(env, k));
+  if (igSet.length > 0 && igSet.length < igKeys.length) {
+    warnings.push(`Instagram qisman sozlangan — yetishmayapti: ${igKeys.filter((k) => !val(env, k)).join(', ')}. Direct integratsiyasi ishlamaydi.`);
+  }
+
   const eskiz = ['ESKIZ_EMAIL', 'ESKIZ_PASSWORD'].filter((k) => val(env, k));
   if (eskiz.length === 1) {
     warnings.push('Eskiz SMS qisman sozlangan — ESKIZ_EMAIL va ESKIZ_PASSWORD ikkalasi kerak. SMS yuborilmaydi.');

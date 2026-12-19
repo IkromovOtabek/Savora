@@ -52,6 +52,7 @@ const navUz: NavText = {
     '/app/piecework': 'Ishbay',
     '/app/ecom': "Onlayn do'kon",
     '/app/ecom/orders': 'Onlayn buyurtmalar',
+    '/app/ecom/instagram': 'Instagram',
   },
   tabs: {
     '/app': 'Asosiy', '/app/sales': 'Sotuvlar', '/app/products': 'Ombor', '/app/debts': 'Qarzlar',
@@ -105,6 +106,7 @@ const navRu: NavText = {
     '/app/piecework': 'Сдельная оплата',
     '/app/ecom': 'Онлайн-магазин',
     '/app/ecom/orders': 'Онлайн-заказы',
+    '/app/ecom/instagram': 'Instagram',
   },
   tabs: {
     '/app': 'Главная', '/app/sales': 'Продажи', '/app/products': 'Склад', '/app/debts': 'Долги',
