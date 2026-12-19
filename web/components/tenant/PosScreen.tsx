@@ -575,12 +575,16 @@ export default function PosScreen({
   useEffect(() => {
     if (payMethod || done) return; // oyna ochiq — o'z tugmalari bor
     function onKey(e: KeyboardEvent) {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey) return;
+      // Alt + harf — matn katagida (masalan skanerdan keyin qidiruvda) ham ishlaydi; macOS'da Alt maxsus belgi
+      // beradi, shuning uchun harf e.code dan olinadi
+      const altLetter = e.altKey && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : null;
+      if (e.altKey && !altLetter) return;
       if (e.key === 'Escape') { (document.activeElement as HTMLElement | null)?.blur(); setPanel(null); return; }
-      if (isTyping(e.target)) return;
+      if (!altLetter && isTyping(e.target)) return;
       // Pistolet skaner: fokus boshqa joyda bo'lsa ham raqamlar qidiruv katagiga tushadi
-      if (gun && /^[0-9]$/.test(e.key)) { searchRef.current?.focus(); return; }
-      const key = e.key.toLowerCase();
+      if (!altLetter && gun && /^[0-9]$/.test(e.key)) { searchRef.current?.focus(); return; }
+      const key = altLetter ?? e.key.toLowerCase();
       if (key === '/') { e.preventDefault(); searchRef.current?.focus(); }
       else if (e.key === '?') { e.preventDefault(); setPanel((p) => (p === 'keys' ? null : 'keys')); }
       else if (key === 'j') { e.preventDefault(); openPanel('customer'); }
@@ -821,6 +825,7 @@ export default function PosScreen({
                 <dl className="pos-keys">
                   {KEYS.map(([key, label]) => (<div key={key}><dt>{kbd(key)}</dt><dd>{label}</dd></div>))}
                 </dl>
+                <p className="pos-hint">{rk.keysAltHint}</p>
               </>
             )}
             {panel === 'customer' && (
