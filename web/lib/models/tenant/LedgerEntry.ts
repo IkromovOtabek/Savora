@@ -34,6 +34,12 @@ export interface ILedgerEntry {
   createdByUserId?: string;   // shaxsiy Telegram eslatmasi uchun
   returnedAt?: Date;
   lastNotifiedAt?: Date;      // oxirgi kunlik eslatma sanasi (kunlik takrorlanmasligi uchun)
+  /**
+   * Boshlang'ich qarz — boshqa dasturdan (BILLZ, Excel) ko'chirilgan mijoz qarzi (lib/customerImportOps.ts).
+   * Kassaga ham, tushumga ham yozilmaydi (sotuv o'sha dasturda bo'lgan); qaytarilgani daftar orqali kassaga kiradi.
+   * Har mijozga bittadan — qayta import takrorlamaydi.
+   */
+  openingImport?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -64,6 +70,7 @@ export const ledgerEntrySchema = new Schema<ILedgerEntry>(
     createdByUserId: { type: String, trim: true },
     returnedAt: { type: Date },
     lastNotifiedAt: { type: Date },
+    openingImport: { type: Boolean },
   },
   { timestamps: true, collection: 'ledger_entries' }
 );

@@ -213,3 +213,17 @@
   .im-bar-txt small { display: none; }
   .im-bar-btn { padding-inline: 16px; font-size: 14px; }
 }
+
+/* BILLZ'dan ko'chish: yo'riqnoma havolasi, turlarga ajratish, sinov natijasi */
+.im-migrate { color: inherit; text-decoration: none; }
+.im-migrate:hover { background: var(--fill-2); }
+.im-variants { cursor: pointer; }
+.im-variants input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+.im-dry { margin-top: 14px; padding: 14px 16px; display: grid; gap: 8px; text-align: center; }
+.im-dry h3 { margin: 0; font-size: 15px; color: var(--ink-1); }
+.im-dry small { font-size: 12.5px; color: var(--ink-3); }
+.im-table td.r small { display: block; font-size: 11.5px; color: var(--ink-3); }
+.im-mig { display: grid; gap: 14px; }
+.im-mig-step { display: flex; gap: 14px; align-items: flex-start; padding: 16px; }
+.im-mig-step .im-tpl-txt ol { margin: 6px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+.im-mig-n { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--accent-soft); color: var(--accent); }
