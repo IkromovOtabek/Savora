@@ -36,7 +36,7 @@ import { notificationSchema, INotification } from './models/tenant/Notification'
 import { reservationSchema, IReservation } from './models/tenant/Reservation';
 import { salesTargetSchema, ISalesTarget } from './models/tenant/SalesTarget';
 
-const TENANT_MODELS_VERSION = 28;
+const TENANT_MODELS_VERSION = 29;
 
 type TenantModelsMap = Map<string, ReturnType<typeof registerModels>>;
 const globalForTenant = global as unknown as { _savdoproTenantCache?: TenantModelsMap };
