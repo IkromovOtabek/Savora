@@ -24,7 +24,7 @@ import { isFractionalUnit, roundQty } from '@/lib/qty';
 import { PAY_METHODS, methodOf } from '@/lib/payMethods';
 import { isBankDebt, isBankNasiya, saleBankParts } from '@/lib/bankCredit';
 import { markingLabel } from '@/lib/gs1';
-import { saleListPrice } from '@/lib/posCart';
+import { percentOff, saleListPrice } from '@/lib/posCart';
 
 export type ReceiptSale = Pick<ISale, 'saleNo' | 'productSnapshot' | 'customerSnapshot' | 'paymentType' | 'bankName' | 'bankParts' | 'totalAmount' | 'paidAmount' | 'remainingAmount' | 'soldBy' | 'dueDate' | 'createdAt' | 'discount'>
   & Partial<Pick<ISale, 'listTotal' | 'tableNumber' | 'forTableNumber' | 'markingCodes' | 'roundingAdjustment' | 'seller' | 'returns'>>
@@ -217,7 +217,8 @@ export function buildReceiptView(input: ReceiptViewInput): ReceiptView {
       key: s.saleNo,
       name: s.productSnapshot.name,
       sum: lineSum,
-      detail: `${qtyWithUnit(qty, s.productSnapshot.unit, d.stock.fields.units)} × ${fmtMoney(unit)}${lineDisc > 0 ? ` − ${fmtMoney(lineDisc)}` : ''}`,
+      // «1 dona × 4 100 000 − 615 000 (15%)» — asl narx, chegirma summasi va foizi
+      detail: `${qtyWithUnit(qty, s.productSnapshot.unit, d.stock.fields.units)} × ${fmtMoney(unit)}${lineDisc > 0 ? ` − ${fmtMoney(lineDisc)} (${percentOff(before, lineSum)}%)` : ''}`,
       extra,
     };
   });

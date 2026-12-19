@@ -64,7 +64,7 @@ describe('buildReceiptView', () => {
     expect(v.sums.rounding).toBe(-200);
     expect(v.sums.subtotal).toBe(64_000);
     expect(v.items.map((i) => i.sum)).toEqual([55_000, 4_000]);
-    expect(v.items[0].detail.replace(/\u00a0/g, ' ')).toBe('2 dona × 30 000 − 5 000');
+    expect(v.items[0].detail.replace(/\u00a0/g, ' ')).toBe('2 dona × 30 000 − 5 000 (8.3%)');
     expect(v.items[1].detail.replace(/\u00a0/g, ' ')).toBe('1 dona × 4 000');
   });
 
@@ -98,7 +98,7 @@ describe('buildReceiptView', () => {
     invariants(v, sales);
     expect(v.sums).toMatchObject({ total: 48000, discount: 1000, rounding: -450, subtotal: 49450, returned: 0 });
     expect(v.items.map((i) => i.sum)).toEqual([29000, 7450, 12000]);
-    expect(v.items[0].detail.replace(/\u00a0/g, ' ')).toBe('2 dona × 15 000 − 1 000');
+    expect(v.items[0].detail.replace(/\u00a0/g, ' ')).toBe('2 dona × 15 000 − 1 000 (3.3%)');
     expect(v.items[1].detail.replace(/\u00a0/g, ' ')).toBe('1 dona × 7 450');
     expect(v.items[2].detail.replace(/\u00a0/g, ' ')).toBe('0,5 kg × 24 000');
     expect(row(v, 'rounding')?.value.replace(/\u00a0/g, ' ')).toBe("− 450 so'm");
