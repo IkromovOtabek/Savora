@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { readJsonInput } from '@/lib/validation';
 import { inventoryCtxFromMobile, toResponse } from '@/lib/inventoryCount/session';
-import { countLine } from '@/lib/inventoryCount/ops';
+import { countLine, OP_ID_RE } from '@/lib/inventoryCount/ops';
 import { QTY_MAX } from '@/lib/qty';
 
 const bodySchema = z.object({
@@ -10,11 +10,14 @@ const bodySchema = z.object({
   code: z.string().trim().min(1).max(200).optional(),
   mode: z.enum(['add', 'set']),
   qty: z.number().finite().min(0).max(QTY_MAX).nullable().optional(),
+  /** «add» takrorlanishidan himoya: mijoz UUID'si, qayta yuborishda o'sha qiymat */
+  opId: z.string().regex(OP_ID_RE).optional(),
 }).refine((b) => !!b.productId !== !!b.code, { message: 'productId yoki code' });
 
 /**
  * Sanash (mobil): POST { code | productId, mode: 'add' | 'set', qty? }.
  *   add — skaner: +1 (yoki +qty); IMEI tovar — 1 (qayta skanerlash idempotent, `already: true`);
+ *         `opId` (UUID) bilan — javob kelmay qayta yuborilsa ikki marta qo'shilmaydi (`already: true`);
  *   set — aniq miqdor, `qty: null` — «sanalmagan» holatiga qaytarish.
  * Xato `ambiguous` (409) — `details.candidates[]` dan tanlab, `productId` bilan qayta yuboring.
  * Javob: { line, already }.

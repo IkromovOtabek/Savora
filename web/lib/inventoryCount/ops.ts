@@ -24,7 +24,7 @@ import { escapeRegExp } from '../security';
 import type { IProduct } from '../models/tenant/Product';
 import type { IStockAdjustmentItem } from '../models/tenant/StockAdjustment';
 import type { InventoryCountDoc, InventoryCountType, IInventoryCountTotals } from '../models/tenant/InventoryCount';
-import type { InventoryCountLineDoc } from '../models/tenant/InventoryCountLine';
+import { OPS_KEEP, type InventoryCountLineDoc } from '../models/tenant/InventoryCountLine';
 import { aktTotals, bookStock, isCountable, isValidCount, lineDiff, planApply, diffValue, type AktTotals } from './calc';
 import { fail, guard, iso, ok, validId, type InvResult, type InventoryCtx } from './context';
 
@@ -346,7 +346,15 @@ export interface CountLineInput {
   /** add — sanalganga qo'shish (skaner: +1), set — aniq miqdor (null — «sanalmagan» holatiga qaytarish) */
   mode: 'add' | 'set';
   qty?: number | null;
+  /**
+   * «add» uchun mijoz kaliti (UUID): javob kelmay qayta yuborilsa o'sha opId yuboriladi — server takrorni
+   * no-op qiladi va joriy natijani qaytaradi (`already: true`). Bo'lmasa — har so'rov yangi qo'shish.
+   */
+  opId?: string;
 }
+
+/** opId: 8–64 belgi, harf/raqam/-/_ (UUID ham, zaxira kalit ham mos) */
+export const OP_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** Skanerlangan kod bo'yicha filial mahsulotlari (shtrix-kod, IMEI, mahsulot ID; GS1 → GTIN) */
 async function productsByCode(ctx: InventoryCtx, branchId: Types.ObjectId, raw: string): Promise<ProductLean[]> {
@@ -437,13 +445,19 @@ export async function countLine(ctx: InventoryCtx, input: CountLineInput): Promi
     if (!(inc > 0) || !isValidCount(inc, p)) return fail(d, 'badQty', { name: p.name });
     const next = roundQty((existing.countedQty ?? 0) + inc);
     if (!isValidCount(next, p)) return fail(d, 'badQty', { name: p.name });
-    // Atomik qo'shish: bir vaqtda bir nechta qurilma skanerlasa ham hisob yo'qolmaydi
-    await L.updateOne(key, [{
+    const opId = input.opId;
+    if (opId !== undefined && !OP_ID_RE.test(opId)) return fail(d, 'badInput');
+    // Atomik qo'shish: bir vaqtda bir nechta qurilma skanerlasa ham hisob yo'qolmaydi.
+    // opId bilan: filtr «bu opId hali qo'llanmagan» — qo'shish va kalitni yozish bitta hujjat update'ida,
+    // shuning uchun bir xil opId parallel kelsa ham faqat bittasi o'tadi.
+    const r = await L.updateOne(opId ? { ...key, ops: { $ne: opId } } : key, [{
       $set: {
         countedQty: { $round: [{ $add: [{ $ifNull: ['$countedQty', 0] }, inc] }, 3] },
         bookQty: book, countedAt: at, countedBy: ctx.user.username,
+        ...(opId ? { ops: { $slice: [{ $concatArrays: [{ $ifNull: ['$ops', []] }, [opId]] }, -OPS_KEEP] } } : {}),
       },
     }]);
+    if (opId && r.matchedCount === 0) already = true; // takroriy so'rov — avval qo'llangan
   }
 
   // Shu orada qo'llash boshlangan bo'lsa — foydalanuvchi bilsin (qator akt bilan muzlatiladi)

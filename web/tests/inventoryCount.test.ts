@@ -218,7 +218,21 @@ describe.skipIf(!URI)('inventarizatsiya oqimi (MongoDB)', () => {
     expect(await ops.countLine(otherBranch, { countId: fullId, code: '4780000000017', mode: 'add' })).toMatchObject({ ok: false, code: 'countNotFound' });
 
     // Variantlar — alohida qatorlar; tugagan (qoldiq 0) tovar skanerlansa qator qo'shiladi (ortiqcha)
-    await ops.countLine(counter, { countId: fullId, code: '2000000000015', mode: 'add', qty: 4 });
+    // opId: javob kelmay qayta yuborilgan «add» ikki marta qo'shilmaydi (ketma-ket ham, parallel ham);
+    // turli opId'lar parallel — ikkalasi ham qo'shiladi. Natija: 1 + 1 + 2 = 4
+    const ko = (opId: string) => ops.countLine(counter, { countId: fullId, code: '2000000000015', mode: 'add', opId });
+    const o1 = await ko('op-aaaa-0001');
+    const o1b = await ko('op-aaaa-0001');
+    expect(o1).toMatchObject({ ok: true, data: { already: false, line: { countedQty: 1 } } });
+    expect(o1b).toMatchObject({ ok: true, data: { already: true, line: { countedQty: 1 } } });
+    const same = await Promise.all([ko('op-bbbb-0002'), ko('op-bbbb-0002'), ko('op-bbbb-0002')]);
+    expect(same.every((r) => r.ok)).toBe(true);
+    expect(same.filter((r) => r.ok && !r.data.already)).toHaveLength(1);
+    const diffOps = await Promise.all([ko('op-cccc-0003'), ko('op-dddd-0004')]);
+    expect(diffOps.every((r) => r.ok && !r.data.already)).toBe(true);
+    expect(await ko('x')).toMatchObject({ ok: false, code: 'badInput' });
+    const koLine = await ko('op-aaaa-0001');
+    expect(koLine).toMatchObject({ ok: true, data: { already: true, line: { countedQty: 4 } } });
     await ops.countLine(counter, { countId: fullId, code: '2000000000022', mode: 'set', qty: 5 });
     const tg = await ops.countLine(counter, { countId: fullId, code: '4780000000031', mode: 'add' });
     expect(tg).toMatchObject({ ok: true, data: { line: { expectedQty: 0, countedQty: 1, diff: 1 } } });

@@ -22,6 +22,25 @@ type Candidate = { id: string; name: string; variantName: string | null; code: s
 /** Ro'yxatda bir vaqtda ko'rsatiladigan qatorlar (minglab qatorda sahifa sekinlashmasin) — qolgani qidiruv bilan */
 const MAX_ROWS = 300;
 
+function newOpId(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c?.randomUUID) return c.randomUUID();
+  const rnd = () => Math.random().toString(16).slice(2, 10).padEnd(8, '0');
+  return `${Date.now().toString(16)}-${rnd()}-${rnd()}-${rnd()}`;
+}
+
+/** Tarmoq xatosida (server action otildi — javob kelmadi) qayta urinish; opId bir xil bo'lgani uchun xavfsiz */
+async function withRetry<T>(fn: () => Promise<T>, retries: number): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (i >= retries) throw e;
+      await new Promise((res) => setTimeout(res, 800 * (i + 1)));
+    }
+  }
+}
+
 const signed = (n: number) => (n > 0 ? `+${fmtQty(n)}` : n < 0 ? `−${fmtQty(-n)}` : '0');
 const signedMoney = (n: number) => (n > 0 ? `+${fmtMoney(n)}` : n < 0 ? `−${fmtMoney(-n)}` : '0');
 
@@ -65,8 +84,10 @@ export default function CountScreen({ initial, canCount, canApply, username }: {
   }, []);
 
   const send = useCallback((input: { code?: string; productId?: string; mode: 'add' | 'set'; qty?: number | null }) => {
+    // «add» — har bosish/skanerga bitta opId: javob kelmay qayta urinilsa server takrorni qo'shmaydi
+    const opId = input.mode === 'add' ? newOpId() : undefined;
     queue.current = queue.current.then(async () => {
-      const r = await countInventoryLineAction({ countId: view.id, ...input });
+      const r = await withRetry(() => countInventoryLineAction({ countId: view.id, ...input, opId }), opId ? 2 : 0);
       if (r.ok) {
         upsertLine(r.data.line);
         const l = r.data.line;

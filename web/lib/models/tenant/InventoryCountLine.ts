@@ -36,6 +36,11 @@ export interface IInventoryCountLine {
   appliedQty?: number;
   /** Qo'llashda hisobdagi qoldiq yetmagani uchun kamomad qisqartirildi */
   clamped?: boolean;
+  /**
+   * «add» (+1) amallarining mijoz kalitlari (opId) — oxirgi OPS_KEEP tasi. Javob kelmay qayta yuborilgan
+   * so'rov shu ro'yxatda bo'lsa no-op (ikki marta qo'shilmaydi). Qo'shish va kalitni yozish — bitta atomik update.
+   */
+  ops?: string[];
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -60,11 +65,15 @@ export const inventoryCountLineSchema = new Schema<IInventoryCountLine>(
     salePrice: { type: Number, default: 0, min: 0 },
     appliedQty: { type: Number },
     clamped: { type: Boolean },
+    ops: { type: [String], default: undefined, select: false },
   },
   { timestamps: true, collection: 'inventory_count_lines' }
 );
 
 inventoryCountLineSchema.index({ countId: 1, productId: 1 }, { unique: true });
 inventoryCountLineSchema.index({ countId: 1, name: 1 });
+
+/** Qatorda saqlanadigan oxirgi opId'lar soni (qayta yuborish odatda soniyalar ichida) */
+export const OPS_KEEP = 500;
 
 export type InventoryCountLineDoc = IInventoryCountLine & { _id: Types.ObjectId };

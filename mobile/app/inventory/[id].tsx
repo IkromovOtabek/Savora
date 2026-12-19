@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { api, ApiError, errMsg } from '@/lib/api';
+import { newClientSaleId } from '@/lib/offline';
 import { useCan } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
 import { useDebounced } from '@/lib/hooks';
@@ -19,7 +20,7 @@ import {
 
 const PAGE = 100;
 const FILTERS: LineFilter[] = ['all', 'uncounted', 'counted', 'diff'];
-type Input = { code?: string; productId?: string; mode: 'add' | 'set'; qty?: number | null };
+type Input = { code?: string; productId?: string; mode: 'add' | 'set'; qty?: number | null; opId?: string };
 
 /**
  * Inventarizatsiya — sanash ekrani (server: /api/mobile/inventory/[id], .../lines). Kamera uzluksiz skanerlaydi:
@@ -83,7 +84,9 @@ export default function InventoryCount() {
     });
   }, []);
 
-  const send = useCallback((input: Input) => {
+  const send = useCallback((raw: Input) => {
+    // «add» — bitta opId (UUID); «Qayta yuborish» o'sha opId bilan ketadi → server takrorni qo'shmaydi
+    const input: Input = raw.mode === 'add' && !raw.opId ? { ...raw, opId: newClientSaleId() } : raw;
     queue.current = queue.current.then(async () => {
       try {
         const r = await api<{ line: CountLine; already: boolean }>(`/api/mobile/inventory/${id}/lines`, { method: 'POST', body: input });
@@ -98,8 +101,8 @@ export default function InventoryCount() {
           setCandidates(e.details.candidates as Candidate[]);
           return;
         }
-        // Javob kelmadi — sanoq yo'qolmasin: navbatda saqlaymiz, foydalanuvchi qayta yuboradi
-        // (timeout'da server yozgan bo'lishi mumkin — «set» bo'lsa xavfsiz; «add» bo'lsa qayta yuborishdan oldin ro'yxatni tekshiring)
+        // Javob kelmadi — sanoq yo'qolmasin: navbatda saqlaymiz, foydalanuvchi qayta yuboradi.
+        // Timeout'da server yozgan bo'lsa ham xavfsiz: «add» o'sha opId bilan ketadi (no-op), «set» — aniq qiymat.
         if (e instanceof ApiError && e.status === 0) setPending((p) => [...p, input]);
         setMsg({ text: errMsg(e), tone: 'bad' });
         if (e instanceof ApiError && (e.code === 'locked' || e.code === 'badState')) void load();
