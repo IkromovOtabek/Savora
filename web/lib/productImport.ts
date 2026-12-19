@@ -4,7 +4,7 @@
  * bu fayl DB/mongoose import qilmaydi.
  */
 import { PRODUCT_UNITS, productFieldsFor, type ProductFieldKey, type ProductUnit } from './businessTypes';
-import { parseQty } from './qty';
+import { addQty, parseQty } from './qty';
 import { PRODUCT_FIELD_MAX_LEN, WARRANTY_MAX_MONTHS, parseExpiryDate } from './productFields';
 import { normalizeCatalogName } from './productCatalog';
 import { parseMxikInput } from './mxik';
@@ -29,13 +29,21 @@ export const IMPORT_FIELDS = [
   'oemCode',
   'notes',
   'ikpu',
+  'artikul',
+  'branch',
 ] as const;
 export type ImportField = (typeof IMPORT_FIELDS)[number];
 
 /** Bitta server chaqiruvidagi qatorlar */
 export const IMPORT_BATCH_SIZE = 200;
-/** Bitta fayldan ko'pi bilan shuncha mahsulot */
-export const IMPORT_MAX_ROWS = 5000;
+/** Bitta fayldan ko'pi bilan shuncha mahsulot (BILLZ'dan ko'chishda katta kataloglar ham sig'sin) */
+export const IMPORT_MAX_ROWS = 20000;
+/** Artikul qo'shimcha ustun nomi bilan saqlanadi — qayta importda shu nom bo'yicha topiladi */
+export const ARTIKUL_EXTRA = 'Artikul';
+/** Mahsulotning 2-, 3-... shtrix-kodlari (asosiysi `barcode` maydonida) */
+export const EXTRA_BARCODES_EXTRA = "Qo'shimcha shtrix-kod";
+/** Bitta katakdagi shtrix-kodlar chegarasi */
+const BARCODES_MAX = 10;
 /** Qo'shimcha ustunlar: mahsulotda ko'pi bilan, nom va qiymat uzunligi */
 export const EXTRA_FIELDS_MAX = 20;
 export const EXTRA_NAME_MAX = 40;
@@ -52,6 +60,10 @@ export interface ImportContext {
   /** Telefon do'koni: IMEI ustuni bor; IMEI'siz qator ham qo'shiladi (imeiPending — keyin kiritiladi) */
   phoneShop: boolean;
   businessType?: string;
+  /** Faol filiallar nomlari — «Filial» ustuni va filial qoldig'i ustunlari shu ro'yxatdan tekshiriladi */
+  branches?: readonly string[];
+  /** Rang/o'lcham bo'yicha turlarga ajratish (telefon do'konidan boshqa) */
+  variants?: boolean;
 }
 
 const TYPE_FIELD_KEYS = new Set<string>(['category', 'unit', 'size', 'color', 'warrantyMonths', 'batchNumber', 'expiryDate', 'oemCode']);
@@ -119,6 +131,7 @@ const SYNONYMS: Record<ImportField, string[]> = {
     'kelishnarxi', 'kelishnarx', 'kelish', 'tannarx', 'tannarxi', 'olishnarxi', 'xaridnarxi', 'sotibolishnarxi', 'kirimnarxi',
     'келишнархи', 'таннарх', 'таннархи',
     'закупочнаяцена', 'ценазакупки', 'закупка', 'закуп', 'себестоимость', 'входящаяцена', 'приходнаяцена',
+    'ценапоставки', 'поставочнаяцена', 'ценапоступления',
     'cost', 'costprice', 'purchaseprice', 'buyprice',
   ],
   salePrice: [
@@ -147,15 +160,27 @@ const SYNONYMS: Record<ImportField, string[]> = {
   oemCode: ['oem', 'oemkod', 'oemcode', 'oemnomer', 'оем', 'оемкод'],
   notes: ['izoh', 'izohlar', 'tavsif', 'изоҳ', 'примечание', 'комментарий', 'описание', 'note', 'notes', 'comment', 'description'],
   ikpu: ['mxik', 'mxikkod', 'mxikkodi', 'ikpu', 'ikpukod', 'ikpukodi', 'мхик', 'мхиккоди', 'икпу', 'икпукод', 'кодикпу'],
+  artikul: ['artikul', 'artikuli', 'artikulraqami', 'артикул', 'артикули', 'article', 'articul', 'sku', 'vendorcode', 'modelkodi'],
+  branch: [
+    'filial', 'filiali', 'dokon', 'dokoni', 'magazin', 'ombor', 'ombori', 'филиал', 'дўкон', 'омбор',
+    'магазин', 'склад', 'точка', 'торговаяточка', 'branch', 'store', 'shop', 'warehouse', 'location',
+  ],
 };
 
-/** Sarlavha qaysi maydonga mos: 3 — aynan, 2 — boshlanishi, 1 — ichida (≥5 harfli sinonim) */
-export function guessField(header: unknown, allowed: readonly ImportField[]): { field: ImportField; score: number } | null {
+/**
+ * Sarlavha qaysi maydonga mos: 3 — aynan, 2 — boshlanishi, 1 — ichida (≥5 harfli sinonim).
+ * Umumiy (mahsulot va mijoz importi — lib/customerImport.ts — bir xil qoida).
+ */
+export function guessFromSynonyms<F extends string>(
+  header: unknown,
+  synonyms: Record<F, readonly string[]>,
+  allowed: readonly F[],
+): { field: F; score: number } | null {
   const h = normalizeHeader(header);
   if (!h) return null;
-  let best: { field: ImportField; score: number; len: number } | null = null;
+  let best: { field: F; score: number; len: number } | null = null;
   for (const field of allowed) {
-    for (const syn of SYNONYMS[field]) {
+    for (const syn of synonyms[field]) {
       let score = 0;
       if (h === syn) score = 3;
       else if (syn.length >= 3 && h.startsWith(syn)) score = 2;
@@ -170,10 +195,45 @@ export function guessField(header: unknown, allowed: readonly ImportField[]): { 
   return best && { field: best.field, score: best.score };
 }
 
+export function guessField(header: unknown, allowed: readonly ImportField[]): { field: ImportField; score: number } | null {
+  return guessFromSynonyms(header, SYNONYMS, allowed);
+}
+
+/** Har maydon bitta ustunga — eng yuqori balli (teng bo'lsa — birinchisi) yutadi: ustun → maydon */
+export function pickFieldOwners<F extends string>(guesses: readonly ({ field: F; score: number } | null)[]): Map<number, F> {
+  const taken = new Map<F, number>();
+  guesses.forEach((g, i) => {
+    if (!g) return;
+    const prev = taken.get(g.field);
+    if (prev === undefined || g.score > guesses[prev]!.score) taken.set(g.field, i);
+  });
+  return new Map([...taken].map(([f, i]) => [i, f]));
+}
+
+/** Sarlavha qatori: dastlabki 15 qatordan eng ko'p maydon tanilgani; topilmasa — birinchi to'ldirilgan qator */
+export function detectHeaderRowBy(rows: readonly Cell[][], guess: (c: string) => string | null): number {
+  let best = -1;
+  let bestScore = 0;
+  for (let i = 0; i < Math.min(rows.length, 15); i++) {
+    const fields = new Set<string>();
+    for (const c of rows[i] ?? []) {
+      if (typeof c !== 'string') continue;
+      const g = guess(c);
+      if (g) fields.add(g);
+    }
+    if (fields.size > bestScore) { best = i; bestScore = fields.size; }
+  }
+  if (best >= 0) return best;
+  const first = rows.findIndex((r) => r.filter((c) => c !== null && c !== '').length >= 2);
+  return first >= 0 ? first : 0;
+}
+
 export type ColumnTarget =
   | { type: 'skip' }
   | { type: 'field'; field: ImportField }
-  | { type: 'extra'; name: string };
+  | { type: 'extra'; name: string }
+  /** Filial bo'yicha qoldiq ustuni («Остаток Chilonzor») — qiymati shu filialdagi boshlang'ich qoldiq */
+  | { type: 'stock'; branch: string };
 
 /** Qo'shimcha ustun nomi: chetlari kesiladi, bo'shliqlar bittaga, uzunligi chegaralanadi */
 export function normalizeExtraName(raw: unknown): string {
@@ -183,21 +243,40 @@ export function normalizeExtraName(raw: unknown): string {
 /** Tartib raqami ustunlari («№», «№ п/п», «T/r», «#») — mahsulot ma'lumoti emas */
 const ROW_NUMBER_HEADERS = new Set(['', 'n', 'no', 'nn', 'пп', 'нпп', 'npp', 'tr', 'тр']);
 
+/** Filial nomi solishtirish kaliti (sarlavha qoidasi bilan bir xil) */
+export function branchKey(name: unknown): string {
+  return normalizeHeader(name);
+}
+
+/**
+ * Sarlavha filial qoldig'i ustunimi: sarlavha filial nomining o'zi yoki «qoldiq/soni» so'zi + filial nomi
+ * («Остаток Chilonzor», «Chilonzor qoldiq»). Bir nechta filial mos kelsa — eng uzun nomlisi.
+ */
+function stockBranchOf(header: unknown, branches: readonly string[]): string | null {
+  const h = normalizeHeader(header);
+  if (!h) return null;
+  let best: string | null = null;
+  for (const b of branches) {
+    const k = branchKey(b);
+    if (k.length < 3) continue;
+    const hit = h === k || (h.includes(k) && guessFromSynonyms(h.replace(k, ''), SYNONYMS, ['quantity'])?.field === 'quantity');
+    if (hit && (!best || k.length > branchKey(best).length)) best = b;
+  }
+  return best;
+}
+
 /**
  * Har ustun uchun avtomatik moslash. Har maydon bitta ustunga — eng yuqori balli yutadi;
- * tanilmagan (va sarlavhasi bor) ustunlar — qo'shimcha ustun; sarlavhasiz va tartib raqami
- * ustunlari — o'tkaziladi.
+ * filial nomli qoldiq ustunlari — shu filial qoldig'i; tanilmagan (va sarlavhasi bor) ustunlar —
+ * qo'shimcha ustun; sarlavhasiz va tartib raqami ustunlari — o'tkaziladi.
  */
-export function autoMapColumns(headers: readonly Cell[], allowed: readonly ImportField[]): ColumnTarget[] {
-  const guesses = headers.map((h) => guessField(h, allowed));
-  const taken = new Map<ImportField, number>();
-  guesses.forEach((g, i) => {
-    if (!g) return;
-    const prev = taken.get(g.field);
-    if (prev === undefined || g.score > guesses[prev]!.score) taken.set(g.field, i);
-  });
-  const owner = new Map([...taken].map(([f, i]) => [i, f]));
+export function autoMapColumns(headers: readonly Cell[], allowed: readonly ImportField[], branches: readonly string[] = []): ColumnTarget[] {
+  const stock = headers.map((h) => (allowed.includes('quantity') ? stockBranchOf(h, branches) : null));
+  const owner = pickFieldOwners(headers.map((h, i) => (stock[i] ? null : guessField(h, allowed))));
+  const usedBranch = new Set<string>();
   return headers.map((h, i) => {
+    const b = stock[i];
+    if (b && !usedBranch.has(b)) { usedBranch.add(b); return { type: 'stock', branch: b }; }
     const f = owner.get(i);
     if (f) return { type: 'field', field: f };
     const name = normalizeExtraName(h);
@@ -205,29 +284,15 @@ export function autoMapColumns(headers: readonly Cell[], allowed: readonly Impor
   });
 }
 
-/** Sarlavha qatori: dastlabki 15 qatordan eng ko'p maydon tanilgani; topilmasa — birinchi to'ldirilgan qator */
 export function detectHeaderRow(rows: readonly Cell[][], allowed: readonly ImportField[]): number {
-  let best = -1;
-  let bestScore = 0;
-  for (let i = 0; i < Math.min(rows.length, 15); i++) {
-    const fields = new Set<ImportField>();
-    for (const c of rows[i] ?? []) {
-      if (typeof c !== 'string') continue;
-      const g = guessField(c, allowed);
-      if (g) fields.add(g.field);
-    }
-    if (fields.size > bestScore) { best = i; bestScore = fields.size; }
-  }
-  if (best >= 0) return best;
-  const first = rows.findIndex((r) => r.filter((c) => c !== null && c !== '').length >= 2);
-  return first >= 0 ? first : 0;
+  return detectHeaderRowBy(rows, (c) => guessField(c, allowed)?.field ?? null);
 }
 
 // ───────────────────────── Qatorlarni yig'ish ─────────────────────────
 
 /** Qo'lda qo'shilgan ustun: barcha qatorlarga bir xil qiymat */
 export interface ConstColumn {
-  target: Exclude<ColumnTarget, { type: 'skip' }>;
+  target: Extract<ColumnTarget, { type: 'field' } | { type: 'extra' }>;
   value: string;
 }
 
@@ -237,6 +302,8 @@ export interface RawImportRow {
   line: number;
   values: Partial<Record<ImportField, string | number>>;
   extra: { name: string; value: string | number }[];
+  /** Filial qoldig'i ustunlari (ColumnTarget 'stock') — filial nomi va katakdagi qiymat */
+  stocks?: { branch: string; value: string | number }[];
 }
 
 function isEmpty(c: Cell | undefined): boolean {
@@ -250,9 +317,11 @@ export function buildRawRows(
   constants: readonly ConstColumn[] = [],
 ): RawImportRow[] {
   const out: RawImportRow[] = [];
+  // Filial qoldig'i ustunlari bor bo'lsa — bo'sh katak = 0 (qator «soni sanalmaydigan» bo'lib qolmasin)
+  const hasStock = mapping.some((t) => t.type === 'stock');
   for (let r = headerRow + 1; r < rows.length; r++) {
     const cells = rows[r] ?? [];
-    const raw: RawImportRow = { line: r + 1, values: {}, extra: [] };
+    const raw: RawImportRow = { line: r + 1, values: {}, extra: [], ...(hasStock ? { stocks: [] } : {}) };
     let filled = false;
     mapping.forEach((t, i) => {
       const c = cells[i];
@@ -261,6 +330,8 @@ export function buildRawRows(
       if (t.type === 'field') {
         // Bir maydonga ikki ustun moslangan bo'lsa — birinchi to'ldirilgani
         if (raw.values[t.field] === undefined) raw.values[t.field] = c as string | number;
+      } else if (t.type === 'stock') {
+        (raw.stocks ??= []).push({ branch: t.branch, value: c as string | number });
       } else if (t.name) {
         raw.extra.push({ name: t.name, value: c as string | number });
       }
@@ -376,6 +447,55 @@ export function parseCode(v: string | number | undefined): string | undefined {
   return out || undefined;
 }
 
+/**
+ * Bir katakda bir nechta shtrix-kod («4780001, 4780002», «a; b», «a | b», qatorma-qator) — tartib saqlanadi,
+ * takrorlar tashlanadi. Bitta kod bo'lsa — parseCode bilan bir xil.
+ */
+export function parseCodes(v: string | number | undefined): string[] {
+  if (v === undefined) return [];
+  if (typeof v === 'number') { const c = parseCode(v); return c ? [c] : []; }
+  const out: string[] = [];
+  for (const part of v.split(/[,;|\n\r]+/)) {
+    const c = parseCode(part);
+    if (c && !out.includes(c)) out.push(c);
+  }
+  return out;
+}
+
+/** Miqdor katagi: son, 0 yoki xato (butun birlikda kasr, manfiy, matn) */
+function parseQtyCell(v: string | number, unit: ProductUnit | undefined): number | 'zero' | 'invalid' {
+  const n = typeof v === 'number' ? v : Number(String(v).replace(/[\s ]/g, '').replace(',', '.'));
+  if (n === 0) return 'zero';
+  const q = parseQty(v, unit);
+  return q === null ? 'invalid' : q;
+}
+
+/** Barqaror qisqa xesh (FNV-1a, 2×32 bit) — turlar guruhi kaliti brauzer va serverda bir xil chiqsin */
+export function stableHash(s: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ c, 0x811c9dc5) >>> 0;
+  }
+  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+}
+
+/** Rang/o'lcham → tur nomi («Qora / XL») */
+export function variantNameOf(color?: string, size?: string): string | undefined {
+  const parts = [color, size].filter((x): x is string => !!x);
+  return parts.length ? parts.join(' / ') : undefined;
+}
+
+/**
+ * Turlar guruhi kaliti — asosiy nom bo'yicha (katta-kichik harf va bo'shliqlar farqsiz). Bir xil nomli
+ * qatorlar (turli rang/o'lcham) bitta guruhga tushadi; qayta importda ham o'sha kalit chiqadi.
+ */
+export function variantGroupKey(baseName: string): string {
+  return `imp-${stableHash(normalizeCatalogName(baseName).toLowerCase())}`;
+}
+
 function text(v: string | number | undefined): string | undefined {
   if (v === undefined) return undefined;
   const s = normalizeCatalogName(typeof v === 'number' ? String(v) : v);
@@ -395,7 +515,9 @@ export type ImportErrorCode =
   | 'warrantyInvalid'
   | 'dateInvalid'
   | 'required'
-  | 'ikpuInvalid';
+  | 'ikpuInvalid'
+  | 'branchUnknown'
+  | 'tooManyCodes';
 
 export interface ImportIssue {
   field?: ImportField | 'extra';
@@ -425,6 +547,18 @@ export interface ParsedImportRow {
   notes?: string;
   /** MXIK (IKPU) — 17 raqam */
   ikpu?: string;
+  /** Artikul (qo'shimcha ustun «Artikul» bo'lib saqlanadi — ARTIKUL_EXTRA) */
+  artikul?: string;
+  /** Asosiydan (barcode) keyingi shtrix-kodlar */
+  moreBarcodes?: string[];
+  /** «Filial» ustuni — mavjud filial nomi (ctx.branches dagi yozilishi) */
+  branch?: string;
+  /** Filial qoldig'i ustunlari: faqat > 0 lari; berilsa `quantity` — ularning yig'indisi */
+  stocks?: { branch: string; qty: number }[];
+  /** Turlarga ajratish yoqilgan va rang/o'lcham bor: `name` = asosiy nom + tur nomi */
+  baseName?: string;
+  variantName?: string;
+  variantGroupId?: string;
   extra: { name: string; value: string }[];
 }
 
@@ -444,9 +578,14 @@ export function parseImportRow(raw: RawImportRow, ctx: ImportContext): ParseRowR
 
   const row: ParsedImportRow = { line: raw.line, name: name ?? '', purchasePrice: 0, salePrice: 0, extra: [] };
 
-  const barcode = parseCode(v('barcode'));
-  if (barcode && barcode.length > BARCODE_MAX) bad('barcode', 'tooLong');
-  else if (barcode) row.barcode = barcode;
+  // Bir katakda bir nechta kod bo'lishi mumkin: birinchisi — asosiy, qolganlari — qo'shimcha
+  const codes = parseCodes(v('barcode'));
+  if (codes.length > BARCODES_MAX) bad('barcode', 'tooManyCodes');
+  else if (codes.some((c) => c.length > BARCODE_MAX)) bad('barcode', 'tooLong');
+  else if (codes.length) {
+    row.barcode = codes[0];
+    if (codes.length > 1) row.moreBarcodes = codes.slice(1);
+  }
 
   // Telefon do'koni: IMEI bo'lsa — tekshiriladi; bo'lmasa tovar IMEI'siz qo'shiladi (keyin kiritiladi)
   const imei = parseCode(v('imei'))?.toUpperCase();
@@ -466,14 +605,44 @@ export function parseImportRow(raw: RawImportRow, ctx: ImportContext): ParseRowR
   else if (unit) row.unit = unit;
 
   // IMEI'li tovar — doim bitta dona; aks holda «Soni» ustuni bo'lsa sanaladigan tovar
+  // Filial qoldig'i ustunlari bo'lsa — ular hal qiladi («Soni» ustuni e'tiborsiz), bo'sh katak = 0
+  const known = ctx.branches ? new Map(ctx.branches.map((b) => [branchKey(b), b])) : null;
   const qtyRaw = v('quantity');
-  if (!row.imei && qtyRaw !== undefined) {
-    const n = typeof qtyRaw === 'number' ? qtyRaw : Number(String(qtyRaw).replace(/[\s ]/g, '').replace(',', '.'));
-    const q = parseQty(qtyRaw, row.unit);
-    if (n === 0) bad('quantity', 'qtyZero');
-    else if (q === null) bad('quantity', 'qtyInvalid');
+  if (!row.imei && raw.stocks && allowed.has('quantity')) {
+    const byBranch = new Map<string, number>();
+    let invalid = false;
+    for (const st of raw.stocks) {
+      const name = known ? known.get(branchKey(st.branch)) : normalizeCatalogName(st.branch);
+      if (!name) { bad('branch', 'branchUnknown'); invalid = true; continue; }
+      const q = parseQtyCell(st.value, row.unit);
+      if (q === 'invalid') { invalid = true; bad('quantity', 'qtyInvalid'); continue; }
+      if (q === 'zero') continue;
+      byBranch.set(name, addQty(byBranch.get(name) ?? 0, q));
+    }
+    if (!invalid) {
+      if (!byBranch.size) bad('quantity', 'qtyZero');
+      else {
+        row.stocks = [...byBranch].map(([branch, qty]) => ({ branch, qty }));
+        row.quantity = row.stocks.reduce((sum, x) => addQty(sum, x.qty), 0);
+      }
+    }
+  } else if (!row.imei && qtyRaw !== undefined) {
+    const q = parseQtyCell(qtyRaw, row.unit);
+    if (q === 'zero') bad('quantity', 'qtyZero');
+    else if (q === 'invalid') bad('quantity', 'qtyInvalid');
     else row.quantity = q;
   }
+
+  const branchRaw = text(v('branch'));
+  if (branchRaw && !row.stocks) {
+    const name = known ? known.get(branchKey(branchRaw)) : branchRaw;
+    if (!name) bad('branch', 'branchUnknown');
+    else row.branch = name;
+  }
+
+  const artikul = parseCode(v('artikul'))?.toUpperCase();
+  if (artikul && artikul.length > EXTRA_VALUE_MAX) bad('artikul', 'tooLong');
+  else if (artikul) row.artikul = artikul;
 
   for (const f of ['category', 'brand', 'color', 'size', 'batchNumber', 'oemCode'] as const) {
     let s = text(v(f));
@@ -520,7 +689,32 @@ export function parseImportRow(raw: RawImportRow, ctx: ImportContext): ParseRowR
     if (val.length > EXTRA_VALUE_MAX) { bad('extra', 'tooLong'); continue; }
     extra.set(n, val);
   }
-  row.extra = [...extra].slice(0, EXTRA_FIELDS_MAX).map(([n, val]) => ({ name: n, value: val }));
+  // Artikul va qo'shimcha shtrix-kodlar ham qo'shimcha ustun bo'lib saqlanadi (fayldagi shu nomli ustundan ustun)
+  // (chegara EXTRA_FIELDS_MAX ularni kesib tashlamasin — ro'yxat boshida)
+  const special = new Map<string, string>();
+  if (row.artikul) special.set(ARTIKUL_EXTRA, row.artikul);
+  if (row.moreBarcodes) {
+    const joined = row.moreBarcodes.join(', ');
+    if (joined.length > EXTRA_VALUE_MAX) bad('barcode', 'tooLong');
+    else special.set(EXTRA_BARCODES_EXTRA, joined);
+  }
+  for (const k of special.keys()) extra.delete(k);
+  row.extra = [...special, ...extra].slice(0, EXTRA_FIELDS_MAX).map(([n, val]) => ({ name: n, value: val }));
+
+  // Turlar: rang/o'lcham bor qator — «Futbolka Qora / XL», bir xil nomlilar bitta guruhda
+  if (ctx.variants && !ctx.phoneShop && name) {
+    const vn = variantNameOf(row.color, row.size);
+    if (vn) {
+      const full = `${name} ${vn}`;
+      if (full.length > NAME_MAX) bad('name', 'tooLong');
+      else {
+        row.baseName = name;
+        row.variantName = vn;
+        row.variantGroupId = variantGroupKey(name);
+        row.name = full;
+      }
+    }
+  }
 
   if (issues.length) return { ok: false, line: raw.line, name, issues };
   return { ok: true, row };
@@ -534,6 +728,92 @@ export function parseImportRow(raw: RawImportRow, ctx: ImportContext): ParseRowR
 export function duplicateKey(row: ParsedImportRow, ctx: ImportContext): string | undefined {
   const code = ctx.phoneShop ? row.imei ?? row.barcode : row.barcode;
   return code ? code.replace(/\s/g, '').toUpperCase() : undefined;
+}
+
+/** Mavjud mahsulotni topish uchun kerakli maydonlar (bazadagi hujjat yoki shu importda yaratilgani) */
+export interface MatchDoc {
+  imei: string;
+  barcode?: string;
+  name: string;
+  variantName?: string;
+  extraFields?: { name: string; value: string }[];
+}
+
+const up = (s: string) => s.replace(/\s/g, '').toUpperCase();
+const nameKey = (s: string) => normalizeCatalogName(s).toLowerCase();
+const artikulOf = (d: MatchDoc) => d.extraFields?.find((e) => e.name === ARTIKUL_EXTRA)?.value;
+
+/** Qatorning barcha kodlari (asosiy + qo'shimcha shtrix-kodlar; telefon do'konida IMEI) — katta harfda */
+export function rowCodes(row: ParsedImportRow, ctx: ImportContext): string[] {
+  if (ctx.phoneShop) { const k = duplicateKey(row, ctx); return k ? [k] : []; }
+  return [row.barcode, ...(row.moreBarcodes ?? [])].filter((c): c is string => !!c).map(up);
+}
+
+/**
+ * Qayta import mahsulotni ikki marta qo'shmasligi uchun moslash: avval shtrix-kod(lar) bo'yicha, kod yo'q bo'lsa —
+ * artikul (+ tur nomi), u ham yo'q bo'lsa — to'liq nom (tur nomi bilan). Kodi bor qator faqat kod bo'yicha
+ * qidiriladi (bir xil nomli, boshqa kodli tovar — boshqa tovar). Telefon do'konida har dona alohida — faqat IMEI/kod.
+ * Natija — «oila»: shu tovarning turli filiallardagi nusxalari.
+ */
+export class ImportMatchIndex<T extends MatchDoc> {
+  private byCode = new Map<string, T[]>();
+  private byArtikul = new Map<string, T[]>();
+  private byName = new Map<string, T[]>();
+
+  constructor(private ctx: ImportContext) {}
+
+  private static push<V>(m: Map<string, V[]>, k: string, v: V) {
+    const arr = m.get(k);
+    if (!arr) m.set(k, [v]);
+    else if (!arr.includes(v)) arr.push(v);
+  }
+
+  add(doc: T): void {
+    if (doc.imei) ImportMatchIndex.push(this.byCode, up(doc.imei), doc);
+    if (doc.barcode) ImportMatchIndex.push(this.byCode, up(doc.barcode), doc);
+    for (const c of doc.extraFields?.find((e) => e.name === EXTRA_BARCODES_EXTRA)?.value.split(',') ?? []) {
+      if (c.trim()) ImportMatchIndex.push(this.byCode, up(c), doc);
+    }
+    const art = artikulOf(doc);
+    if (art) ImportMatchIndex.push(this.byArtikul, `${up(art)}|${nameKey(doc.variantName ?? '')}`, doc);
+    ImportMatchIndex.push(this.byName, nameKey(doc.name), doc);
+  }
+
+  find(row: ParsedImportRow): T[] {
+    const codes = rowCodes(row, this.ctx);
+    if (codes.length || this.ctx.phoneShop) {
+      const out: T[] = [];
+      for (const c of codes) for (const d of this.byCode.get(c) ?? []) if (!out.includes(d)) out.push(d);
+      return out;
+    }
+    if (row.artikul) return this.byArtikul.get(`${up(row.artikul)}|${nameKey(row.variantName ?? '')}`) ?? [];
+    return this.byName.get(nameKey(row.name)) ?? [];
+  }
+}
+
+/** Bazadan nomzodlarni bitta so'rov bilan olish uchun filtr (ImportMatchIndex.find bilan mos) */
+export function matchQuery(rows: readonly ParsedImportRow[], ctx: ImportContext): Record<string, unknown> | null {
+  const codes = new Set<string>();
+  const raw = new Set<string>();
+  const artikuls = new Set<string>();
+  const names = new Set<string>();
+  for (const r of rows) {
+    const cs = rowCodes(r, ctx);
+    cs.forEach((c) => codes.add(c));
+    if (ctx.phoneShop) continue;
+    [r.barcode, ...(r.moreBarcodes ?? [])].forEach((c) => c && raw.add(c));
+    if (cs.length) continue;
+    if (r.artikul) artikuls.add(r.artikul);
+    else names.add(r.name);
+  }
+  const or: Record<string, unknown>[] = [];
+  if (codes.size) {
+    or.push({ imei: { $in: [...codes] } }, { barcode: { $in: [...new Set([...codes, ...raw])] } });
+    // Qo'shimcha shtrix-kodlar bo'yicha bazadan qidirilmaydi (indekssiz — sekin): asosiy kod doim birinchi turadi
+  }
+  if (artikuls.size) or.push({ extraFields: { $elemMatch: { name: ARTIKUL_EXTRA, value: { $in: [...artikuls] } } } });
+  if (names.size) or.push({ name: { $in: [...names] } });
+  return or.length ? { $or: or } : null;
 }
 
 /** Telefon do'konida IMEI'siz qator — tovar «IMEI kiritilmagan» (imeiPending) bo'lib qo'shiladi */

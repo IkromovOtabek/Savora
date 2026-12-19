@@ -1,6 +1,7 @@
 // «importer» bo'limi — Excel/CSV'dan mahsulot importi va qo'shimcha ustunlar.
 // Kalitlar uz va ru'da bir xil bo'lishi shart (typeof uz tekshiradi).
 import type { ImportErrorCode, ImportField } from '../../productImport';
+import type { CustomerErrorCode, CustomerField } from '../../customerImport';
 import type { XlsxErrorCode } from '../../xlsxRead';
 
 export const uz = {
@@ -83,6 +84,8 @@ export const uz = {
     oemCode: 'OEM kod',
     notes: 'Izoh',
     ikpu: 'MXIK (IKPU)',
+    artikul: 'Artikul',
+    branch: 'Filial',
   } as Record<ImportField, string>,
   extraLabel: "Qo'shimcha",
 
@@ -126,6 +129,8 @@ export const uz = {
     dateInvalid: "Sana noto'g'ri",
     required: '{field} majburiy',
     ikpuInvalid: "MXIK noto'g'ri (17 raqam)",
+    branchUnknown: "Filial topilmadi — nomi Savora'dagi filial nomi bilan bir xil bo'lsin",
+    tooManyCodes: "Shtrix-kodlar juda ko'p (10 tagacha)",
   } as Record<ImportErrorCode, string>,
 
   start: "{n} ta mahsulotni qo'shish",
@@ -148,7 +153,25 @@ export const uz = {
     dupNotCounted: "Bazada bor, soni sanalmaydi — o'tkazildi",
     saveFailed: 'Saqlanmadi',
     invalid: "Ma'lumot noto'g'ri",
+    branchForbidden: "Boshqa filial omboriga yozib bo'lmaydi",
   },
+  /** Filial qoldig'i ustunlari va turlar (BILLZ'dan ko'chish) */
+  groupStock: "Filial qoldig'i",
+  /** {branch} — filial nomi */
+  stockTarget: 'Qoldiq: {branch}',
+  stockColsNote: "Filial qoldig'i ustunlari tanlangan: har filialga o'z soni yoziladi, bo'sh katak — 0. «Soni» ustuni e'tiborsiz qoldiriladi.",
+  /** {n} — filiallar soni */
+  stockBranches: '{n} ta filialda',
+  variantsTitle: "Rang va o'lcham bo'yicha turlarga ajratish",
+  variantsHint: "Bir xil nomli, rangi yoki o'lchami boshqa qatorlar bitta mahsulotning turlari bo'ladi: «Futbolka Qora / XL».",
+  /** {name} — asosiy nom */
+  variantOf: '{name} turi',
+  dryRun: "Sinab ko'rish",
+  dryRunHint: "Bazaga hech narsa yozilmaydi — har qator nima bo'lishini ko'rsatadi",
+  dryRunning: 'Tekshirilmoqda... {done} / {total}',
+  dryTitle: 'Sinov natijasi — bazaga yozilmadi',
+  dryTiles: { created: "Qo'shiladi", restocked: "To'ldiriladi", skipped: "O'tkaziladi", failed: 'Xato' },
+  dryNote: "Qayta yuklasangiz takror qo'shilmaydi: bazadagi tovar shtrix-kod, artikul yoki nom bo'yicha topiladi.",
   goToStock: "Omborga o'tish",
   again: 'Yana import qilish',
 
@@ -156,6 +179,94 @@ export const uz = {
   msg: {
     batchInvalid: "Yuborilgan ma'lumot noto'g'ri — sahifani yangilab qayta urinib ko'ring.",
     warehouseNotFound: 'Ombor topilmadi.',
+  },
+
+  /** app/app/migrate/page.tsx — BILLZ yoki boshqa dasturdan ko'chish yo'riqnomasi */
+  migrate: {
+    metaTitle: "BILLZ'dan ko'chish — Savora",
+    menuLink: "BILLZ'dan ko'chish",
+    bannerTitle: "BILLZ yoki boshqa dasturdan ko'chyapsizmi?",
+    bannerHint: "Mahsulotlar, qoldiqlar, mijozlar va qarzlarni bir kunda ko'chirish yo'riqnomasi",
+    title: "BILLZ'dan ko'chish",
+    lead: "Eski dasturdagi ma'lumotlaringizni Excel orqali olib o'ting. Har qadamni qayta bajarish xavfsiz — takror qo'shilmaydi.",
+    back: 'Bosh sahifa',
+    step1Title: 'Mahsulotlar va qoldiqlar',
+    step1Items: [
+      "Eski dasturdan mahsulotlar ro'yxatini Excel (.xlsx) yoki CSV'ga eksport qiling.",
+      "Ustunlar o'zi taniladi: nomi, shtrix-kod (bir katakda bir nechtasi ham), artikul, turkum, brend, kelish va sotuv narxi, ulgurji narx, rang, o'lcham, qoldiq.",
+      "Bir nechta filial bo'lsa — «Filial» ustuni yoki har filial qoldig'i alohida ustunda bo'lsin (ustun nomida filial nomi).",
+      "Avval «Sinab ko'rish» — bazaga yozmasdan natijani ko'rsatadi.",
+    ],
+    step1Btn: 'Mahsulotlarni yuklash',
+    step2Title: 'Mijozlar va qarzlar',
+    step2Items: [
+      "Mijozlar ro'yxatini eksport qiling: ism, telefon, izoh va qarz summasi.",
+      "Mijoz telefon raqami bo'yicha topiladi — bor mijoz qayta qo'shilmaydi.",
+      "Qarz daftarga boshlang'ich qarz bo'lib yoziladi: kassaga va tushumga kirmaydi, mijoz to'laganda daftar orqali qabul qilinadi.",
+    ],
+    step2Btn: 'Mijozlarni yuklash',
+    step3Title: 'Tekshirish',
+    step3Items: [
+      "Ombor qiymatini eski dasturdagi jami bilan solishtiring (Hisobotlar).",
+      "Qarzlar jamini Daftar sahifasida solishtiring.",
+    ],
+  },
+
+  /** components/tenant/CustomerImportWizard.tsx — mijozlar va boshlang'ich qarzlar */
+  customers: {
+    metaTitle: "Mijozlarni Excel'dan import — Savora",
+    title: "Mijozlarni Excel'dan import",
+    back: 'Mijozlar',
+    menuLink: "Excel'dan import",
+    hint: "Ism, telefon, izoh va qarz summasi. Mijoz telefon bo'yicha topiladi — bor mijoz qayta qo'shilmaydi.",
+    nameMissing: "«Ism» va «Telefon» maydonlariga ustun tanlang — usiz import qilib bo'lmaydi.",
+    debtsOff: "Qarzlar yozilmaydi: «Daftar» moduli o'chiq yoki sizda huquq yo'q. Mijozlar baribir qo'shiladi.",
+    fields: {
+      name: 'Ism (F.I.O.)',
+      surname: 'Familiya',
+      phone: 'Telefon',
+      address: 'Manzil',
+      notes: 'Izoh',
+      debt: 'Qarz (so\'m)',
+      dueDate: 'Qaytarish muddati',
+    } as Record<CustomerField, string>,
+    errors: {
+      nameRequired: "Ism yo'q",
+      phoneRequired: "Telefon yo'q",
+      phoneInvalid: "Telefon noto'g'ri (kamida 9 raqam)",
+      tooLong: '{field}: juda uzun',
+      debtInvalid: "Qarz noto'g'ri son (manfiy — avans: qo'lda «Qarz oldim» bilan kiriting)",
+      dateInvalid: "Sana noto'g'ri",
+      phoneDuplicate: 'Faylda bu telefon takrorlangan',
+    } as Record<CustomerErrorCode, string>,
+    dueDaysTitle: 'Qarz qaytarish muddati',
+    dueDaysHint: "Faylda muddat ustuni bo'lmasa — bugundan shuncha kun keyin (eslatma shu sanada).",
+    /** {n} — kun */
+    dueDaysUnit: 'kun',
+    statDebts: 'Qarzdorlar',
+    /** {sum} — jami summa */
+    statDebtSum: "jami {sum} so'm",
+    start: "{n} ta mijozni yuklash",
+    resTiles: { created: 'Yangi mijoz', exists: 'Bazada bor', debts: "Qarz yozildi", failed: 'Xato' },
+    dryTiles: { created: "Yangi mijoz", exists: 'Bazada bor', debts: 'Qarz yoziladi', failed: 'Xato' },
+    /** {sum} — yozilgan qarzlar jami */
+    resDebtSum: "Daftarga yozilgan boshlang'ich qarz: {sum} so'm",
+    resLead: "{n} ta yangi mijoz qo'shildi",
+    resNone: "Yangi mijoz qo'shilmadi",
+    reasons: {
+      invalid: "Ma'lumot noto'g'ri",
+      phoneAmbiguous: "Bu raqam bazada bir nechta mijozda — qo'lda tekshiring",
+      saveFailed: 'Saqlanmadi',
+    },
+    debtReasons: {
+      exists: "Boshlang'ich qarz avval yozilgan — takrorlanmadi",
+      disabled: 'Qarz yozilmadi (Daftar o\'chiq)',
+      failed: 'Qarz saqlanmadi',
+    },
+    goToCustomers: "Mijozlarga o'tish",
+    goToDaftar: "Daftarga o'tish",
+    /** Daftar yozuvi izohi */
+    debtNote: "Boshlang'ich qarz (boshqa dasturdan ko'chirildi)",
   },
 
   /** Mahsulot sahifasi/formasi va ombor ro'yxatidagi qo'shimcha ustunlar */
@@ -250,6 +361,8 @@ export const ru: typeof uz = {
     oemCode: 'OEM код',
     notes: 'Примечание',
     ikpu: 'ИКПУ (MXIK)',
+    artikul: 'Артикул',
+    branch: 'Филиал',
   },
   extraLabel: 'Доп.',
 
@@ -290,6 +403,8 @@ export const ru: typeof uz = {
     dateInvalid: 'Неверная дата',
     required: '{field} — обязательно',
     ikpuInvalid: 'Неверный ИКПУ (17 цифр)',
+    branchUnknown: 'Филиал не найден — название должно совпадать с филиалом в Savora',
+    tooManyCodes: 'Слишком много штрихкодов (до 10)',
   },
 
   start: 'Добавить товары: {n}',
@@ -310,13 +425,109 @@ export const ru: typeof uz = {
     dupNotCounted: 'Уже есть, количество не учитывается — пропущено',
     saveFailed: 'Не сохранено',
     invalid: 'Неверные данные',
+    branchForbidden: 'Нельзя записать на склад другого филиала',
   },
+  groupStock: 'Остаток по филиалу',
+  stockTarget: 'Остаток: {branch}',
+  stockColsNote: 'Выбраны столбцы остатков по филиалам: в каждый филиал запишется своё количество, пустая ячейка — 0. Столбец «Количество» не учитывается.',
+  stockBranches: 'в {n} филиалах',
+  variantsTitle: 'Разделить на варианты по цвету и размеру',
+  variantsHint: 'Строки с одинаковым названием, но разным цветом или размером станут вариантами одного товара: «Футболка Чёрный / XL».',
+  variantOf: 'вариант: {name}',
+  dryRun: 'Проверить',
+  dryRunHint: 'Ничего не записывается в базу — показывает, что будет с каждой строкой',
+  dryRunning: 'Проверка... {done} / {total}',
+  dryTitle: 'Результат проверки — в базу не записано',
+  dryTiles: { created: 'Будет добавлено', restocked: 'Будет пополнено', skipped: 'Будет пропущено', failed: 'Ошибки' },
+  dryNote: 'Повторная загрузка не создаст дублей: товар в базе находится по штрихкоду, артикулу или названию.',
   goToStock: 'Перейти на склад',
   again: 'Импортировать ещё',
 
   msg: {
     batchInvalid: 'Отправлены неверные данные — обновите страницу и попробуйте снова.',
     warehouseNotFound: 'Склад не найден.',
+  },
+
+  migrate: {
+    metaTitle: 'Переход с BILLZ — Savora',
+    menuLink: 'Переход с BILLZ',
+    bannerTitle: 'Переходите с BILLZ или другой программы?',
+    bannerHint: 'Инструкция: товары, остатки, клиенты и долги за один день',
+    title: 'Переход с BILLZ',
+    lead: 'Перенесите данные из старой программы через Excel. Каждый шаг можно повторять безопасно — дублей не будет.',
+    back: 'Главная',
+    step1Title: 'Товары и остатки',
+    step1Items: [
+      'Выгрузите список товаров из старой программы в Excel (.xlsx) или CSV.',
+      'Столбцы распознаются сами: наименование, штрихкод (можно несколько в ячейке), артикул, категория, бренд, цена закупки и продажи, оптовая цена, цвет, размер, остаток.',
+      'Если филиалов несколько — столбец «Филиал» или остаток каждого филиала отдельным столбцом (в названии столбца — название филиала).',
+      'Сначала нажмите «Проверить» — результат без записи в базу.',
+    ],
+    step1Btn: 'Загрузить товары',
+    step2Title: 'Клиенты и долги',
+    step2Items: [
+      'Выгрузите список клиентов: имя, телефон, примечание и сумма долга.',
+      'Клиент ищется по номеру телефона — существующий не добавляется повторно.',
+      'Долг записывается в тетрадь долгов как начальный: не попадает в кассу и выручку, оплата принимается через тетрадь.',
+    ],
+    step2Btn: 'Загрузить клиентов',
+    step3Title: 'Проверка',
+    step3Items: [
+      'Сравните стоимость склада с итогом в старой программе (Отчёты).',
+      'Сравните сумму долгов на странице «Тетрадь долгов».',
+    ],
+  },
+
+  customers: {
+    metaTitle: 'Импорт клиентов из Excel — Savora',
+    title: 'Импорт клиентов из Excel',
+    back: 'Клиенты',
+    menuLink: 'Импорт из Excel',
+    hint: 'Имя, телефон, примечание и сумма долга. Клиент ищется по телефону — существующий не добавляется повторно.',
+    nameMissing: 'Выберите столбцы для полей «Имя» и «Телефон» — без них импорт невозможен.',
+    debtsOff: 'Долги не будут записаны: модуль «Тетрадь долгов» выключен или нет права. Клиенты всё равно добавятся.',
+    fields: {
+      name: 'Имя (ФИО)',
+      surname: 'Фамилия',
+      phone: 'Телефон',
+      address: 'Адрес',
+      notes: 'Примечание',
+      debt: 'Долг (сум)',
+      dueDate: 'Срок возврата',
+    },
+    errors: {
+      nameRequired: 'Нет имени',
+      phoneRequired: 'Нет телефона',
+      phoneInvalid: 'Неверный телефон (минимум 9 цифр)',
+      tooLong: '{field}: слишком длинно',
+      debtInvalid: 'Неверная сумма долга (отрицательная — аванс: введите вручную как «Взял в долг»)',
+      dateInvalid: 'Неверная дата',
+      phoneDuplicate: 'Телефон повторяется в файле',
+    },
+    dueDaysTitle: 'Срок возврата долга',
+    dueDaysHint: 'Если в файле нет столбца со сроком — через столько дней от сегодня (напоминание в эту дату).',
+    dueDaysUnit: 'дн.',
+    statDebts: 'Должники',
+    statDebtSum: 'всего {sum} сум',
+    start: 'Загрузить клиентов: {n}',
+    resTiles: { created: 'Новые клиенты', exists: 'Уже есть', debts: 'Долг записан', failed: 'Ошибки' },
+    dryTiles: { created: 'Новые клиенты', exists: 'Уже есть', debts: 'Долг будет записан', failed: 'Ошибки' },
+    resDebtSum: 'Записано начальных долгов в тетрадь: {sum} сум',
+    resLead: 'Добавлено новых клиентов: {n}',
+    resNone: 'Новые клиенты не добавлены',
+    reasons: {
+      invalid: 'Неверные данные',
+      phoneAmbiguous: 'Этот номер есть у нескольких клиентов — проверьте вручную',
+      saveFailed: 'Не сохранено',
+    },
+    debtReasons: {
+      exists: 'Начальный долг уже записан — не повторён',
+      disabled: 'Долг не записан (тетрадь долгов выключена)',
+      failed: 'Долг не сохранён',
+    },
+    goToCustomers: 'К клиентам',
+    goToDaftar: 'К тетради долгов',
+    debtNote: 'Начальный долг (перенесён из другой программы)',
   },
 
   extra: {

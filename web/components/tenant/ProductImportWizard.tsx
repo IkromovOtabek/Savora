@@ -48,18 +48,25 @@ function cellText(c: Cell | undefined): string {
 
 
 export default function ProductImportWizard({
-  ctx,
+  ctx: baseCtx,
   isAdmin,
   extraNames,
+  branches,
 }: {
   ctx: ImportContext;
   isAdmin: boolean;
   /** Do'kondagi mavjud qo'shimcha ustun nomlari (taklif uchun) */
   extraNames: string[];
+  /** Yozish mumkin bo'lgan faol filiallar nomlari («Filial» ustuni va filial qoldig'i ustunlari) */
+  branches: string[];
 }) {
   const d = useDict();
   const t = d.importer;
-  const fields = useMemo(() => importFieldsFor(ctx), [ctx]);
+  const [variants, setVariants] = useState(true);
+  const ctx = useMemo<ImportContext>(() => ({ ...baseCtx, branches, variants }), [baseCtx, branches, variants]);
+  const fields = useMemo(() => importFieldsFor(baseCtx), [baseCtx]);
+  // Filial qoldig'i ustunlari — sanaladigan tovarlar uchun (telefon do'konida har dona alohida)
+  const stockBranches = baseCtx.phoneShop ? [] : branches;
 
   const [stage, setStage] = useState<Stage>('file');
   const [reading, setReading] = useState(false);
@@ -75,6 +82,8 @@ export default function ProductImportWizard({
   const [onlyErrors, setOnlyErrors] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [results, setResults] = useState<ImportRowResult[]>([]);
+  const [dry, setDry] = useState<ImportRowResult[] | null>(null);
+  const [dryBusy, setDryBusy] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const nextId = useRef(1);
@@ -96,7 +105,7 @@ export default function ProductImportWizard({
     let n = 0;
     for (let i = hr; i < Math.min(sheetRows.length, hr + 300); i++) n = Math.max(n, sheetRows[i]?.length ?? 0);
     const hs = Array.from({ length: n }, (_, i) => sheetRows[hr]?.[i] ?? null);
-    setMapping(autoMapColumns(hs, fields));
+    setMapping(autoMapColumns(hs, fields, stockBranches));
   }
 
   async function openFile(file: File) {
@@ -146,7 +155,12 @@ export default function ProductImportWizard({
     setMapping((prev) => {
       const next = [...prev];
       if (value === 'skip') next[col] = { type: 'skip' };
-      else if (value === 'extra') next[col] = { type: 'extra', name: normalizeExtraName(headers[col]) };
+      else if (value.startsWith('stock:')) {
+        const branch = value.slice(6);
+        // Har filialga bitta qoldiq ustuni
+        next.forEach((m, i) => { if (i !== col && m.type === 'stock' && m.branch === branch) next[i] = { type: 'skip' }; });
+        next[col] = { type: 'stock', branch };
+      } else if (value === 'extra') next[col] = { type: 'extra', name: normalizeExtraName(headers[col]) };
       else {
         const field = value as ImportField;
         // Maydon bitta ustunga: avvalgi egasi qo'shimcha ustunga (sarlavhasi bo'lsa) yoki o'tkazishga
@@ -184,6 +198,8 @@ export default function ProductImportWizard({
   );
   const checked = useMemo(() => raw.map((r) => ({ raw: r, res: parseImportRow(r, ctx) })), [raw, ctx]);
   const validRows = useMemo(() => checked.filter((c) => c.res.ok).map((c) => c.raw), [checked]);
+  // Ustun/sozlama o'zgarsa — avvalgi sinov natijasi eskiradi
+  useEffect(() => { setDry(null); }, [validRows, duplicate]);
   const invalidCount = checked.length - validRows.length;
 
   const mapped = new Set<ImportField>([
@@ -191,6 +207,8 @@ export default function ProductImportWizard({
     ...constants.flatMap((c) => (c.target.type === 'field' && c.value.trim() ? [c.target.field] : [])),
   ]);
   const blocker = !mapped.has('name') ? t.nameMissing : null;
+  const hasStockCols = mapping.some((m) => m.type === 'stock');
+  const canVariants = !ctx.phoneShop && (mapped.has('color') || mapped.has('size'));
   // Telefon do'koni: IMEI ustuni tanlanmasa ham import bo'ladi — tovarlar keyin IMEI kiritish uchun belgilanadi
   const imeiNote = ctx.phoneShop && !mapped.has('imei') ? t.imeiNotMapped : null;
   const showQty = !ctx.phoneShop || mapped.has('quantity');
@@ -198,6 +216,26 @@ export default function ProductImportWizard({
   function issueText(i: ImportIssue): string {
     const field = i.field === 'extra' ? t.extraLabel : i.field ? t.fields[i.field] : '';
     return tr(t.errors[i.code], { field });
+  }
+
+  /** Sinov: xuddi importdek bo'laklab yuboriladi, lekin server hech narsa yozmaydi */
+  async function runDryRun() {
+    setDryBusy(true);
+    setStopError(null);
+    const acc: ImportRowResult[] = [];
+    for (let i = 0; i < validRows.length; i += IMPORT_BATCH_SIZE) {
+      try {
+        const res = await importProductsBatchAction({ duplicate, rows: validRows.slice(i, i + IMPORT_BATCH_SIZE), dryRun: true, variants: canVariants && variants });
+        if (!res.ok) { setStopError(res.error); break; }
+        acc.push(...res.results);
+        setProgress({ done: acc.length, total: validRows.length });
+      } catch {
+        setStopError(tr(t.resStopped, { done: acc.length }));
+        break;
+      }
+    }
+    setDry(acc);
+    setDryBusy(false);
   }
 
   async function runImport() {
@@ -210,7 +248,7 @@ export default function ProductImportWizard({
     const acc: ImportRowResult[] = [];
     for (const batch of batches) {
       try {
-        const res = await importProductsBatchAction({ duplicate, rows: batch });
+        const res = await importProductsBatchAction({ duplicate, rows: batch, variants: canVariants && variants });
         if (!res.ok) { setStopError(res.error); break; }
         acc.push(...res.results);
         setProgress({ done: acc.length, total: validRows.length });
@@ -229,6 +267,7 @@ export default function ProductImportWizard({
     setMapping([]);
     setManual([]);
     setResults([]);
+    setDry(null);
     setStopError(null);
     setReadError(null);
   }
@@ -355,6 +394,13 @@ export default function ProductImportWizard({
           <small>{tr(t.dropHint, { max: fmtMoney(IMPORT_MAX_ROWS) })}</small>
           <span className="btn btn-primary im-drop-btn">{t.choose}</span>
         </label>
+        <Link href="/app/migrate" className="st-group im-tpl im-migrate">
+          <span className="ux-clay ux-clay--gold im-tpl-ic" aria-hidden="true"><Icon name="repeat" size={18} /></span>
+          <div className="im-tpl-txt">
+            <b>{t.migrate.bannerTitle}</b>
+            <small>{t.migrate.bannerHint}</small>
+          </div>
+        </Link>
         <div className="st-group im-tpl">
           <span className="ux-clay ux-clay--green im-tpl-ic" aria-hidden="true"><Icon name="clipboard" size={18} /></span>
           <div className="im-tpl-txt">
@@ -370,7 +416,7 @@ export default function ProductImportWizard({
   }
 
   // ─────────────── 2. Tekshirish ───────────────
-  const busy = stage === 'importing';
+  const busy = stage === 'importing' || dryBusy;
   const previewItems = (onlyErrors ? checked.filter((c) => !c.res.ok) : checked).slice(0, PREVIEW_ROWS);
   const noImeiCount = ctx.phoneShop ? checked.filter((c) => c.res.ok && !c.res.row.imei).length : 0;
   const takenCols = mapping.filter((m) => m.type !== 'skip').length;
@@ -382,7 +428,8 @@ export default function ProductImportWizard({
     }
     return out;
   };
-  const targetValue = (m: ColumnTarget | undefined) => (!m || m.type === 'skip' ? 'skip' : m.type === 'extra' ? 'extra' : m.field);
+  const targetValue = (m: ColumnTarget | undefined) =>
+    !m || m.type === 'skip' ? 'skip' : m.type === 'extra' ? 'extra' : m.type === 'stock' ? `stock:${m.branch}` : m.field;
   const canImport = !busy && !blocker && validRows.length > 0;
 
   return (
@@ -428,6 +475,19 @@ export default function ProductImportWizard({
         <div className="auth-alert auth-alert--warn im-alert" role="status"><Icon name="alert" size={16} /><span>{imeiNote}</span></div>
       ) : null}
 
+      {hasStockCols && (
+        <div className="auth-alert auth-alert--warn im-alert" role="status"><Icon name="alert" size={16} /><span>{t.stockColsNote}</span></div>
+      )}
+      {canVariants && (
+        <label className="st-group im-file im-variants">
+          <input type="checkbox" checked={variants} onChange={(e) => setVariants(e.target.checked)} disabled={busy} />
+          <div className="im-file-main">
+            <b>{t.variantsTitle}</b>
+            <small>{t.variantsHint}</small>
+          </div>
+        </label>
+      )}
+
       {/* Ustunlar */}
       <div className="st-ghead im-ghead">
         <span>{t.columnsTitle}</span>
@@ -461,6 +521,11 @@ export default function ProductImportWizard({
                   <optgroup label={t.groupFields}>
                     {fields.map((f) => <option key={f} value={f}>{t.fields[f]}</option>)}
                   </optgroup>
+                  {stockBranches.length > 0 && (
+                    <optgroup label={t.groupStock}>
+                      {stockBranches.map((b) => <option key={b} value={`stock:${b}`}>{tr(t.stockTarget, { branch: b })}</option>)}
+                    </optgroup>
+                  )}
                   <optgroup label={t.groupExtra}>
                     <option value="extra">{t.extraTarget}</option>
                   </optgroup>
@@ -622,6 +687,7 @@ export default function ProductImportWizard({
                         <td className="im-line">{r.line}</td>
                         <td className="im-name">
                           {row?.name ?? cellText(r.values.name as Cell)}
+                          {row?.variantName && <small>{tr(t.variantOf, { name: row.baseName ?? '' })}</small>}
                           {row && row.extra.length > 0 && (
                             <small>{row.extra.map((e) => `${e.name}: ${e.value}`).join(' · ')}</small>
                           )}
@@ -634,7 +700,11 @@ export default function ProductImportWizard({
                         <td className="r">{row ? fmtMoney(row.purchasePrice) : cellText(r.values.purchasePrice as Cell)}</td>
                         <td className="r">{row ? fmtMoney(row.salePrice) : cellText(r.values.salePrice as Cell)}</td>
                         {showQty && (
-                          <td className="r">{row ? (row.quantity ?? '—') : cellText(r.values.quantity as Cell)}{row?.unit && row.unit !== 'dona' ? ` ${d.stock.fields.units[row.unit]}` : ''}</td>
+                          <td className="r" title={row?.stocks?.map((x) => `${x.branch}: ${x.qty}`).join('\n')}>
+                            {row ? (row.quantity ?? '—') : cellText(r.values.quantity as Cell)}{row?.unit && row.unit !== 'dona' ? ` ${d.stock.fields.units[row.unit]}` : ''}
+                            {row?.stocks && row.stocks.length > 1 && <small>{tr(t.stockBranches, { n: row.stocks.length })}</small>}
+                            {row?.branch && <small>{row.branch}</small>}
+                          </td>
                         )}
                         <td>
                           {res.ok
@@ -654,6 +724,27 @@ export default function ProductImportWizard({
         )}
       </section>
 
+      {/* Sinov natijasi */}
+      {dry && (
+        <section className="st-group im-dry" aria-live="polite">
+          <h3>{t.dryTitle}</h3>
+          <ul className="im-tiles">
+            {([
+              ['created', dry.filter((r) => r.status === 'created').length],
+              ['restocked', dry.filter((r) => r.status === 'restocked').length],
+              ['skipped', dry.filter((r) => r.status === 'skipped').length],
+              ['failed', dry.filter((r) => r.status === 'error').length + invalidCount],
+            ] as const).map(([k, v]) => (
+              <li key={k} className={k === 'failed' && v ? 'im-tile im-tile--bad' : k === 'created' && v ? 'im-tile im-tile--ok' : 'im-tile'}>
+                <b>{fmtMoney(v)}</b>
+                <span>{t.dryTiles[k]}</span>
+              </li>
+            ))}
+          </ul>
+          <small>{t.dryNote}</small>
+        </section>
+      )}
+
       {/* Pastki panel — tugma doim ko'rinadi */}
       <div className="im-bar">
         {busy ? (
@@ -666,8 +757,11 @@ export default function ProductImportWizard({
             {invalidCount > 0 && <small>{tr(t.viewErrors, { n: invalidCount })} · {t.statErrorsHint}</small>}
           </div>
         )}
+        <button type="button" className="btn btn-tinted im-bar-btn" onClick={runDryRun} disabled={!canImport} title={t.dryRunHint}>
+          {dryBusy ? tr(t.dryRunning, { done: progress.done, total: progress.total }) : t.dryRun}
+        </button>
         <button type="button" className="btn btn-primary im-bar-btn" onClick={runImport} disabled={!canImport}>
-          {busy ? tr(t.importing, { done: progress.done, total: progress.total }) : tr(t.start, { n: fmtMoney(validRows.length) })}
+          {stage === 'importing' ? tr(t.importing, { done: progress.done, total: progress.total }) : tr(t.start, { n: fmtMoney(validRows.length) })}
         </button>
       </div>
     </div>

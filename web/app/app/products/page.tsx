@@ -266,6 +266,9 @@ export default async function ProductsPage({
             {canCreate && (
               <Link href="/app/products/import"><Icon name="download" size={18} /> {d.importer.menuLink}</Link>
             )}
+            {canCreate && (
+              <Link href="/app/migrate"><Icon name="repeat" size={18} /> {d.importer.migrate.menuLink}</Link>
+            )}
             <Link href="/app/inventory"><Icon name="clipboard" size={18} /> {t.inventory}</Link>
             {perms.has('catalog.manage') && (
               <Link href="/app/products/catalog"><Icon name="grid" size={18} /> {d.stock.catalog.menuLink}</Link>

@@ -68,6 +68,7 @@ export default async function CustomersPage({
         </div>
         {canManage && (
           <div className="t-page-actions ux-hide-mobile">
+            <Link href="/app/customers/import" className="btn btn-tinted btn-with-icon"><Icon name="download" size={16} /> {d.importer.customers.menuLink}</Link>
             <Link href="/app/customers/new" className="btn btn-primary btn-with-icon"><Icon name="plus" size={16} /> {cs.addBtn}</Link>
           </div>
         )}
