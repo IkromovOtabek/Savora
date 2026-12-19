@@ -13,6 +13,13 @@ import { isPhoneShop } from '@/lib/businessTypes';
 import '@/components/tenant/styles/shopSettings.css';
 import '@/components/tenant/styles/ecom.css';
 import '@/components/tenant/styles/developers.css';
+import '@/components/tenant/styles/sales.css';
+import '@/components/tenant/styles/printer.css';
+import '@/components/restaurant/settings/settings.css';
+import BranchPrinterForm from '@/components/tenant/printer/BranchPrinterForm';
+import PrinterSetup from '@/components/tenant/printer/PrinterSetup';
+import { cleanBranchDefaults } from '@/lib/escpos/config';
+import { resolvePublicFileUrl } from '@/lib/fileUrl';
 import ApiSettings from '@/components/tenant/developers/ApiSettings';
 import { listApiKeys } from '@/lib/api/keys';
 import { listWebhooks } from '@/lib/webhooks/manage';
@@ -21,20 +28,25 @@ export async function generateMetadata() {
   return { title: (await getDict()).shell.shopSettings.metaTitle };
 }
 
-const TABS = ['receipt', 'sale', 'label', 'currency', 'notify', 'marking', 'ecom', 'api'] as const;
+const TABS = ['receipt', 'printer', 'sale', 'label', 'currency', 'notify', 'marking', 'ecom', 'api'] as const;
 type Tab = (typeof TABS)[number];
 
 /** Do'kon sozlamalari (BILLZ: Sozlamalar) — chek, valyuta, bildirishnomalar */
 export default async function ShopSettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const sp = await searchParams;
   const tab: Tab = (TABS as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as Tab) : 'receipt';
-  const { org, ShopSettings, features } = await getTenantAdminSession();
+  const { org, ShopSettings, Branch, features } = await getTenantAdminSession();
   const dict = await getDict();
   const k = dict.shell.shopSettings;
   const settings = await getShopSettings(ShopSettings);
-  const label: Record<Tab, string> = { receipt: k.tabReceipt, sale: dict.sales.rules.title, label: dict.labels.settings.tab, currency: k.tabCurrency, notify: k.tabNotify, marking: dict.sales.marking.tab, ecom: dict.ecom.settings.tab, api: dict.developers.tab };
+  const label: Record<Tab, string> = { receipt: k.tabReceipt, printer: k.tabPrinter, sale: dict.sales.rules.title, label: dict.labels.settings.tab, currency: k.tabCurrency, notify: k.tabNotify, marking: dict.sales.marking.tab, ecom: dict.ecom.settings.tab, api: dict.developers.tab };
   // Valyuta tabida CBU kursi eskirgan bo'lsa yangilanadi
   const usd = tab === 'currency' ? await getUsdRate(ShopSettings) : null;
+  // Chek va printer tablari: filiallar (manzil — namuna chekda, printer sukuti)
+  const branches = tab === 'receipt' || tab === 'printer'
+    ? await Branch.find({ active: true }).sort({ isMain: -1, createdAt: 1 }).select('name address phone printer isMain').lean()
+    : [];
+  const sampleBranch = branches.find((b) => b.address) ?? null;
 
   return (
     <>
@@ -54,7 +66,22 @@ export default async function ShopSettingsPage({ searchParams }: { searchParams:
       </nav>
 
       {tab === 'receipt' && (
-        <ReceiptSettingsForm initial={settings.receipt} shop={{ name: org.name, phone: org.phone }} />
+        <ReceiptSettingsForm
+          initial={settings.receipt}
+          shop={{ name: org.name, phone: org.phone }}
+          branch={sampleBranch ? { address: sampleBranch.address, phone: sampleBranch.phone } : null}
+          fallbackLogo={settings.restaurant.brand.logoUrl ? resolvePublicFileUrl(settings.restaurant.brand.logoUrl) : null}
+        />
+      )}
+      {tab === 'printer' && (
+        <div className="pr-page">
+          <div>
+            <h2 className="ss-h">{dict.sales.printer.title}</h2>
+            <p className="ss-hint">{dict.sales.printer.hint}</p>
+          </div>
+          <BranchPrinterForm branches={branches.map((b) => ({ id: String(b._id), name: b.name, printer: cleanBranchDefaults(b.printer) }))} />
+          <PrinterSetup branch={{}} shopWidth={settings.receipt.paperWidth} />
+        </div>
       )}
       {tab === 'sale' && <SaleRulesForm initial={saleRulesOf(settings.sale)} />}
       {tab === 'label' && (

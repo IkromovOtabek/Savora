@@ -41,7 +41,7 @@ import { parkedCartSchema, IParkedCart } from './models/tenant/ParkedCart';
 import { igConversationSchema, IIgConversation } from './models/tenant/IgConversation';
 import { igMessageSchema, IIgMessage } from './models/tenant/IgMessage';
 
-const TENANT_MODELS_VERSION = 32;
+const TENANT_MODELS_VERSION = 33;
 
 type TenantModelsMap = Map<string, ReturnType<typeof registerModels>>;
 const globalForTenant = global as unknown as { _savdoproTenantCache?: TenantModelsMap };

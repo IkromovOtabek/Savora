@@ -9,6 +9,8 @@ import { saleIkpuList } from '@/lib/receiptIkpu';
 import { markingLabel } from '@/lib/gs1';
 import PrintReceiptButton from '@/components/tenant/PrintReceiptButton';
 import ReceiptPaper from '@/components/tenant/ReceiptPaper';
+import { buildReceiptView } from '@/lib/receipt/view';
+import { receiptPageContext } from '@/lib/receipt/context';
 import { getDict } from '@/lib/i18n/server';
 import '@/components/tenant/styles/sales.css';
 
@@ -31,11 +33,11 @@ export default async function PublicReceiptPage({ params }: { params: Promise<{ 
   const org = await Organization.findById(ref.orgId).select('name phone dbName').lean();
   if (!org) notFound();
 
-  const { Sale, ShopSettings, User, Product } = await getTenantModels(org.dbName);
+  const { Sale, ShopSettings, User, Product, Branch } = await getTenantModels(org.dbName);
   const [sales, settings] = await Promise.all([
     // Proyeksiya: tannarx, mijoz telefoni va ichki maydonlar umuman o'qilmaydi (productId — faqat serverda MXIK uchun)
     Sale.find({ checkoutId: ref.checkoutId, status: { $ne: 'cancelled' } })
-      .select('-_id saleNo createdAt soldBy seller roundingAdjustment tableNumber forTableNumber paymentType bankName bankParts totalAmount paidAmount remainingAmount installmentMonths downPayment installmentStartAt payDay installmentAmounts dueDate discount listTotal productId productSnapshot.name productSnapshot.imei productSnapshot.saleQuantity productSnapshot.unit productSnapshot.ikpu markingCodes customerSnapshot.fullName payments.amount payments.paidAt payments.note payments.method')
+      .select('-_id saleNo createdAt soldBy seller roundingAdjustment tableNumber forTableNumber paymentType bankName bankParts totalAmount paidAmount remainingAmount installmentMonths downPayment installmentStartAt payDay installmentAmounts dueDate discount listTotal productId productSnapshot.name productSnapshot.imei productSnapshot.saleQuantity productSnapshot.unit productSnapshot.ikpu markingCodes customerSnapshot.fullName payments.amount payments.paidAt payments.note payments.method returns.kind returns.qty returns.amount returns.refundAmount branchId')
       .sort({ saleNo: 1 }).limit(100).lean(),
     getShopSettings(ShopSettings),
   ]);
@@ -68,14 +70,21 @@ export default async function PublicReceiptPage({ params }: { params: Promise<{ 
     markingCodes: s.markingCodes?.map(markingLabel),
     customerSnapshot: s.customerSnapshot?.fullName ? { fullName: s.customerSnapshot.fullName, phone: '' } : undefined,
     payments: (s.payments ?? []).map((x) => ({ amount: x.amount, paidAt: x.paidAt, note: x.note, method: x.method })),
+    // Qisman qaytarish — chekda alohida qator (summalar mos kelsin); sabab va kim qilgani ochiq chekka tushmaydi
+    returns: s.returns?.map((r) => ({ kind: r.kind, qty: r.qty, amount: r.amount, refundAmount: r.refundAmount, debtReduced: 0, returnedAt: new Date(0), by: '' })),
   }));
+  // Shablon: filial manzili/telefoni va logo (printer sozlamasi ochiq chekka kerak emas)
+  const ctx = await receiptPageContext(Branch, settings, sales[0].branchId);
+  const view = buildReceiptView({
+    sales: await withSellerNames(User, safe), org: { name: org.name, phone: org.phone }, branch: ctx.branch, receipt: settings.receipt, d, publicView: true, logoUrl: ctx.logoUrl,
+  });
 
   return (
     <main className="sl-receipt-wrap" style={{ padding: '24px 16px' }}>
       <div className="sl-receipt-bar no-print" style={{ justifyContent: 'flex-end' }}>
         <PrintReceiptButton defaultWidth={settings.receipt.paperWidth} />
       </div>
-      <ReceiptPaper sales={await withSellerNames(User, safe)} org={{ name: org.name, phone: org.phone }} receipt={settings.receipt} d={d} publicView />
+      <ReceiptPaper view={view} />
     </main>
   );
 }
