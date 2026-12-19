@@ -1,6 +1,7 @@
 import { Schema } from 'mongoose';
 import type { RestaurantSettings } from '../../restaurant/types';
 import { LABEL_FIELDS, LABEL_LIMITS, LABEL_TEXT_SIZES, type StoredLabelSettings } from '../../labels/settings';
+import { ROUNDING_MODES, ROUNDING_STEPS, type StoredSaleRules } from '../../sales/saleRules';
 
 /**
  * Do'kon sozlamalari (BILLZ: "Sozlamalar") — do'konda bitta hujjat (key: 'main').
@@ -57,6 +58,11 @@ export interface IShopSettings {
     autoPublish?: boolean;
     note?: string;
   };
+  /**
+   * Sotuv qoidalari (lib/sales/saleRules): chek jamini yaxlitlash, narxni erkin o'zgartirish, tannarxdan arzon
+   * sotish taqiqi, minus qoldiq. Yo'q — sukut (avvalgi xulq).
+   */
+  sale?: StoredSaleRules;
   /** Barkod yorlig'i (lib/labels): o'lcham, maydonlar, nusxa, qo'shilgach avto-chop etish. Yo'q — biznes turiga qarab sukut */
   label?: StoredLabelSettings;
   /**
@@ -127,6 +133,13 @@ export const shopSettingsSchema = new Schema<IShopSettings>(
     ecom: {
       autoPublish: { type: Boolean },
       note: { type: String, trim: true, maxlength: 300 },
+    },
+    sale: {
+      roundingStep: { type: Number, enum: ROUNDING_STEPS },
+      roundingMode: { type: String, enum: ROUNDING_MODES },
+      allowPriceChange: { type: Boolean },
+      forbidBelowCost: { type: Boolean },
+      allowNegativeStock: { type: Boolean },
     },
     label: {
       width: { type: Number, min: LABEL_LIMITS.minW, max: LABEL_LIMITS.maxW },

@@ -48,10 +48,11 @@ export function staffName(names: StaffNames | null | undefined, login?: string |
  * Chek uchun: `soldBy` (login) → sotuvchining ismi. Faqat chekdagi loginlar o'qiladi.
  * Bazadagi Sale o'zgarmaydi — faqat ko'rsatiladigan nusxa.
  */
-export async function withSellerNames<T extends { soldBy?: string | null }>(User: Model<IUser>, sales: T[]): Promise<T[]> {
-  const logins = [...new Set(sales.map((s) => s.soldBy).filter((x): x is string => !!x))];
+export async function withSellerNames<T extends { soldBy?: string | null; seller?: string | null }>(User: Model<IUser>, sales: T[]): Promise<T[]> {
+  const logins = [...new Set(sales.flatMap((s) => [s.soldBy, s.seller]).filter((x): x is string => !!x))];
   if (!logins.length) return sales;
   const users = await User.find({ username: { $in: logins } }).select('username fullName').lean();
   const byLogin = new Map(users.map((u) => [u.username, displayNameOf(u)]));
-  return sales.map((s) => (s.soldBy && byLogin.has(s.soldBy) ? { ...s, soldBy: byLogin.get(s.soldBy)! } : s));
+  const name = (l?: string | null) => (l && byLogin.has(l) ? byLogin.get(l)! : l);
+  return sales.map((s) => ({ ...s, soldBy: name(s.soldBy), ...(s.seller ? { seller: name(s.seller) } : {}) }));
 }

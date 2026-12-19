@@ -214,6 +214,7 @@ export default async function ProductDetailPage({
               ? <span>IMEI <span className="st-pill st-pill--transferred st-pill--plain">{t.imeiMissing}</span></span>
               : showImei && product.imei && <span>IMEI <code className="st-mono">{product.imei}</code></span>}
             {!showImei && product.barcode && <span>{t.code} <code className="st-mono">{product.barcode}</code></span>}
+            {(product.barcodes?.length ?? 0) > 0 && <span>{t.barcodes} <code className="st-mono">{product.barcodes!.join(', ')}</code></span>}
           </div>
           <div className="st-hero-price ux-z">
             {salePrice > 0 ? (
@@ -331,6 +332,7 @@ export default async function ProductDetailPage({
             imei: product.imei,
             imeiPending: imeiPending || undefined,
             barcode: product.barcode ?? '',
+            barcodes: product.barcodes ?? [],
             color: product.color ?? '',
             branchId: String(product.branchId),
             notes: product.notes ?? '',

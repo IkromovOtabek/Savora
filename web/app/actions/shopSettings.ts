@@ -9,6 +9,7 @@ import { recordAudit } from '@/lib/audit';
 import { formToObject, parseInput, zText } from '@/lib/validation';
 import { getDict } from '@/lib/i18n/server';
 import { markingModeOf } from '@/lib/marking';
+import { isRoundingStep } from '@/lib/sales/saleRules';
 
 type State = { error?: string; success?: string } | null;
 
@@ -116,6 +117,38 @@ export async function saveMarkingSettingsAction(_prev: State, formData: FormData
   await recordAudit(user, {
     action: 'settings.marking', entity: 'branch',
     summary: `Markirovka: ${markingMode === 'require' ? 'majburiy' : 'ogohlantirish'}`,
+  });
+  revalidatePath('/app/settings');
+  revalidatePath('/app/pos');
+  return { success: t.saved };
+}
+
+/**
+ * Sotuv qoidalari (lib/sales/saleRules): chek jamini yaxlitlash, narxni o'zgartirish, tannarxdan arzon sotish
+ * taqiqi, minus qoldiq. Faqat do'kon egasi. Sotuv yadrosi har sotuvda shu qiymatni o'qiydi.
+ */
+export async function saveSaleRulesAction(_prev: State, formData: FormData): Promise<State> {
+  const { user, ShopSettings } = await getTenantAdminSession();
+  const t = (await getDict()).sales.rules;
+  const step = Number(formData.get('roundingStep') ?? 0);
+  if (!isRoundingStep(step)) return { error: t.failed };
+  const value = {
+    roundingStep: step,
+    roundingMode: formData.get('roundingMode') === 'nearest' ? 'nearest' : 'down',
+    allowPriceChange: formData.get('allowPriceChange') === '1',
+    forbidBelowCost: formData.get('forbidBelowCost') === '1',
+    allowNegativeStock: formData.get('allowNegativeStock') === '1',
+  };
+  try {
+    await saveShopSettingsPart(ShopSettings, 'sale', value, user.username);
+  } catch {
+    return { error: t.failed };
+  }
+  const onOff = (v: boolean) => (v ? 'yoqiq' : "o'chiq");
+  await recordAudit(user, {
+    action: 'settings.saleRules', entity: 'branch',
+    summary: `Sotuv qoidalari: yaxlitlash ${step ? `${step} so'm (${value.roundingMode === 'nearest' ? 'eng yaqiniga' : 'pastga'})` : "yo'q"}, `
+      + `narxni o'zgartirish ${onOff(value.allowPriceChange)}, tannarxdan arzon taqiq ${onOff(value.forbidBelowCost)}, minus qoldiq ${onOff(value.allowNegativeStock)}`,
   });
   revalidatePath('/app/settings');
   revalidatePath('/app/pos');

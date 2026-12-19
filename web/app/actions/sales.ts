@@ -36,6 +36,7 @@ import { escapeRegExp } from '@/lib/security';
 import { scanVariants } from '@/lib/scanCode';
 import { splitSale } from '@/lib/saleSplit';
 import { newCheckoutId } from '@/lib/receiptLink';
+import { getSaleRules } from '@/lib/shopSettings';
 import type { IProduct } from '@/lib/models/tenant/Product';
 
 /** Tez sotuvda bir martada eng ko'p qator (savatcha) — haddan katta so'rovdan himoya */
@@ -152,6 +153,7 @@ export async function lookupProductByScan(code: string): Promise<ScannedProduct 
     status: 'in_stock',
     $or: [
       { barcode: { $in: [trimmed, ...variants] } },
+      { barcodes: { $in: [trimmed, ...variants] } },
       { imei: { $in: upper } },
       { productId: { $in: upper } },
     ],
@@ -186,12 +188,17 @@ export async function quickSaleBatchAction(items: QuickSaleLine[]): Promise<Stat
   const lines = parsed.data;
 
   // Tovarlar (filial doirasi, omborda, miqdor) va narx — lib/sales/createSales (barcha sotuv yo'llari bilan bir yadro)
-  const loaded = await loadSaleLines({ Product }, user, lines.map((l) => ({ productId: l.productId, qty: l.qty })));
+  const rules = await getSaleRules(ShopSettings);
+  const loaded = await loadSaleLines({ Product }, user, lines.map((l) => ({ productId: l.productId, qty: l.qty })), rules);
   if (!loaded.ok) return { error: saleCoreErrorText(loaded.error.code === 'onlyNLeft' ? { code: 'notEnoughStock', name: loaded.error.name } : loaded.error, d) };
   const priced = [];
   for (const [i, pl] of loaded.lines.entries()) {
     const unit = lines[i].salePrice > 0 ? lines[i].salePrice : pl.product.salePrice;
     if (!unit || unit <= 0) return { error: tr(m.enterPriceFor, { name: pl.product.name }) };
+    // Do'kon qoidasi: sotuvda narxni o'zgartirish o'chiq — katalog narxi bor tovarga boshqa narx yo'q
+    if (!rules.allowPriceChange && pl.product.salePrice > 0 && unit !== pl.product.salePrice) {
+      return { error: saleCoreErrorText({ code: 'priceChangeOff', name: pl.product.name }, d) };
+    }
     const total = priceTimesQty(unit, pl.qty);
     // Ro'yxat narxidan arzon — sale.discount, qimmat — sale.editPrice (web/mobil bilan bir qoida)
     const right = await missingPriceRight(pl.listTotal, total, pl.product.salePrice > 0, (k) => userCan(user, k));
@@ -206,7 +213,7 @@ export async function quickSaleBatchAction(items: QuickSaleLine[]): Promise<Stat
 
   const written = await writeSales({ Product, Sale }, user, {
     lines: priced.map((p, i) => ({ ...p, parts: [{ method: 'cash' as const, amount: p.total }], soldUnitPrice: p.unit, marking: marking.lines[i] })),
-    terms: t.terms, customer: null,
+    terms: t.terms, customer: null, rules,
     productSet: { soldPaymentType: 'cash' },
     stockDetail: (l) => `${qtyLabel(l.qty, l.product.unit)} · ${l.total.toLocaleString('uz-UZ')} so'm`,
   });
@@ -299,7 +306,8 @@ export async function createSaleAction(_prev: State, formData: FormData): Promis
   }
 
   // Tovarlar (filial doirasi, omborda, miqdor) — lib/sales/createSales (mobil bilan bir yadro)
-  const loaded = await loadSaleLines({ Product }, user, lines);
+  const rules = await getSaleRules(ShopSettings);
+  const loaded = await loadSaleLines({ Product }, user, lines, rules);
   if (!loaded.ok) return { error: saleCoreErrorText(loaded.error, d) };
   const prepared = loaded.lines;
   // Ko'p tovarda jami narxlarga mutanosib bo'linadi — har birining narxi bo'lishi kerak
@@ -310,6 +318,8 @@ export async function createSaleAction(_prev: State, formData: FormData): Promis
   const listTotal = prepared.reduce((s, p) => s + p.listTotal, 0);
   const priced = prepared.every((p) => p.product.salePrice > 0);
   // Ro'yxat narxidan arzon — sale.discount, qimmat — sale.editPrice (lib/sales/terms — mobil bilan bir qoida)
+  // Do'kon qoidasi: narxni o'zgartirish o'chiq — jami ro'yxat narxidan oshmaydi (arzonroq — chegirma huquqi bilan)
+  if (!rules.allowPriceChange && priced && totalAmount > listTotal) return { error: saleCoreErrorText({ code: 'priceChangeOff' }, d) };
   const right = await missingPriceRight(listTotal, totalAmount, priced, (k) => userCan(user, k));
   if (right) return permissionDeniedError(right);
 
@@ -339,7 +349,7 @@ export async function createSaleAction(_prev: State, formData: FormData): Promis
   const checkoutId = multi ? newCheckoutId() : undefined;
   const written = await writeSales({ Product, Sale }, user, {
     lines: prepared.map((p, i) => ({ ...p, total: split[i].total, parts: [{ method: 'cash' as const, amount: split[i].paid }], bankParts: split[i].bankParts, marking: marking.lines[i] })),
-    terms: t.terms, customer: cust.customer, checkoutId, notes, photoUrl,
+    terms: t.terms, customer: cust.customer, checkoutId, notes, photoUrl, rules,
   });
   if (!written.ok) return { error: 'error' in written ? saleCoreErrorText(written.error, d) : m.saleFailed };
   const results = written.sales;

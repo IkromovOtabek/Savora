@@ -35,7 +35,7 @@ vi.mock('@/lib/tenantDb', () => ({
 vi.mock('@/lib/stock', () => ({ reserveStock, releaseStock }));
 vi.mock('@/lib/sales', async (orig) => ({ ...(await orig<typeof import('@/lib/sales')>()), generateSaleNo: async () => 'S-0001' }));
 vi.mock('@/lib/audit', () => ({ recordAudit: vi.fn(async () => {}) }));
-vi.mock('@/lib/shopSettings', () => ({ getShopSettings: async () => ({ stock: {} }) }));
+vi.mock('@/lib/shopSettings', async () => ({ getShopSettings: async () => ({ stock: {} }), getSaleRules: async () => (await import('@/lib/sales/saleRules')).DEFAULT_SALE_RULES }));
 vi.mock('@/lib/onboarding', () => ({ markOnboardingStep: vi.fn(async () => {}) }));
 vi.mock('@/lib/shopNotify', () => ({ notifyNewSale: vi.fn(async () => {}), salePayLabel: () => 'naqd' }));
 vi.mock('@/lib/daftarOps', () => ({ findCustomerByPhone: async () => null }));

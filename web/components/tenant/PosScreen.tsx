@@ -19,6 +19,10 @@ import { topCategoryChips, type CategoryItem } from '@/lib/productCatalog';
 import { isExpiredOn, isMarkingCode, localDateKey, parseGs1, type Gs1Code } from '@/lib/gs1';
 import { markingNeed, markingShortfall, productMatchesGtin, type MarkingMode } from '@/lib/marking';
 import { codeMatches } from '@/lib/scanCode';
+import { roundTotal, type SaleRules } from '@/lib/sales/saleRules';
+import type { SellerOption } from '@/lib/sales/seller';
+import { deleteParkedCartAction, listParkedCartsAction, parkCartAction, restoreParkedCartAction, type ParkedCartView } from '@/app/actions/parkedCarts';
+import { PARKED_CART_TTL_DAYS } from '@/lib/models/tenant/ParkedCart';
 import './styles/pos.css';
 
 export interface PosProduct {
@@ -59,8 +63,10 @@ interface Check {
   customerName: string;
   customerPhone: string;
   note: string;
+  /** Sotuvchi logini (bo'sh — kassirning o'zi) */
+  seller?: string;
 }
-type Panel = 'customer' | 'discount' | 'more' | null;
+type Panel = 'customer' | 'discount' | 'more' | 'seller' | 'parked' | 'keys' | null;
 
 /** Tovar to'rida birdaniga chiziladigan kartochkalar ("Yana ko'rsatish" bilan ko'payadi) */
 const GRID_PAGE = 120;
@@ -71,7 +77,7 @@ const GUN_KEY = 'savora_pos_scanner';
 const QUICK_METHODS: { m: PayMethod; glyph?: string }[] = [{ m: 'cash' }, { m: 'uzcard', glyph: 'U' }, { m: 'humo', glyph: 'H' }];
 
 function emptyCheck(no: number): Check {
-  return { id: `${Date.now()}-${no}`, no, at: Date.now(), lines: [], wholesale: false, discountKind: 'percent', discountValue: '', customerName: '', customerPhone: '', note: '' };
+  return { id: `${Date.now()}-${no}`, no, at: Date.now(), lines: [], wholesale: false, discountKind: 'percent', discountValue: '', customerName: '', customerPhone: '', note: '', seller: '' };
 }
 
 function readJson<T>(key: string): T | null {
@@ -114,8 +120,15 @@ function Thumb({ p, small }: { p: PosProduct; small?: boolean }) {
   return <span className={cls} style={{ '--pos-hue': h } as React.CSSProperties} aria-hidden="true">{letters}</span>;
 }
 
-export default function PosScreen({ products, categories = [], canDiscount, canEditPrice, noShift, storageKey, shopName, canInstallment = false, markingMode = 'warn' }: {
+export default function PosScreen({
+  products, categories = [], canDiscount, canEditPrice, noShift, storageKey, shopName, canInstallment = false, markingMode = 'warn',
+  rules, sellers = [],
+}: {
   products: PosProduct[];
+  /** Do'kon sotuv qoidalari: chek jamini yaxlitlash, minus qoldiq (server ham shu qoida bilan qayta hisoblaydi) */
+  rules: Pick<SaleRules, 'roundingStep' | 'roundingMode' | 'allowNegativeStock'>;
+  /** Sotuvchini tanlash (kassirdan boshqa xodim) — 1 tadan ko'p bo'lsa ko'rinadi */
+  sellers?: SellerOption[];
   /** Do'kon sozlamasi: warn — kodsiz ham sotiladi (ogohlantirish), require — kod skanerlanmaguncha to'lov yo'q */
   markingMode?: MarkingMode;
   /** «Nasiya» moduli — naqd yetmaganda qoldiqni nasiyaga o'tkazish (bitta tovarda) */
@@ -144,6 +157,10 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [note, setNote] = useState('');
+  const [seller, setSeller] = useState('');
+  // Kechiktirilgan savatchalar (serverda; app/actions/parkedCarts.ts)
+  const [parked, setParked] = useState<ParkedCartView[]>([]);
+  const [parkBusy, setParkBusy] = useState(false);
   // Ochiq cheklar: faol chekning joriy holati yuqoridagi state'larda, qolganlari shu ro'yxatda
   const [checks, setChecks] = useState<Check[]>([]);
   const [activeId, setActiveId] = useState('');
@@ -158,11 +175,12 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
   const searchRef = useRef<HTMLInputElement>(null);
   const customerRef = useRef<HTMLInputElement>(null);
   const discountRef = useRef<HTMLInputElement>(null);
+  const sellerRef = useRef<HTMLSelectElement>(null);
   const favKey = `${storageKey}:favs`;
 
   const loadCheck = useCallback((c: Check) => {
     setCart(c.lines); setWholesale(c.wholesale); setDiscountKind(c.discountKind); setDiscountValue(c.discountValue);
-    setCustomerName(c.customerName); setCustomerPhone(c.customerPhone); setNote(c.note); setSel(-1);
+    setCustomerName(c.customerName); setCustomerPhone(c.customerPhone); setNote(c.note); setSeller(c.seller ?? ''); setSel(-1);
   }, []);
 
   useEffect(() => {
@@ -176,13 +194,25 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
   const [gun, setGun] = useState(false);
   useEffect(() => { try { setGun(localStorage.getItem(GUN_KEY) === '1'); } catch { /* xotira yo'q */ } }, []);
   useEffect(() => { searchRef.current?.focus(); }, []);
+  useEffect(() => {
+    let live = true;
+    void listParkedCartsAction().then((r) => { if (live && r.ok) setParked(r.data); }).catch(() => { /* tarmoq — ro'yxat bo'sh qoladi */ });
+    return () => { live = false; };
+  }, []);
+
+  const allowNegative = rules.allowNegativeStock;
+  /** Qatorga ko'pi bilan: sanaladigan — qoldiq (minus qoldiqda cheklovsiz), yagona dona — 1 */
+  const maxQty = useCallback((p: PosProduct | undefined) => (p?.tracked ? (allowNegative ? Number.POSITIVE_INFINITY : p.available) : 1), [allowNegative]);
+  /** Savatchaga birinchi qo'shilganda: kasrli birlikda qoldiq 1 dan kam bo'lishi mumkin (0,4 kg) — boricha */
+  const firstQty = useCallback((p: PosProduct) => (p.tracked && !allowNegative ? Math.min(1, p.available) : 1), [allowNegative]);
+  const sellerName = useMemo(() => new Map(sellers.map((x) => [x.login, x.name])), [sellers]);
 
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
   // Faol chek joriy holati bilan — tablar, saqlash va almashtirish shu ro'yxatdan
   const allChecks = useMemo(() => checks.map((c) => (c.id === activeId
-    ? { ...c, lines: cart, wholesale, discountKind, discountValue, customerName, customerPhone, note }
-    : c)), [checks, activeId, cart, wholesale, discountKind, discountValue, customerName, customerPhone, note]);
+    ? { ...c, lines: cart, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller }
+    : c)), [checks, activeId, cart, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller]);
   const activeNo = allChecks.find((c) => c.id === activeId)?.no ?? 1;
 
   // Har o'zgarishda qurilmaga yoziladi — sahifa yangilansa ham cheklar yo'qolmaydi
@@ -236,7 +266,10 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
 
   const subtotal = rows.reduce((s, r) => s + r.total, 0);
   const discount = canDiscount ? discountAmount(subtotal, { kind: discountKind, value: Number(discountValue) || 0 }) : 0;
-  const total = subtotal - discount;
+  // Chek jamini yaxlitlash (do'kon qoidasi) — server ham aynan shunday hisoblaydi (lib/sales/saleRules)
+  const preRound = subtotal - discount;
+  const rounded = roundTotal(preRound, rules);
+  const total = rounded.total;
   const missingPrice = rows.some((r) => r.unit <= 0 || r.badQty);
   // Yetishmagan markirovka kodlari: majburiy rejimda to'lov yopiq, aks holda ogohlantirish
   const markMissing = rows.reduce((s, r) => s + r.missing, 0);
@@ -247,20 +280,20 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
     setCart((prev) => {
       const i = prev.findIndex((l) => l.id === p.id);
       if (i >= 0) {
-        if (!p.tracked || prev[i].qty >= p.available) return prev; // dona mahsulot — bitta, qoldiqdan oshmaydi
+        const max = maxQty(p);
+        if (!p.tracked || prev[i].qty >= max) return prev; // dona mahsulot — bitta, qoldiqdan oshmaydi (minus qoldiqda — oshadi)
         const next = [...prev];
-        next[i] = { ...next[i], qty: Math.min(p.available, addQty(next[i].qty, 1)), qtyText: undefined };
+        next[i] = { ...next[i], qty: Math.min(max, addQty(next[i].qty, 1)), qtyText: undefined };
         setSel(i);
         return next;
       }
-      if (p.tracked && p.available <= 0) return prev;
+      if (p.tracked && p.available <= 0 && !allowNegative) return prev;
       setSel(prev.length);
-      // Kasrli birlikda qoldiq 1 dan kam bo'lishi mumkin (0,4 kg) — boricha
-      return [...prev, { id: p.id, qty: p.tracked ? Math.min(1, p.available) : 1, price: '' }];
+      return [...prev, { id: p.id, qty: firstQty(p), price: '' }];
     });
     setQuery('');
     setHit(0);
-  }, []);
+  }, [maxQty, firstQty, allowNegative]);
 
   /**
    * Markirovka kodi (GS1 DataMatrix): GTIN bo'yicha tovar topiladi, kod qatorga bog'lanadi — avval kodsiz donalarga,
@@ -280,7 +313,7 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
     const mark: CartMark = { code: c.normalized, key: c.key, serial: c.serial };
     const i = cart.findIndex((l) => l.id === p.id);
     if (i < 0) {
-      setCart([...cart, { id: p.id, qty: p.tracked ? Math.min(1, p.available) : 1, price: '', marks: [mark] }]);
+      setCart([...cart, { id: p.id, qty: firstQty(p), price: '', marks: [mark] }]);
       setSel(cart.length);
       return;
     }
@@ -290,13 +323,13 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
     if (marks.length < markingNeed(l.qty, p.unit)) {
       next[i] = { ...l, marks: [...marks, mark] };
     } else {
-      const max = p.tracked ? p.available : 1;
+      const max = maxQty(p);
       if (l.qty >= max || isFractionalUnit(p.unit)) { toast(tr(k.markNoStock, { name: p.name }), 'error'); return; }
       next[i] = { ...l, qty: Math.min(max, addQty(l.qty, 1)), qtyText: undefined, marks: [...marks, mark] };
     }
     setCart(next);
     setSel(i);
-  }, [products, cart, markingMode, k.markNoProduct, k.markDup, k.markExpired, k.markExpiredConfirm, k.markNoStock]);
+  }, [products, cart, markingMode, maxQty, firstQty, k.markNoProduct, k.markDup, k.markExpired, k.markExpiredConfirm, k.markNoStock]);
 
   /**
    * GS1 kod: markirovka kodi (seriyali) — addMarked; seriyasiz GS1 (qutidagi GS1-128) — GTIN bo'yicha oddiy qo'shish.
@@ -334,7 +367,7 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
     setCart((prev) => prev.flatMap((l, idx) => {
       if (idx !== i) return [l];
       const p = byId.get(l.id);
-      const max = p?.tracked ? p.available : 1;
+      const max = maxQty(p);
       const qty = Math.min(max, addQty(l.qty, delta));
       if (qty <= 0) return [];
       // Miqdor kamaysa — oxirgi skanerlangan kodlar ham olib tashlanadi (kod soni donadan oshmaydi)
@@ -342,7 +375,7 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
       const marks = l.marks && l.marks.length > need ? l.marks.slice(0, need) : l.marks;
       return [{ ...l, qty, qtyText: undefined, marks }];
     }));
-  }, [byId]);
+  }, [byId, maxQty]);
 
   /** Kasrli birlikda miqdorni qo'lda kiritish: yaroqli bo'lsa qoldiqqacha cheklanadi */
   const typeQty = useCallback((i: number, text: string) => {
@@ -350,9 +383,9 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
       if (idx !== i) return l;
       const p = byId.get(l.id);
       const n = parseQty(text, p?.unit);
-      return n === null ? { ...l, qtyText: text } : { ...l, qty: Math.min(p?.available ?? n, n), qtyText: text };
+      return n === null ? { ...l, qtyText: text } : { ...l, qty: Math.min(p ? maxQty(p) : n, n), qtyText: text };
     }));
-  }, [byId]);
+  }, [byId, maxQty]);
 
   const removeLine = useCallback((i: number) => {
     setCart((prev) => prev.filter((_, idx) => idx !== i));
@@ -361,7 +394,7 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
 
   const resetSale = useCallback(() => {
     setCart([]); setSel(-1); setDiscountValue(''); setDiscountKind('percent');
-    setCustomerName(''); setCustomerPhone(''); setNote(''); setWholesale(false);
+    setCustomerName(''); setCustomerPhone(''); setNote(''); setWholesale(false); setSeller('');
   }, []);
 
   const clearCart = useCallback(() => {
@@ -427,6 +460,7 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
         customerName: customerName.trim() || undefined,
         customerPhone: customerPhone.trim() || undefined,
         note: note.trim() || undefined,
+        seller: seller || undefined,
         payment,
       });
       if (res?.success) {
@@ -441,7 +475,74 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
         toast(res.error, 'error');
       }
     });
-  }, [cart.length, pending, missingPrice, markBlocked, activeId, rows, wholesale, discountKind, discountValue, canDiscount, canEditPrice, customerName, customerPhone, note, allChecks.length, dropCheck, resetSale, router]);
+  }, [cart.length, pending, missingPrice, markBlocked, activeId, rows, wholesale, discountKind, discountValue, canDiscount, canEditPrice, customerName, customerPhone, note, seller, allChecks.length, dropCheck, resetSale, router]);
+
+  // ── Kechiktirish (serverda; ombor band qilinmaydi) ──
+  const parkCart = useCallback(async () => {
+    if (!rows.length || parkBusy || pending) return;
+    setParkBusy(true);
+    try {
+      const r = await parkCartAction({
+        lines: rows.map((r) => ({ productId: r.p.id, qty: r.line.qty, ...(Number(r.line.price) > 0 ? { price: Number(r.line.price) } : {}) })),
+        wholesale, discountKind, discountValue: Number(discountValue) || 0,
+        customerName: customerName.trim() || undefined, customerPhone: customerPhone.trim() || undefined,
+        note: note.trim() || undefined, seller: seller || undefined, total,
+      });
+      if (!r.ok) { toast(r.error, 'error'); return; }
+      setParked((list) => [r.data, ...list]);
+      resetSale();
+      setPanel(null);
+      toast(k.parkedSaved, 'success');
+      searchRef.current?.focus();
+    } catch {
+      toast(d.sales.rules.parkFailed, 'error');
+    } finally { setParkBusy(false); }
+  }, [rows, parkBusy, pending, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller, total, resetSale, k.parkedSaved, d.sales.rules.parkFailed]);
+
+  /** Tiklash: joriy savatcha bo'sh — shu chekka, aks holda yangi chekka (cheklar to'lsa — xato) */
+  const restoreParked = useCallback(async (id: string) => {
+    if (parkBusy) return;
+    if (cart.length && allChecks.length >= MAX_CHECKS) { toast(tr(d.sales.rules.checksFull, { n: MAX_CHECKS }), 'error'); return; }
+    setParkBusy(true);
+    try {
+      const r = await restoreParkedCartAction(id);
+      setParked((list) => list.filter((x) => x.id !== id));
+      if (!r.ok) { toast(r.error, 'error'); return; }
+      const c = r.data;
+      const lines: CartLine[] = [];
+      let dropped = 0;
+      for (const l of c.lines) {
+        const p = byId.get(l.productId);
+        const max = p ? maxQty(p) : 0;
+        if (!p || max <= 0) { dropped += 1; continue; }
+        lines.push({ id: p.id, qty: Math.min(max, l.qty), price: l.price ? String(l.price) : '' });
+      }
+      const restored: Check = {
+        ...emptyCheck(cart.length ? Math.max(0, ...allChecks.map((x) => x.no)) + 1 : activeNo),
+        lines, wholesale: c.wholesale, discountKind: c.discountKind, discountValue: c.discountValue ? String(c.discountValue) : '',
+        customerName: c.customerName ?? '', customerPhone: c.customerPhone ?? '', note: c.note ?? '',
+        seller: c.seller && sellerName.has(c.seller) ? c.seller : '',
+      };
+      if (cart.length) {
+        setChecks([...allChecks, restored]);
+        setActiveId(restored.id);
+      } else {
+        setChecks(allChecks.map((x) => (x.id === activeId ? { ...restored, id: activeId, no: x.no } : x)));
+      }
+      loadCheck(restored);
+      setPanel(null);
+      toast(dropped ? tr(d.sales.rules.parkedDropped, { n: dropped }) : d.sales.rules.parkedRestored, dropped ? 'error' : 'success');
+      searchRef.current?.focus();
+    } catch {
+      toast(d.sales.rules.parkedGone, 'error');
+    } finally { setParkBusy(false); }
+  }, [parkBusy, cart.length, allChecks, activeId, activeNo, byId, maxQty, sellerName, loadCheck, d.sales.rules]);
+
+  const dropParked = useCallback(async (id: string) => {
+    if (!window.confirm(d.sales.rules.parkedDeleteConfirm)) return;
+    setParked((list) => list.filter((x) => x.id !== id));
+    try { await deleteParkedCartAction(id); } catch { /* keyingi ochilishda ro'yxat qayta o'qiladi */ }
+  }, [d.sales.rules.parkedDeleteConfirm]);
 
   /** «Nasiya / bank krediti»: savatcha va mijoz sotuv formasiga o'tadi — IMEI qayta kiritilmaydi */
   const handOff = useCallback(() => {
@@ -459,10 +560,18 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
 
   const openPanel = useCallback((p: Exclude<Panel, null>) => {
     setPanel(p);
-    requestAnimationFrame(() => (p === 'customer' ? customerRef : p === 'discount' ? discountRef : null)?.current?.focus());
+    requestAnimationFrame(() => {
+      if (p === 'customer') customerRef.current?.focus();
+      else if (p === 'discount') discountRef.current?.focus();
+      else if (p === 'seller') sellerRef.current?.focus();
+    });
   }, []);
 
-  // Klaviatura: / qidiruv · J mijoz · K chegirma · L to'lash · O yangi chek · ↑↓ qator · +/− son · Delete
+  /*
+   * Klaviatura (matn katagida yozilayotganda ishlamaydi; Esc — katakdan chiqish va oynani yopish):
+   * / qidiruv · J mijoz · K chegirma · S sotuvchi · L to'lash · P kechiktirish · R kechiktirilganlar · O yangi chek ·
+   * ↑↓ qator · ←→ yoki +/− miqdor · Delete qatorni o'chirish · ? tugmalar ro'yxati
+   */
   useEffect(() => {
     if (payMethod || done) return; // oyna ochiq — o'z tugmalari bor
     function onKey(e: KeyboardEvent) {
@@ -473,19 +582,23 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
       if (gun && /^[0-9]$/.test(e.key)) { searchRef.current?.focus(); return; }
       const key = e.key.toLowerCase();
       if (key === '/') { e.preventDefault(); searchRef.current?.focus(); }
+      else if (e.key === '?') { e.preventDefault(); setPanel((p) => (p === 'keys' ? null : 'keys')); }
       else if (key === 'j') { e.preventDefault(); openPanel('customer'); }
       else if (key === 'k' && canDiscount) { e.preventDefault(); openPanel('discount'); }
+      else if (key === 's' && sellers.length > 1) { e.preventDefault(); openPanel('seller'); }
       else if (key === 'l') { e.preventDefault(); openPay(); }
+      else if (key === 'p') { e.preventDefault(); void parkCart(); }
+      else if (key === 'r') { e.preventDefault(); setPanel((p) => (p === 'parked' ? null : 'parked')); }
       else if (key === 'o') { e.preventDefault(); addCheck(); }
       else if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(cart.length - 1, s + 1)); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }
-      else if ((e.key === '+' || e.key === '=') && sel >= 0) { e.preventDefault(); changeQty(sel, 1); }
-      else if (e.key === '-' && sel >= 0) { e.preventDefault(); changeQty(sel, -1); }
+      else if ((e.key === '+' || e.key === '=' || e.key === 'ArrowRight') && sel >= 0) { e.preventDefault(); changeQty(sel, 1); }
+      else if ((e.key === '-' || e.key === 'ArrowLeft') && sel >= 0) { e.preventDefault(); changeQty(sel, -1); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && sel >= 0) { e.preventDefault(); removeLine(sel); }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cart.length, sel, canDiscount, openPay, addCheck, openPanel, changeQty, removeLine, payMethod, done, gun]);
+  }, [cart.length, sel, canDiscount, sellers.length, openPay, addCheck, openPanel, changeQty, removeLine, parkCart, payMethod, done, gun]);
 
   function onSearchKey(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { if (searching) { e.preventDefault(); setHit((h) => Math.min(grid.length - 1, h + 1)); } }
@@ -505,6 +618,12 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
 
   const lineDiscounts = allocateDiscount(rows.map((r) => r.total), discount);
   const kbd = (s: string) => <kbd className="pos-kbd" aria-hidden="true">{s}</kbd>;
+  const rk = d.sales.rules;
+  const KEYS: [string, string][] = [
+    ['/', rk.keySearch], ['J', rk.keyCustomer], ...(canDiscount ? [['K', rk.keyDiscount] as [string, string]] : []),
+    ...(sellers.length > 1 ? [['S', rk.keySeller] as [string, string]] : []), ['L', rk.keyPay], ['P', rk.keyHold], ['R', rk.keyParked],
+    ['O', rk.keyNewCheck], ['↑ ↓', k.keyNav], ['← → / + −', k.keyQty], ['Delete', rk.keyRemove], ['Esc', rk.keyClose],
+  ];
   const money = (n: number) => `${fmtMoney(n)} ${d.common.sum}`;
   const methodLabel = (m: PayMethod) => d.sales.payMethods[m];
   const unitLabel = (p: PosProduct) => (p.unit ? d.stock.fields.units[p.unit] : '');
@@ -557,7 +676,7 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
           ) : (
             <ul className="pos-grid" id="pos-grid">
               {grid.map((p, i) => {
-                const out = p.tracked && p.available <= 0;
+                const out = p.tracked && p.available <= 0 && !allowNegative;
                 const fav = favs.has(p.id);
                 const qty = inCart.get(p.id);
                 return (
@@ -602,7 +721,10 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
         <header className="pos-cart-head">
           <div className="pos-cart-title">
             <h1>{k.cart} <span>({rows.length})</span></h1>
-            <small>{customerName.trim() ? `${customerName.trim()}${customerPhone ? ` · ${customerPhone}` : ''}` : shopName}</small>
+            <small>
+              {customerName.trim() ? `${customerName.trim()}${customerPhone ? ` · ${customerPhone}` : ''}` : shopName}
+              {seller ? ` · ${rk.seller}: ${sellerName.get(seller) ?? seller}` : ''}
+            </small>
           </div>
           <div className="pos-head-acts">
             <button type="button" className={`pos-ib${customerName.trim() ? ' is-set' : ''}`} aria-pressed={panel === 'customer'} onClick={() => (panel === 'customer' ? setPanel(null) : openPanel('customer'))} title={`${k.customer} (J)`} aria-label={k.customer}>
@@ -613,8 +735,23 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
                 <Icon name="percent" size={18} />
               </button>
             )}
+            {sellers.length > 1 && (
+              <button type="button" className={`pos-ib${seller ? ' is-set' : ''}`} aria-pressed={panel === 'seller'} onClick={() => (panel === 'seller' ? setPanel(null) : openPanel('seller'))} title={`${rk.seller} (S)`} aria-label={rk.seller}>
+                <Icon name="users" size={18} />
+              </button>
+            )}
+            <button type="button" className="pos-ib" onClick={() => void parkCart()} disabled={!cart.length || parkBusy || pending} title={`${k.park} (P)`} aria-label={k.park}>
+              <Icon name="clock" size={18} />
+            </button>
+            <button type="button" className={`pos-ib pos-ib--count${parked.length ? ' is-set' : ''}`} aria-pressed={panel === 'parked'} onClick={() => setPanel(panel === 'parked' ? null : 'parked')} title={`${k.parked} (R)`} aria-label={tr(rk.parkedCount, { n: parked.length })}>
+              <Icon name="clipboard" size={18} />
+              {parked.length > 0 && <i aria-hidden="true">{parked.length}</i>}
+            </button>
             <button type="button" className={`pos-ib${wholesale || note ? ' is-set' : ''}`} aria-pressed={panel === 'more'} onClick={() => setPanel(panel === 'more' ? null : 'more')} title={k.more} aria-label={k.more}>
               <Icon name="dots" size={18} />
+            </button>
+            <button type="button" className="pos-ib pos-ib--keys" aria-pressed={panel === 'keys'} onClick={() => setPanel(panel === 'keys' ? null : 'keys')} title={`${rk.keysShow} (?)`} aria-label={rk.keysShow}>
+              ?
             </button>
             <button type="button" className="pos-ib pos-ib--danger" onClick={clearCart} disabled={!cart.length} title={k.clear} aria-label={k.clear}>
               <Icon name="trash" size={18} />
@@ -644,7 +781,48 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
         </div>
 
         {panel && (
-          <div className="pos-pop" role="region" aria-label={panel === 'customer' ? k.customer : panel === 'discount' ? k.discount : k.more}>
+          <div className="pos-pop" role="region" aria-label={{ customer: k.customer, discount: k.discount, more: k.more, seller: rk.seller, parked: k.parked, keys: rk.keysShow }[panel]}>
+            {panel === 'seller' && (
+              <>
+                <label className="pos-label" htmlFor="pos-seller">{rk.seller} {kbd('S')}</label>
+                <select id="pos-seller" ref={sellerRef} className="input" value={seller} onChange={(e) => setSeller(e.target.value)}>
+                  <option value="">{rk.sellerSelf}</option>
+                  {sellers.map((x) => <option key={x.login} value={x.login}>{x.name}</option>)}
+                </select>
+                <p className="pos-muted pos-small">{rk.sellerHint}</p>
+              </>
+            )}
+            {panel === 'parked' && (
+              <>
+                <span className="pos-label">{k.parked} {kbd('R')}</span>
+                {parked.length === 0 ? (
+                  <p className="pos-muted">{k.parkedEmpty}</p>
+                ) : (
+                  <ul className="pos-parked">
+                    {parked.map((c) => (
+                      <li key={c.id}>
+                        <button type="button" className="pos-parked-open" onClick={() => void restoreParked(c.id)} disabled={parkBusy}>
+                          <b>{c.customerName || new Date(c.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</b>
+                          <small>{tr(k.parkedMeta, { n: c.lines.length, sum: fmtMoney(c.total) })}{c.note ? ` · ${c.note}` : ''}</small>
+                        </button>
+                        <button type="button" className="pos-check-x" onClick={() => void dropParked(c.id)} aria-label={k.remove} title={k.remove}>
+                          <Icon name="close" size={12} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="pos-muted pos-small">{tr(rk.parkServer, { days: PARKED_CART_TTL_DAYS })}</p>
+              </>
+            )}
+            {panel === 'keys' && (
+              <>
+                <span className="pos-label">{rk.keysShow}</span>
+                <dl className="pos-keys">
+                  {KEYS.map(([key, label]) => (<div key={key}><dt>{kbd(key)}</dt><dd>{label}</dd></div>))}
+                </dl>
+              </>
+            )}
             {panel === 'customer' && (
               <>
                 <label className="pos-label" htmlFor="pos-customer">{k.customer} {kbd('J')}</label>
@@ -761,7 +939,7 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
                         ) : (
                           <span aria-live="polite">{r.line.qty}</span>
                         )}
-                        <button type="button" onClick={() => changeQty(i, 1)} aria-label={k.qtyInc} disabled={!r.p.tracked || r.line.qty >= r.p.available}>+</button>
+                        <button type="button" onClick={() => changeQty(i, 1)} aria-label={k.qtyInc} disabled={!r.p.tracked || r.line.qty >= maxQty(r.p)}>+</button>
                         {r.fractional && <small className="pos-qty-unit">{unitLabel(r.p)}</small>}
                       </div>
                       {(r.needsPrice || canEditPrice) && (
@@ -786,13 +964,16 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
         </div>
 
         <footer className="pos-foot">
-          {(discount > 0 || markMissing > 0) && (
+          {(discount > 0 || rounded.adjustment !== 0 || markMissing > 0) && (
             <div className="pos-foot-sums">
+              {(discount > 0 || rounded.adjustment !== 0) && (
+                <div className="pos-sum"><span>{k.subtotal}</span><b>{money(subtotal)}</b></div>
+              )}
               {discount > 0 && (
-                <>
-                  <div className="pos-sum"><span>{k.subtotal}</span><b>{money(subtotal)}</b></div>
-                  <div className="pos-sum pos-sum--disc"><span>{k.discount}</span><b>− {money(discount)}</b></div>
-                </>
+                <div className="pos-sum pos-sum--disc"><span>{k.discount}</span><b>− {money(discount)}</b></div>
+              )}
+              {rounded.adjustment !== 0 && (
+                <div className="pos-sum pos-sum--round"><span>{rk.rounding}</span><b>{rounded.adjustment > 0 ? '+' : '−'} {money(Math.abs(rounded.adjustment))}</b></div>
               )}
               {markMissing > 0 && (
                 <p className={`pos-mark-warn${markBlocked ? ' is-block' : ''}`} role="status">
@@ -824,6 +1005,7 @@ export default function PosScreen({ products, categories = [], canDiscount, canE
       {payMethod && (
         <PosPayModal
           total={total}
+          rounding={rounded.adjustment}
           pending={pending}
           lineCount={rows.length}
           canInstallment={canInstallment}

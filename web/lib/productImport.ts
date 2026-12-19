@@ -9,10 +9,13 @@ import { PRODUCT_FIELD_MAX_LEN, WARRANTY_MAX_MONTHS, parseExpiryDate } from './p
 import { normalizeCatalogName } from './productCatalog';
 import { parseMxikInput } from './mxik';
 import type { Cell } from './xlsxRead';
+import { parseBarcodeList } from './productBarcodes';
 
 export const IMPORT_FIELDS = [
   'name',
   'barcode',
+  /** Qo'shimcha shtrix-kodlar — bir katakda «;» yoki «,» bilan (lib/productBarcodes.ts) */
+  'barcodes',
   'imei',
   'purchasePrice',
   'salePrice',
@@ -113,6 +116,10 @@ const SYNONYMS: Record<ImportField, string[]> = {
   barcode: [
     'shtrixkod', 'shtrixkodi', 'shtrix', 'shtrihkod', 'barkod', 'штрихкод', 'штрихкоды', 'штрихкоди', 'штрих',
     'barcode', 'ean', 'ean13', 'upc', 'gtin',
+  ],
+  barcodes: [
+    'qoshimchashtrixkod', 'qoshimchashtrixkodlar', 'shtrixkodlar', 'qoshimchabarkod', 'barkodlar',
+    'допштрихкод', 'допштрихкоды', 'дополнительныештрихкоды', 'дополнительныйштрихкод', 'barcodes', 'extrabarcodes', 'additionalbarcodes',
   ],
   imei: ['imei', 'imei1', 'imeikod', 'имей', 'имеи'],
   purchasePrice: [
@@ -406,6 +413,8 @@ export interface ParsedImportRow {
   line: number;
   name: string;
   barcode?: string;
+  /** Qo'shimcha shtrix-kodlar (asosiysisiz) */
+  barcodes?: string[];
   imei?: string;
   purchasePrice: number;
   salePrice: number;
@@ -447,6 +456,13 @@ export function parseImportRow(raw: RawImportRow, ctx: ImportContext): ParseRowR
   const barcode = parseCode(v('barcode'));
   if (barcode && barcode.length > BARCODE_MAX) bad('barcode', 'tooLong');
   else if (barcode) row.barcode = barcode;
+
+  const extraCodesRaw = v('barcodes');
+  if (extraCodesRaw !== undefined) {
+    const list = parseBarcodeList(typeof extraCodesRaw === 'number' ? parseCode(extraCodesRaw) : extraCodesRaw, row.barcode);
+    if (!list.ok) bad('barcodes', 'tooLong');
+    else if (list.codes.length) row.barcodes = list.codes;
+  }
 
   // Telefon do'koni: IMEI bo'lsa — tekshiriladi; bo'lmasa tovar IMEI'siz qo'shiladi (keyin kiritiladi)
   const imei = parseCode(v('imei'))?.toUpperCase();

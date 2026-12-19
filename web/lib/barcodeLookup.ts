@@ -167,7 +167,7 @@ export async function lookupBarcode(
   if (!code) return { existing: null, suggestion: null };
 
   // Sotilganlar ham hisobga olinadi — bir xil kodli ikkinchi kartochka ochilmasin
-  const own = await Product.findOne({ ...scope, $or: [{ barcode: code }, { imei: code }] }, { name: 1, status: 1 })
+  const own = await Product.findOne({ ...scope, $or: [{ barcode: code }, { barcodes: code }, { imei: code }] }, { name: 1, status: 1 })
     .sort({ status: 1, createdAt: -1 })
     .lean();
   if (own) return { existing: { id: String(own._id), name: own.name, status: own.status }, suggestion: null };

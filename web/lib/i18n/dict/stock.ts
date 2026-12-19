@@ -182,6 +182,7 @@ export const uz = {
     deleteBlocked: "Bu mahsulotning sotuv tarixi bor — o'chirib bo'lmaydi. Kerak bo'lsa, sotuvni bekor qiling yoki mahsulotni tahrirlang.",
     left: 'qoldi',
     code: 'Kod',
+    barcodes: "Qo'shimcha kodlar",
     salePriceSuffix: "so'm · sotuv narxi",
     noSalePrice: 'Sotuv narxi kiritilmagan',
     sold: 'Sotilgan',
@@ -304,6 +305,8 @@ export const uz = {
     colorLabel: 'Rang',
     barcodeLabel: 'Shtrix-kod / SKU',
     barcodeHint: "Bo'sh qoldirsangiz avtomatik kod beriladi",
+    barcodesLabel: "Qo'shimcha shtrix-kodlar",
+    barcodesHint: "Har qatorga bitta kod (ko'pi bilan 20). Kassa va skaner bularni ham taniydi.",
     colorFeatureLabel: 'Rang / xususiyat',
     purchaseLabel: 'Kelish narxi *',
     saleLabel: 'Sotuv narxi',
@@ -546,6 +549,8 @@ export const uz = {
     imeiInvalid: "IMEI noto'g'ri.",
     bankNotFound: 'Tanlangan bank topilmadi yoki faol emas.',
     imeiDupOther: 'Bu IMEI boshqa mahsulotda mavjud.',
+    barcodesInvalid: "Qo'shimcha shtrix-kodlar: ko'pi bilan 20 ta, har biri 64 belgigacha.",
+    barcodeTaken: '{code} shtrix-kodi boshqa tovarda bor: {name}.',
     qtyBelowSold: "Umumiy son sotilgan miqdordan kam bo'lmasligi kerak.",
     unitNeedsFraction: "Bu mahsulot kasr miqdorda sotilgan — o'lchov birligini butun songa (dona, qop…) o'zgartirib bo'lmaydi.",
     saved: 'Mahsulot saqlandi.',
@@ -578,7 +583,7 @@ export const uz = {
 
   /** app/api/export/* — CSV ustun sarlavhalari va API xatolari */
   export: {
-    productsHeader: ['IMEI', 'Nom', 'Rang', 'Holat', 'Kelish', 'Sotuv', 'Izoh', 'MXIK', 'Markirovka'],
+    productsHeader: ['IMEI', 'Nom', 'Rang', 'Holat', 'Kelish', 'Sotuv', 'Izoh', 'MXIK', 'Markirovka', 'Shtrix-kodlar'],
     salesHeader: ['SotuvNo', 'Sana', 'Mijoz', 'Telefon', 'IMEI', 'Mahsulot', "To'lov", 'Bank', 'Jami', "To'langan", 'Qoldiq', 'Holat'],
     paymentTypes: {
       cash: 'Naqd',
@@ -914,6 +919,7 @@ export const ru: typeof uz = {
     deleteBlocked: 'У этого товара есть история продаж — удалить нельзя. При необходимости отмените продажу или отредактируйте товар.',
     left: 'осталось',
     code: 'Код',
+    barcodes: 'Доп. коды',
     salePriceSuffix: 'сум · цена продажи',
     noSalePrice: 'Цена продажи не указана',
     sold: 'Продано',
@@ -1033,6 +1039,8 @@ export const ru: typeof uz = {
     colorLabel: 'Цвет',
     barcodeLabel: 'Штрих-код / SKU',
     barcodeHint: 'Если оставить пустым, код будет создан автоматически',
+    barcodesLabel: 'Доп. штрихкоды',
+    barcodesHint: 'По одному коду в строке (не более 20). Касса и сканер распознают и их.',
     colorFeatureLabel: 'Цвет / характеристика',
     purchaseLabel: 'Закупочная цена *',
     saleLabel: 'Цена продажи',
@@ -1244,6 +1252,8 @@ export const ru: typeof uz = {
     imeiInvalid: 'Неверный IMEI.',
     bankNotFound: 'Выбранный банк не найден или неактивен.',
     imeiDupOther: 'Этот IMEI уже указан у другого товара.',
+    barcodesInvalid: 'Доп. штрихкоды: не более 20, каждый до 64 символов.',
+    barcodeTaken: 'Штрихкод {code} уже есть у другого товара: {name}.',
     qtyBelowSold: 'Общее количество не может быть меньше проданного.',
     unitNeedsFraction: 'Товар продавался дробным количеством — нельзя сменить единицу на штучную (шт., мешок…).',
     saved: 'Товар сохранён.',
@@ -1271,7 +1281,7 @@ export const ru: typeof uz = {
   },
 
   export: {
-    productsHeader: ['IMEI', 'Название', 'Цвет', 'Статус', 'Закупка', 'Продажа', 'Примечание', 'ИКПУ', 'Маркировка'],
+    productsHeader: ['IMEI', 'Название', 'Цвет', 'Статус', 'Закупка', 'Продажа', 'Примечание', 'ИКПУ', 'Маркировка', 'Штрихкоды'],
     salesHeader: ['НомерПродажи', 'Дата', 'Клиент', 'Телефон', 'IMEI', 'Товар', 'Оплата', 'Банк', 'Итого', 'Оплачено', 'Остаток', 'Статус'],
     paymentTypes: {
       cash: 'Наличные',

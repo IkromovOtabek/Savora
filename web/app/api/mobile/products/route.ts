@@ -17,6 +17,8 @@ import { getDictionary } from '@/lib/i18n/dict';
 import { parseQty } from '@/lib/qty';
 import { ensureMainBranchId } from '@/lib/mainBranch';
 import { rememberBarcodeNames } from '@/lib/barcodeLookup';
+import { findBarcodeConflict } from '@/lib/productBarcodes';
+import { tr } from '@/lib/i18n/fmt';
 import { parseMxikInput } from '@/lib/mxik';
 import { resolveOrgFeatures } from '@/lib/features';
 import { ensureMenuFlags, isOnMenu, stockOnlyFilter } from '@/lib/restaurant/menuFlags';
@@ -80,6 +82,7 @@ export async function GET(req: Request) {
       { name: { $regex: q, $options: 'i' } },
       { imei: { $regex: qn, $options: 'i' } },
       { barcode: { $regex: qn, $options: 'i' } },
+      { barcodes: { $regex: qn, $options: 'i' } },
       // Mahsulot ID (PRD-…) — IMEI/shtrixi yo'q tovarning barkod yorlig'ida shu kodlanadi (lib/labels/settings.ts)
       { productId: { $regex: qn, $options: 'i' } },
     ];
@@ -100,6 +103,7 @@ export async function GET(req: Request) {
       name: p.name,
       imei: p.imei,
       barcode: p.barcode ?? null,
+      barcodes: p.barcodes?.length ? p.barcodes : undefined,
       productId: p.productId ?? null,
       salePrice: p.salePrice,
       purchasePrice: canViewCost ? p.purchasePrice : 0,
@@ -275,6 +279,14 @@ export async function POST(req: Request) {
   if (new Set(codes).size !== codes.length) return NextResponse.json({ error: 'Turlarning kodlari takrorlanmasin.' }, { status: 400 });
   const dup = await Product.findOne({ imei: { $in: codes } }, { imei: 1 }).lean();
   if (dup) return NextResponse.json({ error: `Bu kod/IMEI allaqachon mavjud: ${dup.imei}` }, { status: 409 });
+  // Shtrix-kod boshqa tovarda bo'lmasin (filialdagi nusxasi mumkin — lib/productBarcodes.ts, web bilan bir qoida)
+  const bcs = rows.map((r) => r.barcode).filter(Boolean);
+  if (new Set(bcs).size !== bcs.length) return NextResponse.json({ error: 'Turlarning shtrix-kodlari takrorlanmasin.' }, { status: 400 });
+  for (const r of rows) {
+    if (!r.barcode) continue;
+    const taken = await findBarcodeConflict(Product, [r.barcode], { name: r.name, branchId });
+    if (taken) return NextResponse.json({ error: tr(stockDict.msg.barcodeTaken, { code: taken.code, name: taken.name }) }, { status: 409 });
+  }
 
   const variantGroupId = variants.length ? randomBytes(8).toString('hex') : undefined;
   const common = {

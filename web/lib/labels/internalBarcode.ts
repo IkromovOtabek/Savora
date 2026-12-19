@@ -29,7 +29,7 @@ export function isInternalBarcode(code: string): boolean {
 export async function uniqueInternalBarcode(Product: { exists: (filter: Record<string, unknown>) => unknown }): Promise<string> {
   for (let i = 0; i < 8; i++) {
     const code = makeInternalBarcode();
-    if (!(await Product.exists({ $or: [{ barcode: code }, { imei: code }] }))) return code;
+    if (!(await Product.exists({ $or: [{ barcode: code }, { barcodes: code }, { imei: code }] }))) return code;
   }
   throw new Error('internalBarcode: bo\'sh kod topilmadi');
 }

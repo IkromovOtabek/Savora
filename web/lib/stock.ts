@@ -50,6 +50,11 @@ export async function reserveStock(
     scope?: Record<string, unknown>;
     set?: Record<string, unknown>;
     history?: IProductHistory;
+    /**
+     * Minus qoldiq (do'kon sozlamasi «Sotuv»): sanaladigan tovar qoldig'idan ko'p sotiladi — soldQuantity > quantity.
+     * Qoldig'i tugagan (status 'sold') sanaladigan tovar ham sotiladi. Yagona dona (IMEI) — baribir bir marta.
+     */
+    allowNegative?: boolean;
   } = {}
 ): Promise<(IProduct & { _id: Types.ObjectId }) | null> {
   const now = new Date();
@@ -63,9 +68,10 @@ export async function reserveStock(
       _id: productId,
       ...(opts.scope ?? {}),
       ...GOODS_ONLY,
-      status: 'in_stock',
+      ...(opts.allowNegative
+        ? { status: { $in: ['in_stock', 'sold'] } }
+        : { status: 'in_stock', $expr: availableGteExpr(qty) }),
       trackQuantity: true,
-      $expr: availableGteExpr(qty),
     },
     reservePipeline(qty, opts.set, opts.history),
     { new: true }
@@ -108,6 +114,7 @@ export async function reserveStock(
       const need = roundQty(it.qty * qty);
       const part = await reserveStock(Product, it.productId, need, {
         scope: { branchId: head.branchId, ...GOODS_ONLY },
+        allowNegative: opts.allowNegative,
         history: opts.history ? { ...opts.history, detail: `To'plam «${head.name}» × ${qty}` } : undefined,
       });
       if (!part) {

@@ -56,7 +56,7 @@ export type SaleQtyCheck =
  * (dona — butun, kg — ≤3 xona kasr) va qoldiqdan oshmasligi shart. Qoldiqning yakuniy (atomik)
  * tekshiruvi baribir reserveStock'da. `undefined` — kiritilmagan (1), `null` — yaroqsiz kiritish.
  */
-export function checkSaleQty(p: QtyProduct, requested: number | null | undefined): SaleQtyCheck {
+export function checkSaleQty(p: QtyProduct, requested: number | null | undefined, opts: { allowNegative?: boolean } = {}): SaleQtyCheck {
   // Xizmat — istalgan miqdor (birlikka mos); to'plam — butun son, tarkib qoldig'ini reserveStock atomik tekshiradi
   if (isStockless(p)) {
     if (requested === null) return { ok: false, reason: 'badQty' };
@@ -68,6 +68,8 @@ export function checkSaleQty(p: QtyProduct, requested: number | null | undefined
   if (requested === null) return { ok: false, reason: 'badQty' };
   const qty = requested ?? 1;
   if (!isValidQty(qty, p.unit)) return { ok: false, reason: 'badQty' };
+  // Minus qoldiq yoqiq — qoldiqdan ko'p ham sotiladi (yakuniy yozuv reserveStock'da)
+  if (opts.allowNegative) return { ok: true, qty: roundQty(qty) };
   const available = getStockQty(p);
   if (qty > available) return { ok: false, reason: 'notEnough', available };
   return { ok: true, qty: roundQty(qty) };

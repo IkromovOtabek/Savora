@@ -17,6 +17,8 @@ import { newCheckoutId, receiptPath } from '@/lib/receiptLink';
 import { isClientSaleId } from '@/lib/posSync';
 import { saleSearchFilter } from '@/lib/saleSearch';
 import type { SessionUser } from '@/lib/session';
+import { getSaleRules } from '@/lib/shopSettings';
+import { allocateRounding, checkRoundingAdjustment } from '@/lib/sales/saleRules';
 
 type SaleModel = Awaited<ReturnType<typeof getTenantModels>>['Sale'];
 
@@ -151,6 +153,11 @@ export async function POST(req: Request) {
     clientSaleId?: unknown;
     /** Savat (mobil 1.7+): bir nechta tovar [{ productId, qty }] — naqd/qarz; jami narxlarga mutanosib bo'linadi */
     items?: unknown;
+    /**
+     * Chek jamini yaxlitlash farqi (ishorali, so'm): ilova do'kon qoidasi bo'yicha jamini yaxlitlagan bo'lsa.
+     * Server tekshiradi: (totalAmount − farq) qoidaga ko'ra aynan totalAmount ga yaxlitlanishi shart. Eski ilova yubormaydi — 0.
+     */
+    roundingAdjustment?: unknown;
   };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Noto\'g\'ri so\'rov.' }, { status: 400 }); }
 
@@ -221,7 +228,12 @@ export async function POST(req: Request) {
   const d = getDictionary('uz');
   const fail = (e: SaleCoreError, status = 400) => NextResponse.json({ error: saleCoreErrorText(e, d) }, { status });
   if (reqLines.some((l) => l.qty === null)) return fail({ code: 'badQty' });
-  const loaded = await loadSaleLines({ Product }, user, reqLines.map((l) => ({ productId: l.productId, qty: l.qty ?? undefined })));
+  const rules = await getSaleRules(ShopSettings);
+  // Yaxlitlash farqi joriy qoidaga mos bo'lishi shart (narx huquqi yaxlitlashdan oldingi jami bo'yicha)
+  const roundingAdj = checkRoundingAdjustment(totalAmount, body.roundingAdjustment, rules);
+  if (roundingAdj === null) return NextResponse.json({ error: d.sales.rules.badRounding }, { status: 400 });
+  const preRoundTotal = totalAmount - roundingAdj;
+  const loaded = await loadSaleLines({ Product }, user, reqLines.map((l) => ({ productId: l.productId, qty: l.qty ?? undefined })), rules);
   if (!loaded.ok) return fail(loaded.error);
   const lines = loaded.lines;
   const multi = lines.length > 1;
@@ -231,7 +243,10 @@ export async function POST(req: Request) {
   const listTotal = lines.reduce((a, l) => a + l.listTotal, 0);
 
   // Narx huquqi va to'lov shartlari — lib/sales/terms (web «Yangi sotuv» bilan bir qoida)
-  const right = await missingPriceRight(listTotal, totalAmount, lines.every((l) => l.product.salePrice > 0), (k) => userCan(user, k));
+  const allPriced = lines.every((l) => l.product.salePrice > 0);
+  // Do'kon qoidasi: narxni o'zgartirish o'chiq — jami ro'yxat narxidan oshmaydi (arzonroq — chegirma huquqi bilan)
+  if (!rules.allowPriceChange && allPriced && preRoundTotal > listTotal) return fail({ code: 'priceChangeOff' }, 403);
+  const right = await missingPriceRight(listTotal, preRoundTotal, allPriced, (k) => userCan(user, k));
   if (right) return NextResponse.json(permissionDeniedError(right), { status: 403 });
   const dueParsed = dueDateRaw ? new Date(dueDateRaw) : undefined;
   const t = await resolveSaleTerms({
@@ -256,10 +271,14 @@ export async function POST(req: Request) {
   const split = multi
     ? splitSale({ listTotals: lines.map((l) => l.listTotal), total: totalAmount, paid: t.terms.paid, bankParts: t.terms.bankParts })
     : [{ total: totalAmount, paid: t.terms.paid, bankParts: t.terms.bankParts }];
+  const lineRound = allocateRounding(split.map((x) => x.total), roundingAdj);
   const checkoutId = newCheckoutId();
   const written = await writeSales({ Product, Sale }, user, {
-    lines: lines.map((l, i) => ({ ...l, total: split[i].total, parts: [{ method: payMethod, amount: split[i].paid }], bankParts: split[i].bankParts, marking: marking.lines[i] })),
-    terms: t.terms, customer: cust.customer, checkoutId, clientSaleId: clientSaleId as string | undefined, notes,
+    lines: lines.map((l, i) => ({
+      ...l, total: split[i].total, parts: [{ method: payMethod, amount: split[i].paid }], bankParts: split[i].bankParts, marking: marking.lines[i],
+      roundingAdjustment: lineRound[i] || undefined,
+    })),
+    terms: t.terms, customer: cust.customer, checkoutId, clientSaleId: clientSaleId as string | undefined, notes, rules,
   });
   if (!written.ok) {
     // Parallel so'rov (yoki oflayn sinxron) shu kalit bilan allaqachon yozgan — o'sha sotuv qaytadi

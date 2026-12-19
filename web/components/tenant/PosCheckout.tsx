@@ -43,8 +43,10 @@ function isTyping(el: EventTarget | null): boolean {
  * Kassa to'lov oynasi (BILLZ uslubi): katta summa, usul plitkalari (Naqd/UzCard/HUMO/Click/Payme/Qarzga),
  * "Aralash to'lov" — har usulga summa; naqdda "Mijoz bergan pul → Qaytim". Hisob serverdagi settlePayment bilan bir xil.
  */
-export function PosPayModal({ total, pending, customerName, customerPhone, onCustomerName, onCustomerPhone, onCancel, onConfirm, lineCount = 1, canInstallment = false, initialMethod = 'cash' }: {
+export function PosPayModal({ total, rounding = 0, pending, customerName, customerPhone, onCustomerName, onCustomerPhone, onCancel, onConfirm, lineCount = 1, canInstallment = false, initialMethod = 'cash' }: {
   total: number;
+  /** Chek jamini yaxlitlash farqi (do'kon qoidasi) — `total` ichida, ma'lumot uchun ko'rsatiladi */
+  rounding?: number;
   /** Kassa pastki panelidagi tez tugma — oyna shu usul tanlangan holda ochiladi */
   initialMethod?: PayMethod;
   pending: boolean;
@@ -138,6 +140,9 @@ export function PosPayModal({ total, pending, customerName, customerPhone, onCus
 
         <div className="pos-pm-body">
           <div className="pos-pm-total">{fmtMoney(total)}<small>{d.common.sum}</small></div>
+          {rounding !== 0 && (
+            <p className="pos-pm-round">{d.sales.rules.rounding}: {rounding > 0 ? '+' : '−'}{fmtMoney(Math.abs(rounding))} {d.common.sum}</p>
+          )}
 
           <label className="pos-pm-toggle">
             <span><b>{k.mixed}</b><small>{k.mixedHint}</small></span>

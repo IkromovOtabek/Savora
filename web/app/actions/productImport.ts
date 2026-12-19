@@ -9,6 +9,7 @@ import { checkPermission } from '@/lib/permissionGuard';
 import { ensureMainBranchId } from '@/lib/mainBranch';
 import { findOrCreateBrand, findOrCreateCategory } from '@/lib/catalogStore';
 import { rememberBarcodeNames } from '@/lib/barcodeLookup';
+import { findBarcodeConflict } from '@/lib/productBarcodes';
 import { generateProductCode, generateSku } from '@/lib/productId';
 import { recordAudit } from '@/lib/audit';
 import { markOnboardingStep } from '@/lib/onboarding';
@@ -26,7 +27,7 @@ import {
   type RawImportRow,
 } from '@/lib/productImport';
 
-export type ImportSkipReason = 'duplicate' | 'dupOtherBranch' | 'dupNotCounted' | 'saveFailed' | 'invalid';
+export type ImportSkipReason = 'duplicate' | 'dupOtherBranch' | 'dupNotCounted' | 'barcodeTaken' | 'saveFailed' | 'invalid';
 export type ImportRowResult = {
   line: number;
   status: 'created' | 'restocked' | 'skipped' | 'error';
@@ -48,7 +49,7 @@ const inputSchema = z.object({
   })).min(1).max(IMPORT_BATCH_SIZE),
 });
 
-type ExistingProduct = { _id: Types.ObjectId; branchId: Types.ObjectId; trackQuantity?: boolean; kind?: string };
+type ExistingProduct = { _id: Types.ObjectId; branchId: Types.ObjectId; trackQuantity?: boolean; kind?: string; name?: string; itemCode?: string };
 
 function dupKeyError(err: unknown): 'imei' | 'productId' | null {
   if (!err || typeof err !== 'object' || (err as { code?: number }).code !== 11000) return null;
@@ -86,10 +87,10 @@ export async function importProductsBatchAction(input: {
   if (keys.length) {
     const found = await Product.find(
       { $or: [{ imei: { $in: keys } }, { barcode: { $in: keys } }] },
-      { imei: 1, barcode: 1, branchId: 1, trackQuantity: 1, kind: 1 },
+      { imei: 1, barcode: 1, branchId: 1, trackQuantity: 1, kind: 1, name: 1, itemCode: 1 },
     ).lean();
     for (const p of found) {
-      const e = { _id: p._id, branchId: p.branchId, trackQuantity: p.trackQuantity, kind: p.kind };
+      const e = { _id: p._id, branchId: p.branchId, trackQuantity: p.trackQuantity, kind: p.kind, name: p.name, itemCode: p.itemCode };
       if (p.barcode) existing.set(p.barcode.toUpperCase(), existing.get(p.barcode.toUpperCase()) ?? e);
       existing.set(p.imei.toUpperCase(), e);
     }
@@ -130,6 +131,8 @@ export async function importProductsBatchAction(input: {
     if (row.wholesalePrice) set.wholesalePrice = row.wholesalePrice;
     if (row.ikpu) set.ikpu = row.ikpu;
     const qty = row.quantity ?? 0;
+    // Qo'shimcha shtrix-kodlar — faqat qo'shiladi (mavjudlari o'chirilmaydi), ≤ BARCODES_MAX
+    const addCodes = row.barcodes?.length ? { barcodes: { $slice: [{ $setUnion: [{ $ifNull: ['$barcodes', []] }, { $literal: row.barcodes }] }, 20] } } : {};
     const history: IProductHistory = { action: 'restocked', detail: `Excel: +${qty}`, by: user.username, at: now };
     // Pipeline + $round — kasrli miqdorda float qoldig'i to'planmaydi (lib/stock.ts bilan bir xil)
     await Product.updateOne({ _id: p._id, trackQuantity: true }, [
@@ -138,6 +141,7 @@ export async function importProductsBatchAction(input: {
           quantity: { $round: [{ $add: ['$quantity', qty] }, QTY_DECIMALS] },
           status: { $cond: [{ $and: [{ $eq: ['$status', 'sold'] }, { $gt: [qty, 0] }] }, 'in_stock', '$status'] },
           ...Object.fromEntries(Object.entries(set).map(([k, v]) => [k, { $literal: v }])),
+          ...addCodes,
           history: { $concatArrays: [{ $ifNull: ['$history', []] }, [{ $literal: history }]] },
         },
       },
@@ -158,6 +162,11 @@ export async function importProductsBatchAction(input: {
         results.push({ line, status: 'skipped', reason: 'dupNotCounted' });
         continue;
       }
+      // Qo'shimcha kod boshqa tovarniki bo'lsa — qator o'tkaziladi (noyoblik, lib/productBarcodes.ts)
+      if (row.barcodes?.length && await findBarcodeConflict(Product, row.barcodes, { _id: dup._id, name: dup.name ?? row.name, itemCode: dup.itemCode, branchId: dup.branchId })) {
+        results.push({ line, status: 'skipped', reason: 'barcodeTaken' });
+        continue;
+      }
       try {
         results.push({ line, status: await restock(dup, row) });
       } catch (err) {
@@ -167,6 +176,11 @@ export async function importProductsBatchAction(input: {
       continue;
     }
 
+    const allCodes = [...(row.barcode ? [row.barcode] : []), ...(row.barcodes ?? [])];
+    if (row.barcodes?.length && await findBarcodeConflict(Product, allCodes, { name: row.name, branchId: targetBranchId })) {
+      results.push({ line, status: 'skipped', reason: 'barcodeTaken' });
+      continue;
+    }
     try {
       // IMEI'siz telefon — `imei` (unikal) maydonida vaqtinchalik SKU, IMEI tahrirda kiritiladi
       const noImei = isImeiPending(row, ctx);
@@ -176,6 +190,7 @@ export async function importProductsBatchAction(input: {
         imei: ctx.phoneShop && row.imei ? row.imei : !ctx.phoneShop && row.barcode ? row.barcode.toUpperCase() : generateSku(),
         imeiPending: noImei || undefined,
         barcode: row.barcode,
+        barcodes: row.barcodes?.length ? row.barcodes : undefined,
         purchasePrice: row.purchasePrice,
         salePrice: row.salePrice,
         wholesalePrice: row.wholesalePrice || undefined,

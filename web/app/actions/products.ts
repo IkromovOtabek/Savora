@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { Types } from 'mongoose';
 import { getTenantSession } from '@/lib/tenantSession';
+import { getSaleRules } from '@/lib/shopSettings';
 import { afterSales, checkSaleMarking, loadSaleLines, resolveCustomerFor, saleCoreErrorText, writeSales } from '@/lib/sales/createSales';
 import { missingPriceRight, resolveSaleTerms, saleTermsErrorText } from '@/lib/sales/terms';
 import { branchFilter } from '@/lib/branchScope';
@@ -29,6 +30,7 @@ import { logError } from '@/lib/logger';
 import { softDeleteOne } from '@/lib/softDelete';
 import { categoryLevelInDb, findOrCreateBrand, findOrCreateCategory } from '@/lib/catalogStore';
 import { lookupBarcode, rememberBarcodeNames, type BarcodeLookupResult } from '@/lib/barcodeLookup';
+import { addedBarcodes, allBarcodesOf, findBarcodeConflict, parseBarcodeList } from '@/lib/productBarcodes';
 import { CATEGORY_MAX_DEPTH, CATEGORY_NAME_MAX } from '@/lib/models/tenant/ProductCategory';
 import { BRAND_NAME_MAX } from '@/lib/models/tenant/Brand';
 import { LEGACY_CATEGORY_VALUE, normalizeCatalogName } from '@/lib/productCatalog';
@@ -334,6 +336,14 @@ export async function createProductAction(_prev: State, formData: FormData): Pro
   const dup = await Product.findOne({ imei }).lean();
   if (dup) return { error: m.imeiDup };
 
+  // Qo'shimcha shtrix-kodlar — boshqa tovarda bo'lmasin (filialdagi nusxasi mumkin — lib/productBarcodes.ts)
+  const extraCodes = parseBarcodeList(formData.get('barcodes'), barcode);
+  if (!extraCodes.ok) return { error: m.barcodesInvalid };
+  {
+    const taken = await findBarcodeConflict(Product, allBarcodesOf({ barcode, barcodes: extraCodes.codes }), { name, branchId: targetBranchId });
+    if (taken) return { error: tr(m.barcodeTaken, { code: taken.code, name: taken.name }) };
+  }
+
   // To'plam tarkibi — shu omborning sanaladigan tovarlari; kelish narxi berilmasa — tarkib tannarxi
   let bundle: { items: { productId: Types.ObjectId; qty: number }[]; cost: number } | null = null;
   if (kind === 'bundle') {
@@ -350,6 +360,7 @@ export async function createProductAction(_prev: State, formData: FormData): Pro
       name,
       imei,
       barcode: barcode || undefined,
+      barcodes: extraCodes.codes.length ? extraCodes.codes : undefined,
       color: color || undefined,
       purchasePrice: bundle && !purchasePrice ? bundle.cost : purchasePrice,
       salePrice,
@@ -398,7 +409,9 @@ export async function createProductAction(_prev: State, formData: FormData): Pro
     });
     await markOnboardingStep(user.organizationId, 'productAdded');
     // Umumiy shtrix-kod lug'ati: boshqa do'kon shu kodni skanerlasa, nom o'zi yoziladi
-    if (barcode) await rememberBarcodeNames(user.organizationId, [{ code: barcode, name }]);
+    if (barcode || extraCodes.codes.length) {
+      await rememberBarcodeNames(user.organizationId, allBarcodesOf({ barcode, barcodes: extraCodes.codes }).map((code) => ({ code, name })));
+    }
     revalidatePath('/app');
     revalidatePath('/app/products');
     // created=1 — toast (SearchParamToast uni URL'dan olib tashlaydi); added=1 qoladi — «barkod chop eting» kartasi va avto-chop etish.
@@ -491,6 +504,18 @@ export async function updateProductAction(_prev: State, formData: FormData): Pro
     if (dup) return { error: m.imeiDupOther };
   }
 
+  // Qo'shimcha shtrix-kodlar: maydon formada bo'lsa yangilanadi; faqat yangi qo'shilgan kodlar noyoblikka tekshiriladi
+  // (eski ma'lumotdagi takror tahrirni to'smaydi)
+  const extraCodes = formData.has('barcodes') ? parseBarcodeList(formData.get('barcodes'), barcode) : null;
+  if (extraCodes && !extraCodes.ok) return { error: m.barcodesInvalid };
+  {
+    const nextCodes = allBarcodesOf({ barcode, barcodes: extraCodes?.ok ? extraCodes.codes : (product.barcodes ?? []).filter((c) => c !== barcode) });
+    const taken = await findBarcodeConflict(Product, addedBarcodes(product, nextCodes), {
+      _id: product._id, name, itemCode: product.itemCode, branchId: product.branchId,
+    });
+    if (taken) return { error: tr(m.barcodeTaken, { code: taken.code, name: taken.name }) };
+  }
+
   const supplierChoice = await readSupplierChoice(formData, user, Supplier);
   if (supplierChoice === 'invalid') return { error: (await getDict()).stock.suppliers.msg.badSupplier };
   if (supplierChoice !== 'keep') product.supplierId = supplierChoice ?? undefined;
@@ -502,6 +527,8 @@ export async function updateProductAction(_prev: State, formData: FormData): Pro
     product.imeiPending = undefined;
   }
   product.barcode = barcode || undefined;
+  if (extraCodes?.ok) product.barcodes = extraCodes.codes.length ? extraCodes.codes : undefined;
+  else if (barcode && product.barcodes?.includes(barcode)) product.barcodes = product.barcodes.filter((c) => c !== barcode);
   product.color = color || undefined;
   product.notes = notes || undefined;
   product.photoUrl = photoUrl || undefined;
@@ -599,7 +626,9 @@ export async function updateProductAction(_prev: State, formData: FormData): Pro
         ? { prevSalePrice, salePrice, prevPurchasePrice, purchasePrice }
         : undefined,
     });
-    if (product.barcode) await rememberBarcodeNames(user.organizationId, [{ code: product.barcode, name }]);
+    if (product.barcode || product.barcodes?.length) {
+      await rememberBarcodeNames(user.organizationId, allBarcodesOf(product).map((code) => ({ code, name })));
+    }
     revalidatePath('/app');
     revalidatePath('/app/products');
     revalidatePath(`/app/products/${productId}`);
@@ -639,8 +668,13 @@ export async function quickMarkSoldAction(_prev: State, formData: FormData): Pro
   const picked = isStockless(found) ? checkSaleQty(found, reqQty) : clampQtyToStock(found, reqQty);
   if (!picked.ok) return { error: picked.reason === 'badQty' ? m.sellQtyInvalid : m.noStock };
 
+  // Do'kon qoidasi: sotuvda narxni o'zgartirish o'chiq — katalog narxi bor tovarga boshqa narx yo'q
+  const rules = await getSaleRules(ShopSettings);
+  if (!rules.allowPriceChange && found.salePrice > 0 && salePrice !== found.salePrice) {
+    return { error: saleCoreErrorText({ code: 'priceChangeOff' }, dict) };
+  }
   // Qolgani — sotuv yadrosi (lib/sales/createSales): web «Yangi sotuv», POS, mobil bilan bir qoida
-  const loaded = await loadSaleLines({ Product }, user, [{ productId, qty: picked.qty }]);
+  const loaded = await loadSaleLines({ Product }, user, [{ productId, qty: picked.qty }], rules);
   if (!loaded.ok) return { error: saleCoreErrorText(loaded.error, dict) };
   const line = loaded.lines[0];
   const total = priceTimesQty(salePrice, line.qty);
@@ -661,11 +695,14 @@ export async function quickMarkSoldAction(_prev: State, formData: FormData): Pro
 
   const written = await writeSales({ Product, Sale }, user, {
     lines: [{ ...line, total, parts: [{ method: 'cash', amount: total }], soldUnitPrice: salePrice, marking: marking.lines[0] }],
-    terms: t.terms, customer: cust.customer,
+    terms: t.terms, customer: cust.customer, rules,
     productSet: { soldPaymentType: 'cash' },
     stockDetail: (l) => `${qtyLabel(l.qty, l.product.unit)} · ${fmtSum(l.total)}`,
   });
-  if (!written.ok) return { error: 'error' in written && written.error.code === 'notEnoughStock' ? m.notEnoughStock : m.saveFailed };
+  if (!written.ok) {
+    if ('error' in written && written.error.code === 'belowCost') return { error: saleCoreErrorText(written.error, dict) };
+    return { error: 'error' in written && written.error.code === 'notEnoughStock' ? m.notEnoughStock : m.saveFailed };
+  }
   const priceChanged = found.salePrice > 0 && salePrice !== found.salePrice;
   await afterSales(user, written.sales, {
     terms: t.terms, methods: ['cash'], source: 'mark',

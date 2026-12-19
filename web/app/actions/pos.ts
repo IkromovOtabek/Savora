@@ -16,6 +16,9 @@ import { isFractionalUnit, priceTimesQty, qtyLabel } from '@/lib/qty';
 import { getI18n } from '@/lib/i18n/server';
 import { tr } from '@/lib/i18n/fmt';
 import { MARKING_MAX_PER_LINE } from '@/lib/marking';
+import { getSaleRules } from '@/lib/shopSettings';
+import { allocateRounding, roundTotal } from '@/lib/sales/saleRules';
+import { resolveSeller } from '@/lib/sales/seller';
 
 /** Muvaffaqiyatli kassa sotuvi natijasi — muvaffaqiyat oynasi va chek uchun */
 export interface PosDone {
@@ -24,6 +27,8 @@ export interface PosDone {
   /** Chekdagi raqam: bitta qator — S-0001, ko'p qator — S-0001 – S-0003 */
   receiptNo: string;
   total: number;
+  /** Chek jamini yaxlitlash farqi (ishorali, so'm) — `total` ichida */
+  rounding: number;
   /** Naqd ortiqcha berilgan — mijozga qaytim */
   change: number;
   /** Qarzga qolgan summa (qarz rejimida) */
@@ -43,6 +48,8 @@ export interface PosSaleInput {
   customerName?: string;
   customerPhone?: string;
   note?: string;
+  /** Sotuvchi logini (kassirdan boshqa xodim sotgan bo'lsa); bo'sh — kassirning o'zi */
+  seller?: string;
   /**
    * full — to'liq to'lov (aralash bo'lishi mumkin); debt — qarzga (qisman to'lov bilan, qaytarish sanasi);
    * installment — qolgani nasiyaga (oyma-oy, `months`) — faqat bitta tovarli savatchada
@@ -55,9 +62,11 @@ export interface PosSaleInput {
  * To'lov: naqd/UzCard/HUMO/Click/Payme (aralash ham) yoki qarzga — qismlar qatorlarga ketma-ket taqsimlanadi.
  * Narx va chegirma serverda qayta hisoblanadi (client faqat tanlov yuboradi).
  * Chegirma katalog narxini O'ZGARTIRMAYDI — faqat sotuv summasi kamayadi.
+ * Do'kon sotuv qoidalari (lib/sales/saleRules): chek jami yaxlitlanadi (farq qatorlarga `roundingAdjustment`),
+ * narxni o'zgartirish o'chiq bo'lishi mumkin; tannarx taqiqi va minus qoldiq — yadroda (writeSales).
  */
 export async function posSaleAction(input: PosSaleInput): Promise<State> {
-  const { user, org, Product, Sale, Customer, features, ShopSettings } = await getTenantSession();
+  const { user, org, Product, Sale, Customer, User, features, ShopSettings } = await getTenantSession();
   const { d, locale } = await getI18n();
   const m = d.sales.actions;
   const k = d.sales.pos;
@@ -79,6 +88,7 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
     customerName: zText(100),
     customerPhone: zText(30),
     note: zText(300),
+    seller: zText(60),
     payment: z.object({
       mode: zOneOf(['full', 'debt', 'installment'] as const, k.badPayment),
       parts: z.array(z.object({
@@ -99,16 +109,22 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
   const isDebt = payment.mode !== 'full';
   if (isDebt && (!customerName || !customerPhone)) return { error: k.debtNeedsCustomer };
 
+  const rules = await getSaleRules(ShopSettings);
+  // Sotuvchi: kassirdan boshqa faol xodim (filial kassiri — o'z filiali xodimlari va egasi)
+  const seller = await resolveSeller(User, user, parsed.data.seller);
+  if (seller === null) return { error: saleCoreErrorText({ code: 'badSeller' }, d) };
+
   // Tovarlar (filial doirasi, omborda, miqdor) — lib/sales/createSales (barcha sotuv yo'llari bilan bir yadro)
-  const loaded = await loadSaleLines({ Product }, user, lines.map((l) => ({ productId: l.productId, qty: l.qty })));
+  const loaded = await loadSaleLines({ Product }, user, lines.map((l) => ({ productId: l.productId, qty: l.qty })), rules);
   if (!loaded.ok) return { error: saleCoreErrorText(loaded.error, d) };
-  // Birlik narxi: ulgurji / chakana; boshqa narx — «Narxni o'zgartirish» huquqi bilan
+  // Birlik narxi: ulgurji / chakana; boshqa narx — «Narxni o'zgartirish» huquqi bilan (do'kon qoidasi o'chiq bo'lsa — hech kim)
   const canEditPrice = await userCan(user, 'sale.editPrice');
   const prepared = [];
   for (const [i, pl] of loaded.lines.entries()) {
     let unit = unitPriceFor(pl.product, wholesale);
     const price = lines[i].price;
     if (price > 0 && price !== unit) {
+      if (unit > 0 && !rules.allowPriceChange) return { error: saleCoreErrorText({ code: 'priceChangeOff', name: pl.product.name }, d) };
       if (unit > 0 && !canEditPrice) return permissionDeniedError('sale.editPrice');
       unit = price;
     }
@@ -127,8 +143,12 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
   if (disc >= subtotal) return { error: k.discountTooBig };
   if (disc > 0 && !(await userCan(user, 'sale.discount'))) return permissionDeniedError('sale.discount');
   const lineDisc = allocateDiscount(lineTotals, disc);
-  const finalTotals = lineTotals.map((t, i) => t - lineDisc[i]);
-  const grandTotal = subtotal - disc;
+  const discounted = lineTotals.map((t, i) => t - lineDisc[i]);
+  // Chek jamini yaxlitlash (do'kon qoidasi): farq qatorlarga taqsimlanadi va sotuv summasiga kiradi
+  const rounded = roundTotal(subtotal - disc, rules);
+  const lineRound = allocateRounding(discounted, rounded.adjustment);
+  const finalTotals = discounted.map((t, i) => t + lineRound[i]);
+  const grandTotal = rounded.total;
 
   // To'lov: naqd/karta (aralash ham) yoki qarz / nasiya — qismlar qatorlarga ketma-ket taqsimlanadi
   const settled = settlePayment(grandTotal, payment.parts, isDebt ? 'debt' : 'full');
@@ -147,8 +167,11 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
 
   const checkoutId = newCheckoutId();
   const written = await writeSales({ Product, Sale }, user, {
-    lines: prepared.map((p, i) => ({ ...p, total: finalTotals[i], parts: lineParts[i], discount: lineDisc[i] || undefined, marking: marking.lines[i] })),
-    terms: t.terms, customer: cust.customer, checkoutId, notes: note,
+    lines: prepared.map((p, i) => ({
+      ...p, total: finalTotals[i], parts: lineParts[i], discount: lineDisc[i] || undefined,
+      roundingAdjustment: lineRound[i] || undefined, marking: marking.lines[i],
+    })),
+    terms: t.terms, customer: cust.customer, checkoutId, notes: note, rules, seller,
     productSet: { soldPaymentType: isDebt ? 'debt' : 'cash' },
     stockDetail: (l) => `${qtyLabel(l.qty, l.product.unit)} · ${l.total.toLocaleString('uz-UZ')} so'm`,
   });
@@ -162,7 +185,7 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
     : settled.parts.map((p) => `${p.method} ${p.amount.toLocaleString('uz-UZ')}`).join(' + ');
   await afterSales(user, results, {
     terms: t.terms, methods: settled.parts.map((p) => p.method), source: 'pos', checkoutId,
-    extra: `Kassa${wholesale ? ' (ulgurji)' : ''} · ${payLabel}`,
+    extra: `Kassa${wholesale ? ' (ulgurji)' : ''} · ${payLabel}${seller ? ` · sotuvchi ${seller}` : ''}`,
   });
 
   // Dona o'lchovli savatchada — dona soni; kasrli (kg) qatorlar bo'lsa — qatorlar soni
@@ -186,6 +209,7 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
       saleIds,
       receiptNo: sorted.length > 1 ? `${sorted[0]} – ${sorted[sorted.length - 1]}` : sorted[0],
       total: soldTotal,
+      rounding: rounded.adjustment,
       change: settled.change,
       debt: soldTotal - settled.paid,
       publicPath: receiptPath(String(org._id), checkoutId),
