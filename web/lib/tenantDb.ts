@@ -34,8 +34,9 @@ import { purchaseOrderSchema, IPurchaseOrder } from './models/tenant/PurchaseOrd
 import { pieceworkEntrySchema, IPieceworkEntry } from './models/tenant/PieceworkEntry';
 import { notificationSchema, INotification } from './models/tenant/Notification';
 import { reservationSchema, IReservation } from './models/tenant/Reservation';
+import { salesTargetSchema, ISalesTarget } from './models/tenant/SalesTarget';
 
-const TENANT_MODELS_VERSION = 27;
+const TENANT_MODELS_VERSION = 28;
 
 type TenantModelsMap = Map<string, ReturnType<typeof registerModels>>;
 const globalForTenant = global as unknown as { _savdoproTenantCache?: TenantModelsMap };
@@ -108,7 +109,10 @@ function registerModels(conn: import('mongoose').Connection) {
   // Ilova ichidagi bildirishnomalar (lib/notify.ts)
   const Notification =
     (conn.models.Notification as Model<INotification>) || conn.model<INotification>('Notification', notificationSchema);
-  return { conn, User, Branch, Product, Customer, Sale, CreditBank, BankReceipt, CashFlow, Transfer, AuditLog, LedgerEntry, Task, AiReport, Supplier, SupplierEntry, CashShift, StockAdjustment, FinanceCategory, Role, ShopSettings, ProductCategory, Brand, Hall, Table, KitchenStation, Order, PrintJob, Reservation, Recipe, ProductionOrder, GoodsReceipt, PurchaseOrder, PieceworkEntry, Notification, MoneyAccount };
+  // Sotuv targetlari (lib/reports/targets.ts)
+  const SalesTarget =
+    (conn.models.SalesTarget as Model<ISalesTarget>) || conn.model<ISalesTarget>('SalesTarget', salesTargetSchema);
+  return { conn, User, Branch, Product, Customer, Sale, CreditBank, BankReceipt, CashFlow, Transfer, AuditLog, LedgerEntry, Task, AiReport, Supplier, SupplierEntry, CashShift, StockAdjustment, FinanceCategory, Role, ShopSettings, ProductCategory, Brand, Hall, Table, KitchenStation, Order, PrintJob, Reservation, Recipe, ProductionOrder, GoodsReceipt, PurchaseOrder, PieceworkEntry, Notification, MoneyAccount, SalesTarget };
 }
 
 /**

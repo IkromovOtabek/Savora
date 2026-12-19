@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getTenantSession } from '@/lib/tenantSession';
 import { loadUserPermissions } from '@/lib/permissionGuard';
+import { RECEIPT_READ_PERMS } from '@/lib/production/receipts';
 import Icon, { type IconName } from '@/components/icons/Icon';
 import { getDict } from '@/lib/i18n/server';
 import '@/components/tenant/styles/reports.css';
@@ -18,6 +19,12 @@ export default async function ReportsHub() {
   const cards: { key: keyof typeof r.cards; href: string; icon: IconName; show: boolean }[] = [
     { key: 'sellers', href: '/app/reports/sellers', icon: 'users', show: features.sales },
     { key: 'products', href: '/app/reports/products', icon: 'box', show: features.sales },
+    // Tahliliy hisobotlar (lib/reports): sahifa guard'lari bilan bir xil shartlar
+    { key: 'abc', href: '/app/reports/abc', icon: 'percent', show: features.sales },
+    { key: 'customers', href: '/app/reports/customers', icon: 'user', show: features.sales && perms.has('customers.view') },
+    { key: 'suppliers', href: '/app/reports/suppliers', icon: 'store', show: features.sales && perms.has('suppliers.view') },
+    { key: 'receiptsSell', href: '/app/reports/receipts', icon: 'clipboard', show: features.purchasing && RECEIPT_READ_PERMS.some((p) => perms.has(p)) },
+    { key: 'targets', href: '/app/reports/targets', icon: 'trendingUp', show: features.sales },
     { key: 'overview', href: '/app/monitoring', icon: 'chart', show: true },
     // Sahifa guard'i bilan bir xil: faqat do'kon egasi + Kirim-chiqim moduli
     { key: 'stockValue', href: '/app/kirim-chiqim', icon: 'wallet', show: user.role === 'admin' && features.kirimChiqim },

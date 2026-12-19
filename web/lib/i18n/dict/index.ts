@@ -20,6 +20,7 @@ import * as notify from './notify';
 import * as reservations from './reservations';
 import * as waiterDay from './waiterDay';
 import * as cashier from './cashier';
+import * as analytics from './analytics';
 
 /**
  * Barcha bo'lim lug'atlari. Yangi bo'lim qo'shish: dict/<nom>.ts yarating (uz + ru: typeof uz),
@@ -48,6 +49,7 @@ export const dictionaries = {
     reservations: reservations.uz,
     waiterDay: waiterDay.uz,
     cashier: cashier.uz,
+    analytics: analytics.uz,
   },
   ru: {
     common: common.ru,
@@ -71,6 +73,7 @@ export const dictionaries = {
     reservations: reservations.ru,
     waiterDay: waiterDay.ru,
     cashier: cashier.ru,
+    analytics: analytics.ru,
   },
 } satisfies Record<Locale, unknown>;
 

@@ -55,6 +55,7 @@ export const PERMISSION_KEYS = [
   'daftar.delete',
   // Hisobotlar, AI, topshiriqlar, kabinet
   'reports.view',
+  'targets.manage',
   'export.data',
   'ai.view',
   'tasks.view',
@@ -238,6 +239,8 @@ export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
   'daftar.delete': P('daftar.delete', 'daftar', "Yozuvni o'chirish", "Daftar yozuvini butunlay o'chirish", { feature: 'daftar', legacy: 'daftar.manage' }),
 
   'reports.view': P('reports.view', 'reports', "Hisobotlarni ko'rish", 'Foyda va sotuv statistikasi', { feature: 'monitoring' }),
+  // Sotuv targetlari (oylik reja) — 8-versiya; standartda faqat egasi (filialga — aniq berilsa, faqat o'z filialiga)
+  'targets.manage': P('targets.manage', 'reports', 'Sotuv targetlari', "Oylik sotuv rejasini (do'kon, filial, sotuvchi) belgilash va o'zgartirish", { feature: 'monitoring', since: 8 }),
   'export.data': P('export.data', 'reports', 'Eksport (CSV)', 'Ombor va sotuvlarni faylga yuklab olish', { feature: 'export' }),
   // AI tahlil — butun biznes ko'rsatkichlari; filialga faqat egasi bersa (standartda o'chiq)
   'ai.view': P('ai.view', 'ai', 'AI yordamchi', "AI tahlil va tavsiyalarni ko'rish, qayta tahlil qilish", { feature: 'ai' }),
@@ -285,9 +288,9 @@ export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
  *   2 — sahifalar bo'yicha bo'lingan huquqlar; 3 — restoran (order.*, kitchen.*, menu.stopList, tables.manage);
  *   4 — ishlab chiqarish va kirim (production.*, recipe.manage, receipt.create, po.manage, piecework.*);
  *   5 — restoran bronlari (reservation.manage); 6 — sotuvni tahrirlash (sale.edit);
- *   7 — filial xarajati (kassa.expense).
+ *   7 — filial xarajati (kassa.expense); 8 — sotuv targetlari (targets.manage, meros yo'q — faqat aniq berilsa).
  */
-export const PERMISSIONS_VERSION = 7;
+export const PERMISSIONS_VERSION = 8;
 
 /** `since` ko'rsatilmagan legacy huquqlar 2-versiyada qo'shilgan */
 const DEFAULT_SINCE = 2;

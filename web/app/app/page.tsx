@@ -21,13 +21,17 @@ import type { IconName } from '@/components/icons/Icon';
 import { loadUserPermissions } from '@/lib/permissionGuard';
 import { parseBusinessType } from '@/lib/businessTypes';
 import { getI18n } from '@/lib/i18n/server';
-import { tr, fmtDayMonth, qtyWithUnit, WEEKDAYS, WEEKDAYS_SHORT } from '@/lib/i18n/fmt';
+import { tr, fmtDayMonth, fmtMonthYear, qtyWithUnit, WEEKDAYS, WEEKDAYS_SHORT } from '@/lib/i18n/fmt';
 import { getStockQty } from '@/lib/productQuantity';
 import { getLatestReport } from '@/lib/ai/report';
 import { parseAiResult } from '@/lib/ai/validate';
 import { openTaskFilter, isTaskOverdue } from '@/lib/tasks';
 import { BranchPanel, TopProductsPanel, StaffPanel, LowStockPanel, MyTasksPanel } from '@/components/tenant/DashPanels';
 import { ledgerRemaining } from '@/lib/models/tenant/LedgerEntry';
+import TargetsWidget from '@/components/tenant/TargetsWidget';
+import { loadTargetViews } from '@/lib/reports/queries';
+import { currentMonthKey } from '@/lib/reports/targets';
+import { loadStaffNames, staffName } from '@/lib/staffNames';
 import '@/components/tenant/styles/ai.css';
 
 export async function generateMetadata() {
@@ -41,7 +45,7 @@ export default async function TenantDashboard({
   searchParams: Promise<{ module?: string; welcome?: string; p?: string; b?: string }>;
 }) {
   const sp = await searchParams;
-  const { user, org, features, Branch, Product, Sale, User, AiReport, Task, LedgerEntry, FinanceCategory, Order } = await getTenantSession();
+  const { user, org, features, Branch, Product, Sale, User, AiReport, Task, LedgerEntry, FinanceCategory, Order, SalesTarget } = await getTenantSession();
   const { locale, d } = await getI18n();
   const t = d.shell.dash;
 
@@ -245,6 +249,15 @@ export default async function TenantDashboard({
 
   const now = new Date();
   const dateLabel = `${fmtDayMonth(now, locale)}, ${WEEKDAYS[locale][now.getDay()].toLowerCase()}`;
+  // Oylik sotuv targetlari (lib/reports/targets) — hisobot huquqi bilan; egasi filial tanlasa — shu filial targetlari
+  const targetViews = features.sales && features.monitoring && perms.has('reports.view')
+    ? (await loadTargetViews(SalesTarget, Sale, user, currentMonthKey(), 'widget').catch(() => []))
+        .filter((v) => !branchSel || v.branchId === branchSel)
+    : [];
+  const targetStaff = targetViews.some((v) => v.seller) ? await loadStaffNames(User) : null;
+  const targetLabel = (v: (typeof targetViews)[number]) =>
+    [v.branchId ? (branchName.get(v.branchId) ?? d.common.branch) : d.analytics.targets.scopeShop,
+      v.seller ? (targetStaff ? staffName(targetStaff, v.seller) ?? v.seller : v.seller) : null].filter(Boolean).join(' · ');
   const showSaleCta = features.sales && perms.has('sale.create');
   const canAddProduct = features.products && perms.has('product.create');
   const canKassa = features.kassa && perms.has('kassa.view');
@@ -520,6 +533,8 @@ export default async function TenantDashboard({
           </div>
         </section>
       )}
+
+      <TargetsWidget views={targetViews} label={targetLabel} t={d.analytics.targets} meta={fmtMonthYear(new Date(), locale)} />
 
       {isAdmin ? (
         <div className="t-panels">
