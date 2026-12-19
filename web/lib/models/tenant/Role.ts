@@ -39,7 +39,7 @@ export const DEFAULT_ROLES: { name: string; permissions: PermissionKey[]; permVe
     name: 'Sotuvchi',
     permissions: [
       'sale.create', 'sale.discount', 'sales.view', 'kassa.view', 'kassa.shift', 'kassa.expense',
-      'products.view', 'product.create', 'transfer.create', 'inventory.view', 'transferred.view',
+      'products.view', 'product.create', 'transfer.create', 'inventory.view', 'inventory.count', 'transferred.view',
       'customers.view', 'customers.manage', 'debts.view', 'payment.accept', 'nasiya.view',
       'daftar.manage', 'daftar.delete', 'tasks.view', 'profile.password',
     ],
@@ -51,7 +51,7 @@ export const DEFAULT_ROLES: { name: string; permissions: PermissionKey[]; permVe
       'sale.create', 'sale.discount', 'sale.editPrice', 'sales.view', 'sale.cancel', 'sale.return',
       'kassa.view', 'kassa.shift', 'kassa.expense',
       'products.view', 'product.create', 'product.edit', 'product.delete', 'product.viewCost', 'catalog.manage', 'transfer.create',
-      'inventory.view', 'stock.adjust', 'stock.writeOff', 'transferred.view', 'suppliers.view', 'suppliers.manage', 'suppliers.delete',
+      'inventory.view', 'inventory.count', 'inventory.apply', 'stock.adjust', 'stock.writeOff', 'transferred.view', 'suppliers.view', 'suppliers.manage', 'suppliers.delete',
       'customers.view', 'customers.manage', 'debts.view', 'payment.accept', 'nasiya.view', 'daftar.manage', 'daftar.delete',
       'reports.view', 'export.data', 'ai.view', 'tasks.view', 'tasks.manage', 'profile.password',
     ],
@@ -113,7 +113,7 @@ export const MANUFACTURING_ROLES: { name: string; permissions: PermissionKey[]; 
     // Kirim, transfer, inventarizatsiya, hisobdan chiqarish; narx va tannarxni KO'RMAYDI (product.viewCost yo'q)
     name: 'Omborchi',
     permissions: [
-      'products.view', 'product.create', 'transfer.create', 'inventory.view', 'transferred.view', 'stock.writeOff',
+      'products.view', 'product.create', 'transfer.create', 'inventory.view', 'inventory.count', 'inventory.apply', 'transferred.view', 'stock.writeOff',
       'receipt.create', 'production.view', 'tasks.view', 'profile.password',
     ],
     permVersion: PERMISSIONS_VERSION,

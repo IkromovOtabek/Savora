@@ -22,6 +22,7 @@ import * as waiterDay from './waiterDay';
 import * as cashier from './cashier';
 import * as analytics from './analytics';
 import * as developers from './developers';
+import * as inventoryCount from './inventoryCount';
 
 /**
  * Barcha bo'lim lug'atlari. Yangi bo'lim qo'shish: dict/<nom>.ts yarating (uz + ru: typeof uz),
@@ -52,6 +53,7 @@ export const dictionaries = {
     cashier: cashier.uz,
     analytics: analytics.uz,
     developers: developers.uz,
+    inventoryCount: inventoryCount.uz,
   },
   ru: {
     common: common.ru,
@@ -77,6 +79,7 @@ export const dictionaries = {
     cashier: cashier.ru,
     analytics: analytics.ru,
     developers: developers.ru,
+    inventoryCount: inventoryCount.ru,
   },
 } satisfies Record<Locale, unknown>;
 

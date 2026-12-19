@@ -39,6 +39,8 @@ export const PERMISSION_KEYS = [
   'transfer.create',
   // Inventar, qayta baholash, hisobdan chiqarish, filialga berilganlar, yetkazib beruvchilar
   'inventory.view',
+  'inventory.count',
+  'inventory.apply',
   'stock.adjust',
   'stock.writeOff',
   'transferred.view',
@@ -221,6 +223,10 @@ export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
   'transfer.create': P('transfer.create', 'products', 'Filialga berish', "Mahsulotni boshqa filialga o'tkazish", { feature: 'products' }),
 
   'inventory.view': P('inventory.view', 'inventory', "Inventarni ko'rish", "Qoldiqlar bo'yicha inventar hisoboti", { feature: 'inventory', legacy: 'open' }),
+  // Inventarizatsiya (sanoq) — 8-versiya. Sanash omborni o'zgartirmaydi — inventarni ko'ra olganga meros;
+  // natijani omborga qo'llash (kamomad/ortiqcha) — hisobdan chiqara olganga meros.
+  'inventory.count': P('inventory.count', 'inventory', 'Inventarizatsiya qilish', "Sanoq ochish, skanerlash va miqdor kiritish (omborni o'zgartirmaydi)", { feature: 'inventory', legacy: 'inventory.view', since: 8 }),
+  'inventory.apply': P('inventory.apply', 'inventory', "Natijani omborga qo'llash", "Farq aktini tasdiqlash: kamomad hisobdan chiqadi, ortiqcha omborga kiradi; sanoqni bekor qilish", { feature: 'inventory', legacy: 'stock.writeOff', since: 8 }),
   // Qayta baholash va hisobdan chiqarish — narx va zarar masalasi, standartda faqat egasi
   'stock.adjust': P('stock.adjust', 'revaluation', 'Qayta baholash', "Mahsulot narxlarini ommaviy o'zgartirish", { feature: 'products' }),
   'stock.writeOff': P('stock.writeOff', 'writeOff', 'Hisobdan chiqarish', "Yaroqsiz yoki yo'qolgan tovarni hisobdan chiqarish", { feature: 'products', legacy: 'stock.adjust' }),
@@ -288,7 +294,8 @@ export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
  *   2 — sahifalar bo'yicha bo'lingan huquqlar; 3 — restoran (order.*, kitchen.*, menu.stopList, tables.manage);
  *   4 — ishlab chiqarish va kirim (production.*, recipe.manage, receipt.create, po.manage, piecework.*);
  *   5 — restoran bronlari (reservation.manage); 6 — sotuvni tahrirlash (sale.edit);
- *   7 — filial xarajati (kassa.expense); 8 — sotuv targetlari (targets.manage, meros yo'q — faqat aniq berilsa).
+ *   7 — filial xarajati (kassa.expense); 8 — sotuv targetlari (targets.manage, meros yo'q — faqat aniq berilsa),
+ *       inventarizatsiya (inventory.count, inventory.apply).
  */
 export const PERMISSIONS_VERSION = 8;
 
@@ -320,6 +327,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<TenantRole, readonly PermissionKey
     'catalog.manage',
     'transfer.create',
     'inventory.view',
+    'inventory.count',
     'transferred.view',
     'customers.view',
     'customers.manage',

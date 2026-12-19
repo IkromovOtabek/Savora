@@ -31,6 +31,7 @@ export default async function ReportsHub() {
     { key: 'shifts', href: '/app/shifts', icon: 'clock', show: features.kassa && perms.has('kassa.view') },
     { key: 'debts', href: '/app/debts', icon: 'bell', show: features.sales && perms.has('debts.view') },
     { key: 'writeoff', href: '/app/write-off', icon: 'trash', show: features.products && perms.has('stock.writeOff') },
+    { key: 'inventory', href: '/app/reports/inventory', icon: 'clipboard', show: features.inventory && perms.has('inventory.view') },
     { key: 'ai', href: '/app/ai', icon: 'sparkles', show: features.ai && perms.has('ai.view') },
     // Restoran moduli yoqiq bo'lsa (sahifa guard'i: tables + reports.view)
     { key: 'restaurant', href: '/app/restaurant/reports', icon: 'utensils', show: features.tables && perms.has('reports.view') },
