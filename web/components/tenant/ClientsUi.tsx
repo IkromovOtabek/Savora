@@ -29,6 +29,9 @@ export function Avatar({ name, photoUrl, size = 'md' }: { name?: string; photoUr
 
 export type PillTone = 'ok' | 'bad' | 'warn' | 'mut' | 'brand' | 'gold';
 
+/** Savora bahosi rangi: Yaxshi — yashil, O'rta — sariq, Yomon — qizil, baholanmagan — kulrang */
+export const RATING_TONE = { good: 'ok', mid: 'gold', bad: 'bad', none: 'mut' } as const satisfies Record<string, PillTone>;
+
 export function Pill({ tone: t, children }: { tone: PillTone; children: React.ReactNode }) {
   return <span className={`cl-pill cl-pill--${t}`}>{children}</span>;
 }

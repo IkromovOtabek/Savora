@@ -2,9 +2,8 @@ import { NextResponse } from 'next/server';
 import { authenticateMobile } from '@/lib/mobileAuth';
 import { getTenantModels } from '@/lib/tenantDb';
 import { kirimChiqimDenied } from '@/lib/mobileOrg';
-import { monthRange, profitReport, type ProfitSaleLine } from '@/lib/monitoring';
-import { saleProfitRevenue } from '@/lib/bankCredit';
-import { earlierNasiyaFilter, loadCostFallback, saleCost, saleProfitParts } from '@/lib/saleProfit';
+import { monthRange } from '@/lib/monitoring';
+import { loadPeriodProfit } from '@/lib/moneyState';
 
 /**
  * Oylik foyda hisobi — web «Hisobot → Foyda hisobi» bilan bir formula:
@@ -27,35 +26,8 @@ export async function GET(req: Request) {
   const y = match ? Number(match[1]) : now.getFullYear();
   const m = match && Number(match[2]) >= 1 && Number(match[2]) <= 12 ? Number(match[2]) : now.getMonth() + 1;
   const { start, end } = monthRange(y, m);
-  const range = { createdAt: { $gte: start, $lt: end } };
-
-  const { Sale, Product, Branch, CashFlow, FinanceCategory, BankReceipt } = await getTenantModels(user.dbName);
-  const saleFields = 'branchId productId totalAmount paidAmount remainingAmount paymentType bankName bankParts productSnapshot createdAt payments.amount payments.paidAt returns.refundAmount returns.returnedAt';
-  const [branches, sales, flows, categories, receipts] = await Promise.all([
-    Branch.find({ active: true }).select('name').sort({ createdAt: 1 }).lean(),
-    // Shu oy sotuvlari + oldin sotilgan nasiyalarning shu oydagi to'lovlari
-    Sale.find({ $or: [{ ...range, status: { $ne: 'cancelled' } }, earlierNasiyaFilter(start, end)] }).select(saleFields).lean(),
-    CashFlow.find({ ...range, category: { $nin: [null, ''] } }).select('type amount category branchId createdAt').lean(),
-    FinanceCategory.find().select('name type system inProfit').lean(),
-    BankReceipt.find({ receivedAt: { $gte: start, $lt: end } }).select('amount branchId receivedAt').lean(),
-  ]);
-
-  // Tannarx — sotuv vaqtidagi snapshot; eski sotuvlarda yo'q bo'lsa mahsulotning joriy xarid narxi (web kabi)
-  const fallback = await loadCostFallback(Product, sales);
-  const lines: ProfitSaleLine[] = sales.map((s) => {
-    const cost = saleCost(s, fallback);
-    return { branchId: String(s.branchId), revenue: saleProfitRevenue(s), cost, at: s.createdAt ?? start, parts: saleProfitParts(s, cost) };
-  });
-
-  const report = profitReport({
-    lines,
-    flows,
-    categories,
-    branches: branches.map((b) => ({ id: String(b._id), name: b.name })),
-    receipts: receipts.map((r) => ({ amount: r.amount, branchId: r.branchId, at: r.receivedAt })),
-    start,
-    end,
-  });
+  // Formula va yuklash — lib/moneyState.loadPeriodProfit (web bosh sahifa «Pul holati» bilan bir xil)
+  const report = await loadPeriodProfit(await getTenantModels(user.dbName), start, end);
 
   return NextResponse.json({
     month: `${y}-${String(m).padStart(2, '0')}`,
