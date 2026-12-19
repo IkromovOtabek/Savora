@@ -1,8 +1,9 @@
 'use client';
 
 import { useActionState, useState, useTransition } from 'react';
-import { saveReceiptSettingsAction, saveCurrencySettingsAction, refreshCbuRateAction, saveNotifySettingsAction, saveMarkingSettingsAction } from '@/app/actions/shopSettings';
+import { saveReceiptSettingsAction, saveCurrencySettingsAction, refreshCbuRateAction, saveNotifySettingsAction, saveMarkingSettingsAction, saveSaleRulesAction } from '@/app/actions/shopSettings';
 import type { MarkingMode } from '@/lib/marking';
+import { ROUNDING_STEPS, type SaleRules } from '@/lib/sales/saleRules';
 import Link from 'next/link';
 import PriceInput from '@/components/ui/PriceInput';
 import { toast } from '@/lib/toast';
@@ -210,6 +211,56 @@ export function MarkingSettingsForm({ initial }: { initial: MarkingMode }) {
       ))}
       <p className="ss-hint">{t.notFiscal}</p>
       <button type="submit" className="btn btn-primary" disabled={pending}>{t.save}</button>
+    </form>
+  );
+}
+
+/** Sotuv qoidalari: chek jamini yaxlitlash, narxni o'zgartirish, tannarxdan arzon sotish, minus qoldiq */
+export function SaleRulesForm({ initial }: { initial: SaleRules }) {
+  const t = useDict().sales.rules;
+  const save = useDict().shell.shopSettings.save;
+  const [state, action, pending] = useActionState(saveSaleRulesAction, null);
+  useToastOnState(state);
+  const [step, setStep] = useState<number>(initial.roundingStep);
+  const toggles: { key: 'allowPriceChange' | 'forbidBelowCost' | 'allowNegativeStock'; title: string; sub: string }[] = [
+    { key: 'allowPriceChange', title: t.allowPriceChange, sub: t.allowPriceChangeHint },
+    { key: 'forbidBelowCost', title: t.forbidBelowCost, sub: t.forbidBelowCostHint },
+    { key: 'allowNegativeStock', title: t.allowNegativeStock, sub: t.allowNegativeStockHint },
+  ];
+  return (
+    <form action={action} className="ss-card ss-form ss-notify">
+      <div>
+        <h2 className="ss-h">{t.title}</h2>
+        <p className="ss-hint">{t.sub}</p>
+      </div>
+      <fieldset className="ss-fieldset">
+        <legend className="ss-h">{t.roundingLabel}</legend>
+        {ROUNDING_STEPS.map((n) => (
+          <label key={n} className="ss-toggle">
+            <span><b>{n ? tr(t.roundingStep, { n: fmtMoney(n) }) : t.roundingNone}</b></span>
+            <input type="radio" name="roundingStep" value={n} checked={step === n} onChange={() => setStep(n)} />
+          </label>
+        ))}
+      </fieldset>
+      {step > 0 && (
+        <fieldset className="ss-fieldset">
+          <legend className="ss-h">{t.roundingMode}</legend>
+          {(['down', 'nearest'] as const).map((m) => (
+            <label key={m} className="ss-toggle">
+              <span><b>{m === 'down' ? t.modeDown : t.modeNearest}</b></span>
+              <input type="radio" name="roundingMode" value={m} defaultChecked={initial.roundingMode === m} />
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <p className="ss-hint">{t.roundingHint}</p>
+      {toggles.map((it) => (
+        <label key={it.key} className="ss-toggle">
+          <span><b>{it.title}</b><small>{it.sub}</small></span>
+          <input type="checkbox" name={it.key} value="1" defaultChecked={initial[it.key]} />
+        </label>
+      ))}
+      <button type="submit" className="btn btn-primary" disabled={pending}>{save}</button>
     </form>
   );
 }

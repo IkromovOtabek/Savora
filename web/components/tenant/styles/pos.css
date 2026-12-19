@@ -152,9 +152,9 @@
 .pos-cart-title h1 { margin: 0; font-size: 24px; white-space: nowrap; font-weight: 800; letter-spacing: -.03em; }
 .pos-cart-title h1 span { font-weight: 700; color: var(--ink-2); }
 .pos-cart-title small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pos-head-acts { display: flex; gap: 6px; }
+.pos-head-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 70%; }
 .pos-ib {
-  position: relative; width: 42px; height: 42px; display: grid; place-items: center;
+  position: relative; width: 40px; height: 40px; display: grid; place-items: center;
   border: 0; border-radius: 14px; background: var(--fill-2); color: var(--brand); cursor: pointer;
   transition: background .15s, color .15s;
 }
@@ -165,6 +165,30 @@
 .pos-ib--danger:hover:not(:disabled) { background: var(--danger-soft); }
 .pos-ib:disabled { opacity: .4; cursor: not-allowed; }
 .pos-ib:focus-visible { outline: 3px solid var(--brand-ring); outline-offset: 1px; }
+.pos-ib--keys { font: 800 16px/1 var(--font-sans); }
+.pos-ib--count i {
+  position: absolute; top: 3px; right: 3px; min-width: 17px; padding: 0 4px; border-radius: 999px;
+  background: var(--brand-fill); color: #fff; font: 700 10.5px/17px var(--font-sans); font-style: normal; text-align: center;
+}
+.pos-ib--count.is-set::after { display: none; }
+/* Kechiktirilganlar ro'yxati va klaviatura tugmalari */
+.pos-parked { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow-y: auto; }
+.pos-parked li { display: flex; align-items: center; gap: 4px; border-radius: 12px; background: var(--surface); }
+.pos-parked-open {
+  flex: 1; min-width: 0; display: grid; gap: 2px; padding: 9px 12px; text-align: left;
+  border: 0; background: transparent; color: var(--ink-1); font: inherit; cursor: pointer; border-radius: inherit;
+}
+.pos-parked-open b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pos-parked-open small { font-size: 12.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pos-parked-open:hover:not(:disabled) { background: var(--fill-3); }
+.pos-parked-open:focus-visible { outline: 3px solid var(--brand-ring); outline-offset: 1px; }
+.pos-parked .pos-check-x { margin: 0 6px 0 0; color: var(--ink-2); }
+.pos-keys { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+.pos-keys div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pos-keys dt { flex: none; }
+.pos-keys dt .pos-kbd { margin-left: 0; }
+.pos-keys dd { margin: 0; font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pos-pm-round { margin: -6px 0 6px; text-align: center; font-size: 13px; color: var(--ink-3); }
 
 /* Cheklar */
 .pos-checks { display: flex; gap: 8px; padding: 0 16px 12px; overflow-x: auto; scrollbar-width: none; flex: none; }
@@ -271,6 +295,7 @@
 .pos-sum { display: flex; justify-content: space-between; font-size: 13.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .pos-sum b { color: var(--ink-1); }
 .pos-sum--disc b { color: var(--accent); }
+.pos-sum--round b { color: var(--ink-2); }
 .pos-foot-bar { display: flex; align-items: stretch; gap: 8px; }
 .pos-methods { display: flex; gap: 6px; padding: 5px; border-radius: 18px; background: var(--fill-2); }
 .pos-mb {

@@ -7,6 +7,7 @@ import { branchFilter } from '@/lib/branchScope';
 import { csvCell } from '@/lib/security';
 import { getDict } from '@/lib/i18n/server';
 import { tr } from '@/lib/i18n/fmt';
+import { allBarcodesOf } from '@/lib/productBarcodes';
 
 const MAX_ROWS = 20000;
 
@@ -41,9 +42,10 @@ export async function GET() {
       controller.enqueue(encoder.encode('﻿' + header));
       try {
         for await (const p of cursor) {
+          // Oxirgi ustun — barcha shtrix-kodlar (asosiysi birinchi, «;» bilan)
           // MXIK va markirovka belgisi (1). Excel MXIK'ni songa aylantirib boshidagi nollarni tashlasa ham,
           // importda 17 xonaga qayta to'ldiriladi (lib/productImport.ts)
-          const row = [p.imei, p.name, p.color ?? '', p.status, canViewCost ? p.purchasePrice : '', p.salePrice, p.notes ?? '', p.ikpu ?? '', p.marked ? '1' : '']
+          const row = [p.imei, p.name, p.color ?? '', p.status, canViewCost ? p.purchasePrice : '', p.salePrice, p.notes ?? '', p.ikpu ?? '', p.marked ? '1' : '', allBarcodesOf(p).join(';')]
             .map(csvCell).join(',');
           controller.enqueue(encoder.encode('\n' + row));
         }

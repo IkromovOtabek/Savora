@@ -7,6 +7,7 @@ import { getMobileFeatures } from '@/lib/mobileOrg';
 import { applyOfflineSale, isClientSaleId, type OfflineSaleResult } from '@/lib/posSync';
 import { markOnboardingStep } from '@/lib/onboarding';
 import { readJsonInput, zDate, zId, zQty, zMoney, zText, zField } from '@/lib/validation';
+import { getSaleRules } from '@/lib/shopSettings';
 
 /** Bir so'rovda eng ko'p sotuv — qolgani keyingi so'rovda (ilova bo'laklab yuboradi) */
 const MAX_BATCH = 100;
@@ -37,6 +38,8 @@ const saleSchema = z.object({
   customerId: softText(40),
   customerName: softText(120),
   customerPhone: softText(40),
+  // Qurilmada qo'llangan yaxlitlash farqi (yangi ilova): butun son, aks holda e'tiborsiz (0) — paket rad etilmaydi
+  roundingAdjustment: zField((v) => (typeof v === 'number' && Number.isInteger(v) && Math.abs(v) < 1000 ? v : undefined)),
 });
 
 /**
@@ -58,7 +61,8 @@ export async function POST(req: Request) {
   }), BAD);
   if (!input.ok) return NextResponse.json({ error: input.error }, { status: 400 });
 
-  const { Product, Sale, Customer } = await getTenantModels(user.dbName);
+  const { Product, Sale, Customer, ShopSettings } = await getTenantModels(user.dbName);
+  const rules = await getSaleRules(ShopSettings);
   const perms = {
     canDiscount: await userCan(user, 'sale.discount'),
     canEditPrice: await userCan(user, 'sale.editPrice'),
@@ -68,7 +72,7 @@ export async function POST(req: Request) {
   const results: OfflineSaleResult[] = [];
   const sorted = [...input.data.sales].sort((a, b) => a.soldAt.getTime() - b.soldAt.getTime());
   for (const item of sorted) {
-    results.push(await applyOfflineSale({ Product, Sale, Customer }, user, item, perms));
+    results.push(await applyOfflineSale({ Product, Sale, Customer }, user, item, perms, new Date(), rules));
   }
 
   if (results.some((r) => r.status === 'ok')) await markOnboardingStep(user.organizationId, 'saleMade');

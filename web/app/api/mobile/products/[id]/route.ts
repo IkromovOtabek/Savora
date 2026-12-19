@@ -40,6 +40,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     deviceModel: p.deviceModel ?? null,
     imei: p.imei,
     barcode: p.barcode ?? null,
+    barcodes: p.barcodes ?? [],
     color: p.color ?? null,
     purchasePrice: canViewCost ? p.purchasePrice : 0,
     salePrice: p.salePrice,

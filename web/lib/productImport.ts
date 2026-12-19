@@ -9,10 +9,13 @@ import { PRODUCT_FIELD_MAX_LEN, WARRANTY_MAX_MONTHS, parseExpiryDate } from './p
 import { normalizeCatalogName } from './productCatalog';
 import { parseMxikInput } from './mxik';
 import type { Cell } from './xlsxRead';
+import { parseBarcodeList } from './productBarcodes';
 
 export const IMPORT_FIELDS = [
   'name',
   'barcode',
+  /** Qo'shimcha shtrix-kodlar — bir katakda «;» yoki «,» bilan (lib/productBarcodes.ts) */
+  'barcodes',
   'imei',
   'purchasePrice',
   'salePrice',
@@ -125,6 +128,10 @@ const SYNONYMS: Record<ImportField, string[]> = {
   barcode: [
     'shtrixkod', 'shtrixkodi', 'shtrix', 'shtrihkod', 'barkod', 'штрихкод', 'штрихкоды', 'штрихкоди', 'штрих',
     'barcode', 'ean', 'ean13', 'upc', 'gtin',
+  ],
+  barcodes: [
+    'qoshimchashtrixkod', 'qoshimchashtrixkodlar', 'shtrixkodlar', 'qoshimchabarkod', 'barkodlar',
+    'допштрихкод', 'допштрихкоды', 'дополнительныештрихкоды', 'дополнительныйштрихкод', 'barcodes', 'extrabarcodes', 'additionalbarcodes',
   ],
   imei: ['imei', 'imei1', 'imeikod', 'имей', 'имеи'],
   purchasePrice: [
@@ -528,6 +535,8 @@ export interface ParsedImportRow {
   line: number;
   name: string;
   barcode?: string;
+  /** Qo'shimcha shtrix-kodlar (asosiysisiz) */
+  barcodes?: string[];
   imei?: string;
   purchasePrice: number;
   salePrice: number;
@@ -585,6 +594,27 @@ export function parseImportRow(raw: RawImportRow, ctx: ImportContext): ParseRowR
   else if (codes.length) {
     row.barcode = codes[0];
     if (codes.length > 1) row.moreBarcodes = codes.slice(1);
+  }
+
+  const extraCodesRaw = v('barcodes');
+  if (extraCodesRaw !== undefined) {
+    const list = parseBarcodeList(typeof extraCodesRaw === 'number' ? parseCode(extraCodesRaw) : extraCodesRaw, row.barcode);
+    if (!list.ok) bad('barcodes', 'tooLong');
+    else if (list.codes.length) row.barcodes = list.codes;
+  }
+  // Bitta katakdagi qo'shimcha kodlar va «Qo'shimcha shtrix-kod» ustuni — bitta ro'yxat: Product.barcodes[]
+  // (kassa va skaner shu maydondan qidiradi). Asosiy kod va takrorlar chiqariladi.
+  if (row.moreBarcodes || row.barcodes) {
+    const seen = new Set(row.barcode ? [up(row.barcode)] : []);
+    const all = [...(row.moreBarcodes ?? []), ...(row.barcodes ?? [])].filter((c) => {
+      const k = up(c);
+      if (!k || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    if (all.length > BARCODES_MAX) bad('barcode', 'tooManyCodes');
+    row.moreBarcodes = all.length ? all.slice(0, BARCODES_MAX) : undefined;
+    row.barcodes = row.moreBarcodes;
   }
 
   // Telefon do'koni: IMEI bo'lsa — tekshiriladi; bo'lmasa tovar IMEI'siz qo'shiladi (keyin kiritiladi)
@@ -689,15 +719,10 @@ export function parseImportRow(raw: RawImportRow, ctx: ImportContext): ParseRowR
     if (val.length > EXTRA_VALUE_MAX) { bad('extra', 'tooLong'); continue; }
     extra.set(n, val);
   }
-  // Artikul va qo'shimcha shtrix-kodlar ham qo'shimcha ustun bo'lib saqlanadi (fayldagi shu nomli ustundan ustun)
+  // Artikul qo'shimcha ustun bo'lib saqlanadi (qo'shimcha shtrix-kodlar — Product.barcodes[]) (fayldagi shu nomli ustundan ustun)
   // (chegara EXTRA_FIELDS_MAX ularni kesib tashlamasin — ro'yxat boshida)
   const special = new Map<string, string>();
   if (row.artikul) special.set(ARTIKUL_EXTRA, row.artikul);
-  if (row.moreBarcodes) {
-    const joined = row.moreBarcodes.join(', ');
-    if (joined.length > EXTRA_VALUE_MAX) bad('barcode', 'tooLong');
-    else special.set(EXTRA_BARCODES_EXTRA, joined);
-  }
   for (const k of special.keys()) extra.delete(k);
   row.extra = [...special, ...extra].slice(0, EXTRA_FIELDS_MAX).map(([n, val]) => ({ name: n, value: val }));
 
@@ -736,6 +761,7 @@ export interface MatchDoc {
   barcode?: string;
   name: string;
   variantName?: string;
+  barcodes?: string[];
   extraFields?: { name: string; value: string }[];
 }
 
@@ -771,6 +797,8 @@ export class ImportMatchIndex<T extends MatchDoc> {
   add(doc: T): void {
     if (doc.imei) ImportMatchIndex.push(this.byCode, up(doc.imei), doc);
     if (doc.barcode) ImportMatchIndex.push(this.byCode, up(doc.barcode), doc);
+    for (const c of doc.barcodes ?? []) if (c.trim()) ImportMatchIndex.push(this.byCode, up(c), doc);
+    // Eski yozuvlar: qo'shimcha kodlar qo'shimcha ustunda saqlangan bo'lishi mumkin
     for (const c of doc.extraFields?.find((e) => e.name === EXTRA_BARCODES_EXTRA)?.value.split(',') ?? []) {
       if (c.trim()) ImportMatchIndex.push(this.byCode, up(c), doc);
     }
@@ -808,8 +836,9 @@ export function matchQuery(rows: readonly ParsedImportRow[], ctx: ImportContext)
   }
   const or: Record<string, unknown>[] = [];
   if (codes.size) {
-    or.push({ imei: { $in: [...codes] } }, { barcode: { $in: [...new Set([...codes, ...raw])] } });
-    // Qo'shimcha shtrix-kodlar bo'yicha bazadan qidirilmaydi (indekssiz — sekin): asosiy kod doim birinchi turadi
+    const all = [...new Set([...codes, ...raw])];
+    // barcodes[] indekslangan (Product.ts) — qo'shimcha kod bo'yicha ham topiladi
+    or.push({ imei: { $in: [...codes] } }, { barcode: { $in: all } }, { barcodes: { $in: all } });
   }
   if (artikuls.size) or.push({ extraFields: { $elemMatch: { name: ARTIKUL_EXTRA, value: { $in: [...artikuls] } } } });
   if (names.size) or.push({ name: { $in: [...names] } });

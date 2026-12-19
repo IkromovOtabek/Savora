@@ -15,6 +15,7 @@ import { isNetworkError, newClientSaleId, searchCatalog, toPicked } from '@/lib/
 import { useDict, tr } from '@/lib/i18n';
 import { CustomerPicker, EMPTY_CUSTOMER, type PickedCustomer } from '@/components/CustomerPicker';
 import { fmtQty, isFractionalUnit, parseQty, priceTimesQty, qtyWithUnit } from '@/lib/qty';
+import { roundTotal, saleRulesOf } from '@/lib/saleRules';
 import {
   Screen, NavBar, LargeTitle, SearchField, Group, Cell, AmountColumn, Pill, Button, IconButton, SegmentedControl,
   Field, Chips, Stepper, Loading, EmptyState, ErrorState, InlineError,
@@ -41,6 +42,11 @@ const MAX_ITEMS = 20;
 type CartLine = { p: PickedProduct; qty: number; qtyText: string };
 const lineQty = (l: CartLine) => (l.p.trackQuantity ? (isFractionalUnit(l.p.unit) ? parseQty(l.qtyText, l.p.unit) : l.qty) : 1);
 
+/** Ishorali summani og'irliklarga bo'lish (yaxlitlash farqi: manfiy ham bo'lishi mumkin) */
+function splitSigned(weights: number[], amount: number): number[] {
+  return amount < 0 ? splitByWeights(weights, -amount).map((n) => (n ? -n : 0)) : splitByWeights(weights, amount);
+}
+
 /** Summani og'irliklarga mutanosib bo'lish (butun so'm, yig'indisi aniq) — oflayn savat qatorlari uchun */
 function splitByWeights(weights: number[], amount: number): number[] {
   const sum = weights.reduce((a, w) => a + w, 0);
@@ -62,6 +68,11 @@ export default function SaleNew() {
   const d = useDict();
   const f = me?.features ?? {};
   const nasiyaOn = !!(f.variant || f.nasiya);
+  // Do'kon sotuv qoidalari (server bilan bir xil): chek jamini yaxlitlash, narxni oshirish, minus qoldiq
+  const rules = saleRulesOf(me);
+  const allowNeg = rules.allowNegativeStock;
+  /** Qatorga ko'pi bilan (Stepper / tekshiruv): minus qoldiqda — cheklovsiz */
+  const maxOf = (p: PickedProduct) => (allowNeg && p.trackQuantity ? 9999 : Math.max(1, p.available));
 
   // Bank krediti — Kredit kassa moduli yoqilganda (banklar GET /api/mobile/banks dan)
   const bankOn = !!f.creditKassa;
@@ -164,7 +175,8 @@ export default function SaleNew() {
   // Narx huquqlari (server bilan bir xil): arzonroq — sale.discount, qimmatroq — sale.editPrice.
   // Ikkalasi ham yo'q bo'lsa summa narx × miqdorga qulflanadi; narxi 0 mahsulotda cheklov yo'q.
   const canDiscount = can('sale.discount');
-  const canRaise = can('sale.editPrice');
+  // Do'kon qoidasi «narxni o'zgartirish» o'chiq — huquq bo'lsa ham oshirib bo'lmaydi (server ham rad etadi)
+  const canRaise = can('sale.editPrice') && rules.allowPriceChange;
   const baseQty = picked?.trackQuantity ? saleQty : 1;
   const firstTotal = picked && picked.salePrice > 0 && baseQty !== null ? priceTimesQty(picked.salePrice, baseQty) : null;
   // Savat: ro'yxat narxlari yig'indisi (qo'shimcha qatorlar narxsiz bo'lmaydi — server ham talab qiladi)
@@ -173,7 +185,12 @@ export default function SaleNew() {
   const baseTotal = firstTotal !== null ? firstTotal + extraTotal : null;
   // Jami summa — foydalanuvchi o'zgartirmaguncha narx × miqdor (savat bilan)
   const autoTotal = picked ? (firstTotal ?? 0) + extraTotal : 0;
-  useEffect(() => { if (picked && !totalEdited) setTotal(String(autoTotal)); }, [autoTotal, picked, totalEdited]);
+  // Chek jamini yaxlitlash: avtomatik jamida qo'llanadi; qo'lda o'zgartirilsa — yaxlitlanmaydi (farq 0)
+  const autoRound = roundTotal(autoTotal, rules);
+  useEffect(() => { if (picked && !totalEdited) setTotal(String(autoRound.total)); }, [autoRound.total, picked, totalEdited]);
+  const roundingAdj = !totalEdited && totalN === autoRound.total ? autoRound.adjustment : 0;
+  /** Narx huquqi yaxlitlashdan oldingi jami bo'yicha (server: totalAmount − roundingAdjustment) */
+  const preRoundN = totalN - roundingAdj;
   // Bir nechta tovar — naqd yoki qarz (nasiya va bank — bitta tovar, server qoidasi)
   useEffect(() => { if (multi && (pay === 'installment' || pay === 'bank_credit')) setPay('cash'); }, [multi, pay]);
   function updateLine(i: number, patch: Partial<CartLine>) {
@@ -206,12 +223,12 @@ export default function SaleNew() {
     ? new Date(Date.now() + debtDaysN * 86_400_000) : null;
 
   const errors = {
-    qty: fractional && (fracQty === null || fracQty > (picked?.available ?? 0)) ? d.saleNew.errQty : null,
-    items: multi && (!(picked && picked.salePrice > 0) || extra.some((l) => { const n = lineQty(l); return n === null || n <= 0 || (l.p.trackQuantity && n > l.p.available) || !(l.p.salePrice > 0); }))
+    qty: fractional && (fracQty === null || (!allowNeg && fracQty > (picked?.available ?? 0))) ? d.saleNew.errQty : null,
+    items: multi && (!(picked && picked.salePrice > 0) || extra.some((l) => { const n = lineQty(l); return n === null || n <= 0 || (l.p.trackQuantity && !allowNeg && n > l.p.available) || !(l.p.salePrice > 0); }))
       ? d.saleNew.errItems : null,
     total: totalN <= 0 ? d.saleNew.errTotal
-      : baseTotal !== null && totalN < baseTotal && !canDiscount ? d.saleNew.errDiscount
-      : baseTotal !== null && totalN > baseTotal && !canRaise ? d.saleNew.errRaise
+      : baseTotal !== null && preRoundN < baseTotal && !canDiscount ? d.saleNew.errDiscount
+      : baseTotal !== null && preRoundN > baseTotal && !canRaise ? (rules.allowPriceChange ? d.saleNew.errRaise : d.saleNew.errPriceOff)
       : null,
     paid: credit && paidN > totalN ? d.saleNew.errPaid : null,
     months: (pay === 'installment' || partNasiya) && (monthsN < 1 || monthsN > 60) ? d.saleNew.errMonths : null,
@@ -294,6 +311,7 @@ export default function SaleNew() {
       ...(cartItems ? { items: cartItems } : { productId: picked.id }),
       paymentType: pay,
       totalAmount: totalN,
+      ...(roundingAdj ? { roundingAdjustment: roundingAdj } : {}),
       paidAmount: paidN,
       installmentMonths: pay === 'installment' || partNasiya ? monthsN : undefined,
       // Bank krediti: ulushlar, mijoz qismi va uning muddati (server web createSaleAction qoidasini takrorlaydi)
@@ -315,7 +333,10 @@ export default function SaleNew() {
       { p: picked, qty: offlineQty },
       ...extra.map((l) => ({ p: l.p, qty: l.p.trackQuantity ? lineQty(l) ?? 1 : 1 })),
     ];
-    const offlineTotals = multi ? splitByWeights(offlineLines.map((l) => priceTimesQty(l.p.salePrice, l.qty)), totalN) : [totalN];
+    const offlineWeights = offlineLines.map((l) => priceTimesQty(l.p.salePrice, l.qty));
+    const offlineTotals = multi ? splitByWeights(offlineWeights, totalN) : [totalN];
+    // Yaxlitlash farqi ham qatorlarga bo'linadi (server har qator ulushini tekshiradi)
+    const offlineRound = multi ? splitSigned(offlineWeights, roundingAdj) : [roundingAdj];
     /** Naqd sotuv telefondagi navbatga (o'sha kalit bilan — server uni ikki marta yozmaydi) */
     async function saveOffline() {
       try {
@@ -327,6 +348,7 @@ export default function SaleNew() {
             qty: l.qty,
             unit: l.p.unit ?? null,
             totalAmount: offlineTotals[i],
+            ...(offlineRound[i] ? { roundingAdjustment: offlineRound[i] } : {}),
             notes: notes.trim(),
             customerId: customer.id || undefined,
             customerName: customer.name.trim(),
@@ -419,7 +441,9 @@ export default function SaleNew() {
           : (
             <Group>
               {list.items.map((p) => {
-                const ok = p.status === 'in_stock' && p.available > 0;
+                // Minus qoldiq yoqiq — qoldig'i tugagan sanaladigan tovar ham sotuvda (server: sellableStatus)
+                const ok = (p.status === 'in_stock' && p.available > 0)
+                  || (allowNeg && p.trackQuantity && p.kind !== 'service' && p.kind !== 'bundle' && (p.status === 'in_stock' || p.status === 'sold'));
                 return (
                   <Cell
                     key={p.id}
@@ -465,7 +489,7 @@ export default function SaleNew() {
           right={<Button title={d.common.change} size="sm" variant="tinted" onPress={() => setPicked(null)} />}
         />
         {picked.trackQuantity && !fractional ? (
-          <Cell title={d.common.qty} right={<Stepper value={qty} onChange={changeQty} min={1} max={Math.max(1, picked.available)} />} />
+          <Cell title={d.common.qty} right={<Stepper value={qty} onChange={changeQty} min={1} max={maxOf(picked)} />} />
         ) : null}
       </Group>
 
@@ -498,7 +522,7 @@ export default function SaleNew() {
                   right={<IconButton icon="close" tone="plain" label={d.saleNew.removeItem} onPress={() => removeLine(i)} />}
                 />
                 {l.p.trackQuantity && !frac ? (
-                  <Cell title={d.common.qty} right={<Stepper value={l.qty} onChange={(v) => updateLine(i, { qty: v })} min={1} max={Math.max(1, l.p.available)} />} />
+                  <Cell title={d.common.qty} right={<Stepper value={l.qty} onChange={(v) => updateLine(i, { qty: v })} min={1} max={maxOf(l.p)} />} />
                 ) : null}
                 {frac ? (
                   <Field
@@ -667,6 +691,7 @@ export default function SaleNew() {
       <Field label={d.common.noteOptional} value={notes} onChangeText={setNotes} placeholder={d.saleNew.notesPlaceholder} />
 
       <Group header={d.saleNew.summary}>
+        {roundingAdj ? <Cell title={d.saleNew.rounding} value={`${roundingAdj > 0 ? '+' : '−'}${fmtMoney(Math.abs(roundingAdj), { suffix: true })}`} /> : null}
         <Cell title={d.common.total} value={fmtMoney(totalN, { suffix: true })} valueStrong />
         {credit ? <Cell title={d.saleNew.payNow} value={fmtMoney(paidN, { suffix: true })} valueColor={c.ok} /> : null}
         {isBank ? <Cell title={d.saleNew.toBank} value={fmtMoney(Math.max(0, bankTotal), { suffix: true })} valueColor={c.tint} /> : null}

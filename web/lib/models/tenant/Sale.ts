@@ -3,6 +3,8 @@ import { PRODUCT_UNITS, type ProductUnit } from '../../businessTypes';
 import { PAY_METHODS, type PayMethod } from '../../payMethods';
 
 export type PaymentType = 'cash' | 'debt' | 'installment' | 'bank_credit';
+export const SALE_RULE_FLAGS = ['belowCost'] as const;
+export type SaleRuleFlag = (typeof SALE_RULE_FLAGS)[number];
 export type SaleStatus = 'paid' | 'partial' | 'cancelled';
 
 export interface ISalePayment {
@@ -124,6 +126,21 @@ export interface ISale {
   checkoutId?: string;
   /** Shu qatorga tushgan chegirma (so'm) — chekda ko'rsatish uchun; totalAmount allaqachon chegirmali */
   discount?: number;
+  /**
+   * Chek jamini yaxlitlash farqi (so'm, ishorali: pastga — manfiy) — shu qatorga tushgan ulush (lib/sales/saleRules).
+   * `totalAmount` allaqachon yaxlitlangan: foyda, kassa va qaytarish shu summa bo'yicha.
+   */
+  roundingAdjustment?: number;
+  /**
+   * Sotuvchi (login) — kassirdan boshqa xodim sotgan bo'lsa (kassada tanlanadi). Sotuvchilar hisoboti shu bo'yicha;
+   * yo'q — `soldBy` (kassirning o'zi). `soldBy` doim pulni olgan kassir (kassa smenasi, ko'rish huquqi).
+   */
+  seller?: string;
+  /**
+   * Oflayn sinxronda do'kon qoidasini buzgan, lekin pul olingani uchun yozilgan sotuv belgisi:
+   * belowCost — tannarxdan arzon (taqiq yoqiq). Egasi ko'rib chiqadi (audit ham yoziladi).
+   */
+  ruleFlags?: SaleRuleFlag[];
   /** Oflayn POS: qurilma bergan noyob kalit — bir sotuv ikki marta yozilmasin (idempotentlik) */
   clientSaleId?: string;
   /** Oflayn qilingan va keyin sinxronlangan sotuv */
@@ -236,6 +253,9 @@ export const saleSchema = new Schema<ISale>(
     photoUrl: { type: String, trim: true },
     checkoutId: { type: String, trim: true, maxlength: 32 },
     discount: { type: Number, min: 0 },
+    roundingAdjustment: { type: Number },
+    seller: { type: String, trim: true, maxlength: 60 },
+    ruleFlags: { type: [{ type: String, enum: SALE_RULE_FLAGS }], default: undefined },
     clientSaleId: { type: String, trim: true, maxlength: 64 },
     offline: { type: Boolean },
     syncedAt: { type: Date },

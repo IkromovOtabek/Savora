@@ -150,7 +150,8 @@ describe.skipIf(!URI)('BILLZ\'dan ko\'chish (MongoDB)', () => {
       expect(xl.map((p: { imei: string }) => p.imei).sort()[0]).toBe('4780000000011');
       expect(xl.every((p: { barcode: string }) => p.barcode === '4780000000011')).toBe(true);
       expect(xl.some((p: { imei: string }) => p.imei.startsWith('SKU-'))).toBe(true);
-      expect(xl[0].extraFields).toEqual(expect.arrayContaining([{ name: 'Artikul', value: 'F-1' }, { name: "Qo'shimcha shtrix-kod", value: '4780000000099' }]));
+      expect(xl[0].extraFields).toEqual(expect.arrayContaining([{ name: 'Artikul', value: 'F-1' }]));
+      expect(xl[0].barcodes).toEqual(['4780000000099']);
       expect(xl.every((p: { trackQuantity: boolean; wholesalePrice: number; salePrice: number }) => p.trackQuantity && p.wholesalePrice === 80000 && p.salePrice === 90000)).toBe(true);
 
       expect(await ctl.models.CashFlow.countDocuments({})).toBe(0);
@@ -173,6 +174,29 @@ describe.skipIf(!URI)('BILLZ\'dan ko\'chish (MongoDB)', () => {
       const res = await productImport({ duplicate: 'restock', rows: productRows(sheet), variants: true });
       expect(res.ok && res.results[0]).toMatchObject({ status: 'restocked', qty: 5 });
       expect((await stockByBranch())['Kepka@C']).toBe(10);
+    });
+
+    it('qo\'shimcha shtrix-kod: u bo\'yicha qayta topiladi; boshqa tovarniki bo\'lsa — o\'tkaziladi', async () => {
+      // Faqat qo'shimcha kod (…099) bilan kelgan qator — Futbolka XL ga to'ldiriladi, yangi tovar ochilmaydi
+      const byExtra: Cell[][] = [PRODUCT_SHEET[0], ['Futbolka', 'F-1', '4780000000099', 'Kiyim', 'Nike', 'Qora', 'XL', 50000, 90000, 80000, 1, null]];
+      const count = await ctl.models.Product.countDocuments({});
+      const r1 = await productImport({ duplicate: 'restock', rows: productRows(byExtra), variants: true });
+      expect(r1.ok && r1.results[0]).toMatchObject({ status: 'restocked' });
+      expect(await ctl.models.Product.countDocuments({})).toBe(count);
+
+      // Qatorning yangi kodi (…777) Futbolka XL ga qo'shimcha kod bo'lib qo'shiladi — yo'qolmaydi
+      const extraNew: Cell[][] = [PRODUCT_SHEET[0], ['Futbolka', 'F-1', '4780000000099, 4780000000777', 'Kiyim', 'Nike', 'Qora', 'XL', 50000, 90000, 80000, 1, null]];
+      const r2 = await productImport({ duplicate: 'restock', rows: productRows(extraNew), variants: true });
+      expect(r2.ok && r2.results[0]).toMatchObject({ status: 'restocked' });
+      const xl = await ctl.models.Product.findOne({ name: 'Futbolka Qora / XL', branchId: chil }).lean();
+      expect(xl?.barcodes).toEqual(['4780000000099', '4780000000777']);
+
+      // Qatordagi kodlar ikki xil tovarniki (Oq M asosiy + Qora XL qo'shimcha) — o'tkaziladi, hech narsa yozilmaydi
+      const before = await stockByBranch();
+      const taken: Cell[][] = [PRODUCT_SHEET[0], ['Futbolka', 'F-1', '4780000000028, 4780000000099', 'Kiyim', 'Nike', 'Oq', 'M', 50000, 90000, 80000, null, 1]];
+      const r3 = await productImport({ duplicate: 'restock', rows: productRows(taken), variants: true });
+      expect(r3.ok && r3.results[0]).toMatchObject({ status: 'skipped', reason: 'barcodeTaken' });
+      expect(await stockByBranch()).toEqual(before);
     });
 
     it('yangi filialda paydo bo\'lgan qoldiq — o\'sha filialda nusxa ochiladi (boshqalariga tegilmaydi)', async () => {

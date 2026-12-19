@@ -149,7 +149,11 @@ export default async function SaleDetailPage({
         <div>
           <BackLink href="/app/sales">{k.allSales}</BackLink>
           <h1 className="t-page-title">{sale.saleNo}</h1>
-          <p className="t-page-sub">{fmtDateTime(sale.createdAt!)} · {sale.soldBy}</p>
+          <p className="t-page-sub">
+            {fmtDateTime(sale.createdAt!)} · {sale.soldBy}
+            {sale.seller ? ` · ${d.sales.rules.seller}: ${sale.seller}` : ''}
+            {sale.roundingAdjustment ? ` · ${d.sales.rules.rounding}: ${sale.roundingAdjustment > 0 ? '+' : '−'}${Math.abs(sale.roundingAdjustment).toLocaleString('uz-UZ')}` : ''}
+          </p>
           <div className="sl-head-pills">
             <span className={`sl-pill sl-pill--${sale.status}`}><span className="sl-dot" />{d.sales.saleStatus[sale.status]}</span>
             <span className={`sl-pill sl-pill--${sale.paymentType}`}>{payLabel}</span>

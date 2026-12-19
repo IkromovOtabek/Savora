@@ -7,6 +7,8 @@ import PosScreen, { type PosProduct } from '@/components/tenant/PosScreen';
 import type { CategoryItem } from '@/lib/productCatalog';
 import { getDict } from '@/lib/i18n/server';
 import { getShopSettings } from '@/lib/shopSettings';
+import { saleRulesOf } from '@/lib/sales/saleRules';
+import { listSellers } from '@/lib/sales/seller';
 import { markingModeOf } from '@/lib/marking';
 
 export async function generateMetadata() {
@@ -20,11 +22,17 @@ const POS_PRODUCT_LIMIT = 3000;
 export default async function PosPage() {
   await requireFeature('sales');
   await requirePermission('sale.create');
-  const { user, org, features, Product, CashShift, ProductCategory, ShopSettings } = await getTenantSession();
+  const { user, org, features, Product, CashShift, ProductCategory, ShopSettings, User } = await getTenantSession();
+  const settings = await getShopSettings(ShopSettings);
+  const rules = saleRulesOf(settings.sale);
+  // Minus qoldiq yoqiq — qoldig'i tugagan sanaladigan tovar ham kassada (lib/sales/createSales → sellableStatus)
+  const statusFilter = rules.allowNegativeStock
+    ? { $or: [{ status: 'in_stock' }, { status: 'sold', trackQuantity: true, kind: { $nin: ['service', 'bundle'] } }] }
+    : { status: 'in_stock' };
 
-  const [products, canDiscount, canEditPrice, openShift, cats, settings] = await Promise.all([
-    Product.find({ ...branchFilter(user), status: 'in_stock' })
-      .select('name imei barcode productId salePrice wholesalePrice trackQuantity quantity soldQuantity status unit categoryId kind bundleItems marked photoUrl')
+  const [products, canDiscount, canEditPrice, openShift, cats, sellers] = await Promise.all([
+    Product.find({ ...branchFilter(user), ...statusFilter })
+      .select('name imei barcode barcodes productId salePrice wholesalePrice trackQuantity quantity soldQuantity status unit categoryId kind bundleItems marked photoUrl')
       .sort({ name: 1 })
       .limit(POS_PRODUCT_LIMIT)
       .lean(),
@@ -35,7 +43,7 @@ export default async function PosPage() {
       ? CashShift.exists(isBranchScoped(user) ? { status: 'open', branchId: user.branchId } : { status: 'open' })
       : Promise.resolve(true),
     ProductCategory.find({}, { name: 1, parentId: 1 }).sort({ name: 1 }).limit(2000).lean(),
-    getShopSettings(ShopSettings),
+    listSellers(User, user),
   ]);
   const sellOf = await sellableInfo(Product, products);
   const categories: CategoryItem[] = cats.map((c) => ({ id: String(c._id), name: c.name, parentId: c.parentId ? String(c.parentId) : null }));
@@ -43,7 +51,7 @@ export default async function PosPage() {
   const list: PosProduct[] = products.map((p) => ({
     id: String(p._id),
     name: p.name,
-    codes: [p.imei, p.barcode, p.productId].filter((c): c is string => !!c),
+    codes: [p.imei, p.barcode, p.productId, ...(p.barcodes ?? [])].filter((c): c is string => !!c),
     salePrice: p.salePrice ?? 0,
     wholesalePrice: p.wholesalePrice && p.wholesalePrice > 0 ? p.wholesalePrice : undefined,
     tracked: sellOf(p).tracked,
@@ -60,12 +68,15 @@ export default async function PosPage() {
       products={list}
       categories={categories}
       canDiscount={canDiscount}
-      canEditPrice={canEditPrice}
+      // Do'kon qoidasi «narxni o'zgartirish» o'chiq — huquq bo'lsa ham narx katagi yo'q (server ham rad etadi)
+      canEditPrice={canEditPrice && rules.allowPriceChange}
       noShift={features.kassa && !openShift}
       storageKey={`savora_pos_parked:${org._id}:${user.username}`}
       shopName={org.name}
       canInstallment={!!(features.variant || features.nasiya)}
       markingMode={markingModeOf(settings.stock?.markingMode)}
+      rules={{ roundingStep: rules.roundingStep, roundingMode: rules.roundingMode, allowNegativeStock: rules.allowNegativeStock }}
+      sellers={sellers}
     />
   );
 }

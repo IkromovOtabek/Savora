@@ -12,6 +12,8 @@ import { isStockless } from './productQuantity';
 import { resolveSaleCustomer } from './saleCustomer';
 import { logError } from './logger';
 import { emitSaleCreated } from './webhooks/saleEvents';
+import { checkRoundingAdjustment, DEFAULT_SALE_RULES, type SaleRules } from './sales/saleRules';
+import type { SaleRuleFlag } from './models/tenant/Sale';
 
 /**
  * Oflayn POS sinxronlash — mobil ilova internetsiz qilgan NAQD sotuvlarni serverga yozadi.
@@ -25,6 +27,13 @@ import { emitSaleCreated } from './webhooks/saleEvents';
  *  - Narx huquqlari onlayn sotuv bilan bir xil (sale.discount / sale.editPrice) — 'rejected'.
  *  - Sotuv vaqti (soldAt) qurilmadan; [hozir − 30 kun, hozir] oralig'iga qisiladi — kunlik kassa va
  *    hisobot sotuv aslida bo'lgan kunga tushadi.
+ *  - Do'kon sotuv qoidalari (lib/sales/saleRules), pul allaqachon olingan:
+ *      · yaxlitlash farqi (`roundingAdjustment`) joriy qoidaga mos bo'lsa — yoziladi, narx huquqi yaxlitlashdan
+ *        oldingi jami bo'yicha; mos bo'lmasa — 0 (jami o'zi huquq bo'yicha tekshiriladi);
+ *      · narxni o'zgartirish o'chiq — ro'yxatdan qimmat jami 'rejected' (priceEdit), huquq yo'qligi bilan bir xil;
+ *      · tannarxdan arzon (taqiq yoqiq) — rad ETILMAYDI: sotuv `ruleFlags: ['belowCost']` bilan yoziladi, auditda belgi;
+ *      · minus qoldiq yoqiq — qoldiq yetmasa ham yoziladi; o'chiq — avvalgidek 'conflict' (qurilmada qoladi,
+ *        egasi hal qiladi — pul yo'qolmaydi, jimgina tashlanmaydi).
  */
 export const OFFLINE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -39,6 +48,8 @@ export type OfflineSaleInput = {
   customerId?: string;
   customerName?: string;
   customerPhone?: string;
+  /** Qurilmada qo'llangan chek jamini yaxlitlash farqi (ishorali); eski ilova yubormaydi */
+  roundingAdjustment?: number;
 };
 
 export type OfflineSaleStatus = 'ok' | 'duplicate' | 'conflict' | 'rejected';
@@ -50,6 +61,8 @@ export type OfflineSaleResult = {
   saleId?: string;
   saleNo?: string;
   reason?: OfflineSaleReason;
+  /** Yozildi, lekin do'kon qoidasi buzilgan (egasi ko'rib chiqadi) */
+  flags?: SaleRuleFlag[];
 };
 
 type Actor = Pick<SessionUser, 'id' | 'username' | 'role' | 'branchId' | 'dbName'>;
@@ -75,6 +88,7 @@ export async function applyOfflineSale(
   item: OfflineSaleInput,
   perms: { canDiscount: boolean; canEditPrice: boolean },
   now: Date = new Date(),
+  rules: SaleRules = DEFAULT_SALE_RULES,
 ): Promise<OfflineSaleResult> {
   const { Product, Sale } = models;
   const base = { clientSaleId: item.clientSaleId };
@@ -93,9 +107,13 @@ export async function applyOfflineSale(
   // dona — butun, kg/m… — ≤3 xona kasr
   if (!isValidQty(qty, product.kind === 'bundle' ? 'dona' : product.unit)) return { ...base, status: 'rejected', reason: 'badQty' };
 
-  // Narx huquqi — barcha sotuv yo'llari bilan bir qoida (lib/sales/terms)
+  // Yaxlitlash: qoidaga mos farq yoziladi, mos emas — 0 (sotuv baribir yoziladi, jami huquq bo'yicha tekshiriladi)
+  const roundingAdj = checkRoundingAdjustment(item.totalAmount, item.roundingAdjustment, rules) ?? 0;
+  const preRoundTotal = item.totalAmount - roundingAdj;
+  // Narx huquqi — barcha sotuv yo'llari bilan bir qoida (lib/sales/terms); narxni o'zgartirish o'chiq — oshirib bo'lmaydi
   const listTotal = priceTimesQty(product.salePrice, qty);
-  const right = await missingPriceRight(listTotal, item.totalAmount, product.salePrice > 0, async (k) => (k === 'sale.discount' ? perms.canDiscount : perms.canEditPrice));
+  if (!rules.allowPriceChange && product.salePrice > 0 && preRoundTotal > listTotal) return { ...base, status: 'rejected', reason: 'priceEdit' };
+  const right = await missingPriceRight(listTotal, preRoundTotal, product.salePrice > 0, async (k) => (k === 'sale.discount' ? perms.canDiscount : perms.canEditPrice));
   if (right) return { ...base, status: 'rejected', reason: right === 'sale.discount' ? 'priceDiscount' : 'priceEdit' };
 
   const soldAt = clampSoldAt(item.soldAt, now);
@@ -116,8 +134,9 @@ export async function applyOfflineSale(
   // Ombordan ayirish + sotuv yozuvi — sotuv yadrosi (lib/sales/createSales), sotuv vaqti — qurilmadagi vaqt
   const terms: SaleTerms = { paymentType: 'cash', paid: item.totalAmount, bankSplit: false, bankDebt: false, bankNasiya: false };
   const written = await writeSales({ Product, Sale }, user as SessionUser, {
-    lines: [{ product, qty, listTotal, total: item.totalAmount, parts: [{ method: 'cash', amount: item.totalAmount }] }],
+    lines: [{ product, qty, listTotal, total: item.totalAmount, parts: [{ method: 'cash', amount: item.totalAmount }], roundingAdjustment: roundingAdj || undefined }],
     terms, customer, clientSaleId: item.clientSaleId, notes: item.notes, at: soldAt,
+    rules, flagRuleViolations: true,
     productSet: { soldPaymentType: 'cash' },
     stockDetail: () => `${qtyLabel(qty, product.unit)} · oflayn`,
     saleExtra: { offline: true, syncedAt: now },
@@ -135,9 +154,13 @@ export async function applyOfflineSale(
     action: 'sale.create',
     entity: 'sale',
     entityId: sale.saleId,
-    summary: `Oflayn sotuv ${sale.saleNo}: ${product.name} · ${qtyLabel(qty, product.unit)} · ${item.totalAmount.toLocaleString('uz-UZ')} so'm (sinxronlandi) [offline]`,
-    meta: { saleQty: qty, totalAmount: item.totalAmount, paymentType: 'cash', offline: true, soldAt, source: 'offline' },
+    summary: `Oflayn sotuv ${sale.saleNo}: ${product.name} · ${qtyLabel(qty, product.unit)} · ${item.totalAmount.toLocaleString('uz-UZ')} so'm (sinxronlandi)`
+      + `${roundingAdj ? ` · yaxlitlash ${roundingAdj}` : ''}${sale.ruleFlags?.includes('belowCost') ? ' · TANNARXDAN ARZON (qoida buzilgan, pul olingan)' : ''} [offline]`,
+    meta: {
+      saleQty: qty, totalAmount: item.totalAmount, paymentType: 'cash', offline: true, soldAt, source: 'offline',
+      ...(roundingAdj ? { roundingAdjustment: roundingAdj } : {}), ...(sale.ruleFlags ? { ruleFlags: sale.ruleFlags } : {}),
+    },
   });
   emitSaleCreated(user.dbName, written.sales, { paymentType: 'cash', methods: ['cash'], source: 'offline' });
-  return { ...base, status: 'ok', saleId: sale.saleId, saleNo: sale.saleNo };
+  return { ...base, status: 'ok', saleId: sale.saleId, saleNo: sale.saleNo, ...(sale.ruleFlags ? { flags: sale.ruleFlags } : {}) };
 }

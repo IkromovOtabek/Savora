@@ -33,6 +33,7 @@ import { loadTargetViews } from '@/lib/reports/queries';
 import { currentMonthKey } from '@/lib/reports/targets';
 import { loadStaffNames, staffName } from '@/lib/staffNames';
 import '@/components/tenant/styles/ai.css';
+import { SELLER_EXPR } from '@/lib/sales/seller';
 
 export async function generateMetadata() {
   const { d } = await getI18n();
@@ -145,7 +146,8 @@ export default async function TenantDashboard({
     isAdmin && features.sales
       ? Sale.aggregate<{ _id: string; count: number; total: number }>([
           { $match: { ...inPeriod, ...bMatch, ...notCancelled } },
-          { $group: { _id: '$soldBy', count: { $sum: 1 }, total: { $sum: '$totalAmount' } } },
+          // Sotuvchi: kassada tanlangan (Sale.seller), bo'lmasa kassir (lib/sales/seller)
+          { $group: { _id: SELLER_EXPR, count: { $sum: 1 }, total: { $sum: '$totalAmount' } } },
           { $sort: { total: -1 } },
           { $limit: 6 },
         ])

@@ -15,7 +15,7 @@ import { LabelPrintSheet } from '@/components/LabelPrintSheet';
 
 interface Detail {
   id: string; name: string; brand: string | null; deviceModel: string | null;
-  imei: string; barcode: string | null; color: string | null;
+  imei: string; barcode: string | null; barcodes?: string[]; color: string | null;
   purchasePrice: number; salePrice: number; profit: number; status: string; costHidden?: boolean;
   trackQuantity: boolean; quantity: number; soldQuantity: number; available: number; unit?: string | null;
   kind?: string;
@@ -92,7 +92,7 @@ export default function ProductDetail() {
 
       <Group header={d.common.info}>
         <Cell title={terms?.codeLabel ?? d.productDetail.code} value={p.imei} valueMono={MONO} />
-        {p.barcode ? <Cell title={d.productDetail.barcode} value={p.barcode} valueMono={MONO} /> : null}
+        {p.barcode || p.barcodes?.length ? <Cell title={d.productDetail.barcode} value={[p.barcode, ...(p.barcodes ?? [])].filter(Boolean).join(', ')} valueMono={MONO} /> : null}
         {p.ikpu ? <Cell title={d.productDetail.mxik} value={p.ikpu} valueMono={MONO} /> : null}
         {p.marked ? <Cell title={d.productDetail.marked} value={d.productDetail.markedYes} /> : null}
         {p.branch ? <Cell title={d.common.branch} value={p.branch} /> : null}

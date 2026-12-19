@@ -68,6 +68,7 @@ export const uz = {
   fields: {
     name: 'Nomi',
     barcode: 'Shtrix-kod',
+    barcodes: "Qo'shimcha shtrix-kodlar",
     imei: 'IMEI',
     purchasePrice: 'Kelish narxi',
     salePrice: 'Sotuv narxi',
@@ -151,6 +152,7 @@ export const uz = {
     duplicate: "Bazada bor — o'tkazildi",
     dupOtherBranch: "Boshqa filialda bor — o'tkazildi",
     dupNotCounted: "Bazada bor, soni sanalmaydi — o'tkazildi",
+    barcodeTaken: "Qo'shimcha shtrix-kod boshqa tovarda bor — o'tkazildi",
     saveFailed: 'Saqlanmadi',
     invalid: "Ma'lumot noto'g'ri",
     branchForbidden: "Boshqa filial omboriga yozib bo'lmaydi",
@@ -345,6 +347,7 @@ export const ru: typeof uz = {
   fields: {
     name: 'Наименование',
     barcode: 'Штрихкод',
+    barcodes: 'Доп. штрихкоды',
     imei: 'IMEI',
     purchasePrice: 'Цена закупки',
     salePrice: 'Цена продажи',
@@ -423,6 +426,7 @@ export const ru: typeof uz = {
     duplicate: 'Уже есть — пропущено',
     dupOtherBranch: 'Есть в другом филиале — пропущено',
     dupNotCounted: 'Уже есть, количество не учитывается — пропущено',
+    barcodeTaken: 'Доп. штрихкод уже у другого товара — пропущено',
     saveFailed: 'Не сохранено',
     invalid: 'Неверные данные',
     branchForbidden: 'Нельзя записать на склад другого филиала',

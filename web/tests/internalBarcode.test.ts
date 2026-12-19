@@ -29,7 +29,7 @@ describe('ichki barkod', () => {
     const exists = vi.fn().mockResolvedValueOnce({ _id: 'x' }).mockResolvedValueOnce(null);
     const code = await uniqueInternalBarcode({ exists });
     expect(exists).toHaveBeenCalledTimes(2);
-    expect(exists.mock.calls[1][0]).toEqual({ $or: [{ barcode: code }, { imei: code }] });
+    expect(exists.mock.calls[1][0]).toEqual({ $or: [{ barcode: code }, { barcodes: code }, { imei: code }] });
     expect(isInternalBarcode(code)).toBe(true);
     expect(labelCodeOf({ barcode: code, productId: 'PRD-1', kind: 'goods' }, false)).toEqual({ code, codeKind: 'barcode' });
     await expect(uniqueInternalBarcode({ exists: async () => ({ _id: 'x' }) })).rejects.toThrow();

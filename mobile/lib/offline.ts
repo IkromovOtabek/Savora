@@ -29,6 +29,8 @@ export interface CatalogItem {
   available: number;
   /** O'lchov birligi (kg/m… — qoldiq va sotuv miqdori kasr bo'lishi mumkin) */
   unit?: string | null;
+  /** Qo'shimcha shtrix-kodlar (asosiy `barcode` dan tashqari); eski server/kesh yubormaydi */
+  barcodes?: string[];
 }
 
 export interface Catalog {
@@ -47,6 +49,8 @@ export interface QueuedSale {
   qty: number;
   unit?: string | null;
   totalAmount: number;
+  /** Chek jamini yaxlitlash farqi (shu qator ulushi, ishorali) — server tekshiradi; eski navbatda yo'q */
+  roundingAdjustment?: number;
   soldAt: string;
   notes: string;
   /** Mijoz (yangi ilova; eski navbat yozuvlarida yo'q). Oflaynda — odatda qo'lda yozilgan ism + telefon */
@@ -127,7 +131,8 @@ export function searchCatalog(cat: Catalog | null, q: string, limit = 60): Catal
     ? cat.items
     : cat.items.filter((p) =>
         p.name.toLowerCase().includes(t) || p.imei.toLowerCase().includes(tn) || (p.barcode ?? '').toLowerCase().includes(tn)
-        || (p.productId ?? '').toLowerCase().includes(tn));
+        || (p.productId ?? '').toLowerCase().includes(tn)
+        || (p.barcodes ?? []).some((b) => b.toLowerCase().includes(tn)));
   return list.slice(0, limit);
 }
 
@@ -136,7 +141,7 @@ export function findByCode(cat: Catalog | null, code: string): CatalogItem | nul
   if (!cat) return null;
   const norm = code.replace(/\s/g, '').toUpperCase();
   return cat.items.find((p) => p.imei.toUpperCase() === norm || p.barcode === code.trim()
-    || (!!p.productId && p.productId.toUpperCase() === norm)) ?? null;
+    || (!!p.productId && p.productId.toUpperCase() === norm) || !!p.barcodes?.includes(code.trim())) ?? null;
 }
 
 export function toPicked(p: CatalogItem): PickedProduct {
@@ -211,6 +216,7 @@ async function doSync(userId: string): Promise<SyncReport> {
         sales: batch.map((s) => ({
           clientSaleId: s.clientSaleId, productId: s.productId, qty: s.qty,
           totalAmount: s.totalAmount, soldAt: s.soldAt, notes: s.notes,
+          ...(s.roundingAdjustment ? { roundingAdjustment: s.roundingAdjustment } : {}),
           customerId: s.customerId || undefined, customerName: s.customerName || undefined, customerPhone: s.customerPhone || undefined,
         })),
       },

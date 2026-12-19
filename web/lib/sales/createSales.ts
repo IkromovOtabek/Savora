@@ -33,6 +33,8 @@ import type { PayPart } from '../payMethods';
 import { bankPartsLabel } from '../bankCredit';
 import { saleRemaining, type SaleTerms } from './terms';
 import { emitSaleCreated } from '../webhooks/saleEvents';
+import { isBelowCost, type SaleRules } from './saleRules';
+import type { SaleRuleFlag } from '../models/tenant/Sale';
 
 type ProductDoc = IProduct & { _id: Types.ObjectId };
 
@@ -53,6 +55,12 @@ export type SaleCoreError =
   | { code: 'customer'; reason: SaleCustomerError }
   | { code: 'marking'; error: MarkingLineError }
   | { code: 'markingSold'; serial: string }
+  /** Do'kon qoidasi: tannarxdan arzon sotish taqiqlangan */
+  | { code: 'belowCost'; name: string }
+  /** Do'kon qoidasi: sotuvda narxni o'zgartirish o'chiq */
+  | { code: 'priceChangeOff'; name?: string }
+  /** Tanlangan sotuvchi topilmadi / faol emas / boshqa filialda */
+  | { code: 'badSeller' }
   | { code: 'failed' };
 
 export interface PreparedLine {
@@ -62,22 +70,31 @@ export interface PreparedLine {
   listTotal: number;
 }
 
+/** Minus qoldiqda qoldig'i tugagan sanaladigan tovar ham sotuvda (status 'sold' — sotib bo'lingan) */
+export function sellableStatus(product: Pick<IProduct, 'status' | 'trackQuantity' | 'kind'>, allowNegative: boolean): boolean {
+  if (product.status === 'in_stock') return true;
+  return allowNegative && product.status === 'sold' && !!product.trackQuantity && !isStockless(product);
+}
+
 /**
- * Tovar qatorlari: filial login faqat o'z filiali tovarini (IDOR himoyasi), omborda va miqdori yetarli.
+ * Tovar qatorlari: filial login faqat o'z filiali tovarini (IDOR himoyasi), omborda va miqdori yetarli
+ * (do'konda minus qoldiq yoqiq bo'lsa — `rules.allowNegativeStock` — qoldiqdan ko'p ham).
  * Bir nechta tovarda xatoga tovar nomi qo'shiladi.
  */
 export async function loadSaleLines(
   m: Pick<SaleModels, 'Product'>,
   user: SessionUser,
   lines: readonly { productId: string; qty?: number }[],
+  rules: Pick<SaleRules, 'allowNegativeStock'>,
 ): Promise<{ ok: true; lines: PreparedLine[] } | { ok: false; error: SaleCoreError }> {
   const scope = branchFilter(user);
   const multi = lines.length > 1;
+  const allowNegative = rules.allowNegativeStock;
   const out: PreparedLine[] = [];
   for (const line of lines) {
     const product = await m.Product.findOne({ _id: line.productId, ...scope }).lean<ProductDoc>();
-    if (!product || product.status !== 'in_stock') return { ok: false, error: { code: 'notInStock', name: multi ? product?.name : undefined } };
-    const q = checkSaleQty(product, line.qty);
+    if (!product || !sellableStatus(product, allowNegative)) return { ok: false, error: { code: 'notInStock', name: multi ? product?.name : undefined } };
+    const q = checkSaleQty(product, line.qty, { allowNegative });
     if (!q.ok) {
       const name = multi ? product.name : undefined;
       return { ok: false, error: q.reason === 'badQty' ? { code: 'badQty', name } : { code: 'onlyNLeft', name, available: q.available, unit: product.unit } };
@@ -143,6 +160,8 @@ export interface SaleLineWrite extends PreparedLine {
   bankParts?: ISaleBankPart[];
   /** Chegirma (POS) — ro'yxat jamidan ayirilgan */
   discount?: number;
+  /** Chek jamini yaxlitlash farqining shu qatorga tushgan ulushi (ishorali) — `total` ichida (lib/sales/saleRules) */
+  roundingAdjustment?: number;
   marking?: { codes: string[]; keys: string[] };
   /**
    * Sotilgan birlik narxi (tezkor sotuv, «Sotildi»). Yagona dona (IMEI) yoki narxsiz tovarda katalog narxi
@@ -167,6 +186,26 @@ export interface WrittenSale {
   remaining: number;
   bankParts?: ISaleBankPart[];
   discount?: number;
+  roundingAdjustment?: number;
+  ruleFlags?: SaleRuleFlag[];
+}
+
+/**
+ * Do'kon qoidalari (yozishdan OLDIN, hamma yo'l uchun): tannarxdan arzon sotish taqiqi.
+ * `flag` (oflayn sinxron — pul allaqachon olingan) — rad etilmaydi, qator belgilanadi.
+ */
+export function checkLineRules(
+  lines: readonly Pick<SaleLineWrite, 'product' | 'qty' | 'total' | 'roundingAdjustment'>[],
+  rules: Pick<SaleRules, 'forbidBelowCost'>,
+  flag = false,
+): { ok: true; flags: (SaleRuleFlag[] | undefined)[] } | { ok: false; error: SaleCoreError } {
+  const flags: (SaleRuleFlag[] | undefined)[] = [];
+  for (const l of lines) {
+    const below = rules.forbidBelowCost && isBelowCost({ total: l.total, roundingAdjustment: l.roundingAdjustment, purchasePrice: l.product.purchasePrice, qty: l.qty });
+    if (below && !flag) return { ok: false, error: { code: 'belowCost', name: l.product.name } };
+    flags.push(below ? ['belowCost'] : undefined);
+  }
+  return { ok: true, flags };
 }
 
 /**
@@ -193,12 +232,22 @@ export async function writeSales(
     at?: Date;
     /** Sotuv yozuviga qo'shimcha maydonlar (oflayn: offline, syncedAt) */
     saleExtra?: Record<string, unknown>;
+    /** Do'kon sotuv qoidalari (lib/shopSettings → getSaleRules) — tannarx taqiqi va minus qoldiq shu yerda qo'llanadi */
+    rules: SaleRules;
+    /** Oflayn sinxron: qoida buzilsa rad etilmaydi — sotuv `ruleFlags` bilan yoziladi (pul olingan) */
+    flagRuleViolations?: boolean;
+    /** Sotuvchi (kassirdan boshqa xodim; chaqiruvchi tekshirgan login) */
+    seller?: string;
   },
 ): Promise<{ ok: true; sales: WrittenSale[] } | { ok: false; error: SaleCoreError } | { ok: false; duplicate: true }> {
   const { terms, customer } = input;
   const scope = branchFilter(user);
   let shortOf: string | null = null;
   let duplicate = false;
+
+  const checked = checkLineRules(input.lines, input.rules, input.flagRuleViolations);
+  if (!checked.ok) return checked;
+  const seller = input.seller && input.seller !== user.username ? input.seller : undefined;
 
   const outcome = await runWithCompensation(input.lines, async (line, idx) => {
     const { product, qty } = line;
@@ -208,6 +257,7 @@ export async function writeSales(
     const reserved = await reserveStock(m.Product, product._id, qty, {
       scope,
       ...(Object.keys(set).length ? { set } : {}),
+      allowNegative: input.rules.allowNegativeStock,
       history: { action: 'sold', detail: input.stockDetail ? input.stockDetail(line) : qtyLabel(qty, product.unit), by: user.username, at: now },
     });
     if (!reserved) { shortOf = product.name; return null; }
@@ -252,6 +302,9 @@ export async function writeSales(
         payments: line.parts.filter((p) => p.amount > 0).map((p) => ({ amount: p.amount, paidAt: now, note: note(p.method), recordedBy: user.username, method: p.method })),
         checkoutId: input.checkoutId,
         ...(line.discount ? { discount: line.discount } : {}),
+        ...(line.roundingAdjustment ? { roundingAdjustment: line.roundingAdjustment } : {}),
+        ...(seller ? { seller } : {}),
+        ...(checked.flags[idx] ? { ruleFlags: checked.flags[idx] } : {}),
         // Kalit faqat birinchi qatorda (unikal indeks); savatning qolgani — checkoutId orqali
         ...(input.clientSaleId && idx === 0 ? { clientSaleId: input.clientSaleId } : {}),
         soldBy: user.username,
@@ -268,7 +321,10 @@ export async function writeSales(
       throw err;
     }
     return {
-      result: { saleId: String(saleId), saleNo, product, qty, total: line.total, remaining, bankParts: lineBank, discount: line.discount },
+      result: {
+        saleId: String(saleId), saleNo, product, qty, total: line.total, remaining, bankParts: lineBank, discount: line.discount,
+        roundingAdjustment: line.roundingAdjustment || undefined, ruleFlags: checked.flags[idx],
+      },
       undo: async () => {
         await m.Sale.deleteOne({ _id: saleId });
         await restock(true);
@@ -298,9 +354,13 @@ export async function afterSales(
       entity: 'sale',
       entityId: r.saleId,
       summary: `Sotuv ${r.saleNo}: ${r.product.name} · ${qtyLabel(r.qty, r.product.unit)} · ${r.total.toLocaleString('uz-UZ')} so'm (${terms.paymentType})`
-        + `${sales.length > 1 ? ` · xarid ${sales.length} ta tovar` : ''}${r.discount ? ` · chegirma ${r.discount.toLocaleString('uz-UZ')}` : ''}${info.extra ? ` · ${info.extra}` : ''} [${source}]`,
+        + `${sales.length > 1 ? ` · xarid ${sales.length} ta tovar` : ''}${r.discount ? ` · chegirma ${r.discount.toLocaleString('uz-UZ')}` : ''}`
+        + `${r.roundingAdjustment ? ` · yaxlitlash ${r.roundingAdjustment > 0 ? '+' : ''}${r.roundingAdjustment.toLocaleString('uz-UZ')}` : ''}`
+        + `${r.ruleFlags?.includes('belowCost') ? ' · TANNARXDAN ARZON' : ''}${info.extra ? ` · ${info.extra}` : ''} [${source}]`,
       meta: {
         saleQty: r.qty, totalAmount: r.total, paymentType: terms.paymentType, methods: info.methods, source,
+        ...(r.roundingAdjustment ? { roundingAdjustment: r.roundingAdjustment } : {}),
+        ...(r.ruleFlags ? { ruleFlags: r.ruleFlags } : {}),
         ...(r.bankParts ? { bankParts: r.bankParts } : {}), ...(info.checkoutId ? { checkoutId: info.checkoutId } : {}),
       },
     });
@@ -340,6 +400,9 @@ export function saleCoreErrorText(e: SaleCoreError, d: Dict): string {
       }
       return m.saleFailed;
     }
+    case 'belowCost': return tr(d.sales.rules.belowCost, { name: e.name });
+    case 'priceChangeOff': return e.name ? `${e.name}: ${d.sales.rules.priceChangeOff}` : d.sales.rules.priceChangeOff;
+    case 'badSeller': return d.sales.rules.badSeller;
     case 'failed': return m.saleFailed;
   }
 }

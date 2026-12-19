@@ -7,6 +7,8 @@ import { isOrganizationActive, daysUntilExpiry } from '@/lib/models/master/Organ
 import { termsFor, orgProductFields, orderedUnits, BUSINESS_TYPES } from '@/lib/businessTypes';
 import { getTenantModels } from '@/lib/tenantDb';
 import { ensureMainBranchId } from '@/lib/mainBranch';
+import { getSaleRules } from '@/lib/shopSettings';
+import { DEFAULT_SALE_RULES, type SaleRules } from '@/lib/sales/saleRules';
 
 export async function GET(req: Request) {
   const auth = await authenticateMobile(req);
@@ -21,8 +23,10 @@ export async function GET(req: Request) {
 
   // Yangi mahsulot qaysi omborga tushadi (mobil POST /products bilan bir xil: o'z filiali yoki asosiy)
   let stockBranch: { id: string; name: string } | null = null;
+  let saleRules: SaleRules = DEFAULT_SALE_RULES;
   if (user.dbName) {
-    const { Branch } = await getTenantModels(user.dbName);
+    const { Branch, ShopSettings } = await getTenantModels(user.dbName);
+    saleRules = await getSaleRules(ShopSettings);
     const id = user.role === 'user' && user.branchId ? user.branchId : await ensureMainBranchId(Branch);
     const b = await Branch.findById(id, { name: 1 }).lean();
     if (b) stockBranch = { id: String(b._id), name: b.name };
@@ -46,6 +50,8 @@ export async function GET(req: Request) {
     // Birliklar: do'kon tavsiya qilganlari (ustadan) birinchi, qolganlari odatdagi tartibda
     productUnits: orderedUnits(org.preferredUnits),
     stockBranch,
+    // Do'kon sotuv qoidalari (lib/sales/saleRules): yaxlitlash, narxni o'zgartirish, tannarx taqiqi, minus qoldiq
+    saleRules,
     features: resolveOrgFeatures(org),
     // Xodim huquqlari (lib/permissions.ts) — ilova tugmalarni yashirishi uchun
     permissions: [...(await loadUserPermissions(user))],

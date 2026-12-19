@@ -61,6 +61,14 @@ export interface MeResponse {
   productUnits?: string[];
   /** Yangi mahsulot tushadigan ombor (o'z filiali yoki asosiy). Eski serverda yo'q. */
   stockBranch?: { id: string; name: string } | null;
+  /** Do'kon sotuv qoidalari (server: web/lib/sales/saleRules.ts). Eski serverda yo'q — sukut (lib/saleRules.ts) */
+  saleRules?: {
+    roundingStep: number;
+    roundingMode: 'down' | 'nearest';
+    allowPriceChange: boolean;
+    forbidBelowCost: boolean;
+    allowNegativeStock: boolean;
+  };
 }
 
 /** Standart atamalar — me hali yuklanmagan bo'lsa. */

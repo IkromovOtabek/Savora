@@ -5,6 +5,7 @@ import { userCan } from '@/lib/permissionGuard';
 import { parsePeriod, periodRange } from '@/lib/period';
 import { fmtMoney } from '@/lib/format';
 import { SALE_COST_EXPR } from '@/lib/saleProfit';
+import { SELLER_EXPR } from '@/lib/sales/seller';
 import PeriodSeg from '@/components/tenant/PeriodSeg';
 import BackLink from '@/components/ui/BackLink';
 import { getDict } from '@/lib/i18n/server';
@@ -28,7 +29,8 @@ export default async function SellersReport({ searchParams }: { searchParams: Pr
   const rows = await Sale.aggregate<Row>([
     { $match: { ...branchAggMatch(user), createdAt: { $gte: start, $lt: end }, status: { $ne: 'cancelled' } } },
     { $group: {
-      _id: { $ifNull: ['$soldBy', '—'] },
+      // Sotuvchi: kassada tanlangan (Sale.seller), bo'lmasa kassirning o'zi (soldBy)
+      _id: SELLER_EXPR,
       count: { $sum: 1 },
       revenue: { $sum: '$totalAmount' },
       paid: { $sum: '$paidAmount' },

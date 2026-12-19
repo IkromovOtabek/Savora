@@ -9,7 +9,7 @@ import { PAY_METHODS, methodOf, type PayMethod } from '@/lib/payMethods';
 import { isBankDebt, isBankNasiya, saleBankParts } from '@/lib/bankCredit';
 import { markingLabel } from '@/lib/gs1';
 
-type ReceiptSale = Pick<ISale, 'saleNo' | 'productSnapshot' | 'customerSnapshot' | 'paymentType' | 'bankName' | 'bankParts' | 'totalAmount' | 'paidAmount' | 'remainingAmount' | 'soldBy' | 'dueDate' | 'createdAt' | 'discount'> & Partial<Pick<ISale, 'tableNumber' | 'forTableNumber' | 'markingCodes'>> & Parameters<typeof computeInstallmentPlan>[0];
+type ReceiptSale = Pick<ISale, 'saleNo' | 'productSnapshot' | 'customerSnapshot' | 'paymentType' | 'bankName' | 'bankParts' | 'totalAmount' | 'paidAmount' | 'remainingAmount' | 'soldBy' | 'dueDate' | 'createdAt' | 'discount'> & Partial<Pick<ISale, 'tableNumber' | 'forTableNumber' | 'markingCodes' | 'roundingAdjustment' | 'seller'>> & Parameters<typeof computeInstallmentPlan>[0];
 
 /**
  * Chek qog'ozi — bitta sotuv yoki kassadagi bir nechta qatorli sotuv (har qator — alohida Sale).
@@ -36,6 +36,8 @@ export default function ReceiptPaper({ sales, org, receipt, d, publicView = fals
   const phone = receipt.showCustomer && !publicView ? first.customerSnapshot?.phone : undefined;
   const no = sales.length > 1 ? `${first.saleNo} – ${sales[sales.length - 1].saleNo}` : first.saleNo;
   const discount = sales.reduce((s, x) => s + (x.discount ?? 0), 0);
+  // Chek jamini yaxlitlash (do'kon qoidasi): har qatorda ulushi `totalAmount` ichida — chekda alohida qator
+  const rounding = sales.reduce((s, x) => s + (x.roundingAdjustment ?? 0), 0);
   // Jami mahsulotlar soni: kasr birlik (kg/m…) aralashsa — qatorlar soni
   const fractional = sales.some((x) => isFractionalUnit(x.productSnapshot.unit));
   const itemsCount = fractional ? sales.length : sales.reduce((s, x) => s + (x.productSnapshot.saleQuantity ?? 1), 0);
@@ -66,7 +68,7 @@ export default function ReceiptPaper({ sales, org, receipt, d, publicView = fals
         {!first.tableNumber && first.forTableNumber ? (
           <><dt>{d.restaurant.common.orderTypes.takeaway}</dt><dd>{tr(d.restaurant.common.tableN, { n: first.forTableNumber })}</dd></>
         ) : null}
-        {receipt.showSeller && (<><dt>{k.seller}</dt><dd>{first.soldBy}</dd></>)}
+        {receipt.showSeller && (<><dt>{k.seller}</dt><dd>{first.seller || first.soldBy}</dd></>)}
         {customer && (<><dt>{d.common.customer}</dt><dd>{customer}</dd></>)}
         {phone && (<><dt>{d.common.phone}</dt><dd>{phone}</dd></>)}
       </dl>
@@ -76,14 +78,15 @@ export default function ReceiptPaper({ sales, org, receipt, d, publicView = fals
       <div className="sl-rc-items">
         {sales.map((s) => {
           const qty = s.productSnapshot.saleQuantity ?? 1;
-          // Birlik narx — chegirmadan oldingi (chekda "1 dona × 15 000", chegirma alohida)
-          const before = s.totalAmount + (s.discount ?? 0);
+          // Birlik narx — chegirma va yaxlitlashdan oldingi (chekda "1 dona × 15 000", chegirma va yaxlitlash alohida)
+          const lineSum = s.totalAmount - (s.roundingAdjustment ?? 0);
+          const before = lineSum + (s.discount ?? 0);
           const unit = qty > 0 ? Math.round(before / qty) : before;
           return (
             <div key={s.saleNo} className="sl-rc-item">
               <div className="sl-rc-item-top">
                 <b>{s.productSnapshot.name}</b>
-                <strong>{fmtMoney(s.totalAmount)}</strong>
+                <strong>{fmtMoney(lineSum)}</strong>
               </div>
               <small>{qtyWithUnit(qty, s.productSnapshot.unit, d.stock.fields.units)} × {fmtMoney(unit)}{s.discount ? ` − ${fmtMoney(s.discount)}` : ''}</small>
               {s.productSnapshot.imei && <small>{tr(k.code, { code: s.productSnapshot.imei })}</small>}
@@ -98,11 +101,14 @@ export default function ReceiptPaper({ sales, org, receipt, d, publicView = fals
       <hr className="sl-rc-cut" />
 
       <div className="sl-rc-line"><span>{k.itemsCount}</span><span>{fractional ? tr(d.common.nPcs, { n: itemsCount }) : qtyWithUnit(itemsCount, null, d.stock.fields.units)}</span></div>
+      {(discount > 0 || rounding !== 0) && (
+        <div className="sl-rc-line"><span>{k.subtotal}</span><span>{fmtMoney(total - rounding + discount)} {d.common.sum}</span></div>
+      )}
       {discount > 0 && (
-        <>
-          <div className="sl-rc-line"><span>{k.subtotal}</span><span>{fmtMoney(total + discount)} {d.common.sum}</span></div>
-          <div className="sl-rc-line"><span>{k.discount}</span><span>− {fmtMoney(discount)} {d.common.sum}</span></div>
-        </>
+        <div className="sl-rc-line"><span>{k.discount}</span><span>− {fmtMoney(discount)} {d.common.sum}</span></div>
+      )}
+      {rounding !== 0 && (
+        <div className="sl-rc-line"><span>{d.sales.rules.rounding}</span><span>{rounding > 0 ? '+' : '−'} {fmtMoney(Math.abs(rounding))} {d.common.sum}</span></div>
       )}
 
       <div className="sl-rc-total">

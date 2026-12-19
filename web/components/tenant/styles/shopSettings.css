@@ -64,3 +64,5 @@
 .ss-toggle b { font-size: 15px; font-weight: 600; }
 .ss-toggle small { font-size: 13px; color: var(--ink-3); line-height: 1.4; }
 .ss-toggle input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--brand-fill, var(--brand)); }
+.ss-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.ss-fieldset legend { padding: 0 0 4px; }

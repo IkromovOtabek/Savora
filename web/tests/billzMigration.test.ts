@@ -101,7 +101,10 @@ describe('shtrix-kodlar, artikul va turlar', () => {
     expect(r.barcode).toBe('111');
     expect(r.moreBarcodes).toEqual(['222']);
     expect(r.artikul).toBe('AB-12');
-    expect(r.extra.slice(0, 2)).toEqual([{ name: ARTIKUL_EXTRA, value: 'AB-12' }, { name: EXTRA_BARCODES_EXTRA, value: '222' }]);
+    // Qo'shimcha kodlar endi Product.barcodes[] ga (kassada skanerlanadi), qo'shimcha ustunga emas
+    expect(r.barcodes).toEqual(['222']);
+    expect(r.extra).toEqual([{ name: ARTIKUL_EXTRA, value: 'AB-12' }]);
+    expect(r.extra.some((e) => e.name === EXTRA_BARCODES_EXTRA)).toBe(false);
   });
 
   it('rang/o\'lcham — tur: nom kengayadi, guruh kaliti asosiy nomdan (barqaror)', () => {

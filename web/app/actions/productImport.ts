@@ -9,6 +9,7 @@ import { checkPermission } from '@/lib/permissionGuard';
 import { ensureMainBranchId } from '@/lib/mainBranch';
 import { findOrCreateBrand, findOrCreateCategory } from '@/lib/catalogStore';
 import { rememberBarcodeNames } from '@/lib/barcodeLookup';
+import { BARCODES_MAX, findBarcodeConflict } from '@/lib/productBarcodes';
 import { generateProductCode, generateSku } from '@/lib/productId';
 import { recordAudit } from '@/lib/audit';
 import { markOnboardingStep } from '@/lib/onboarding';
@@ -28,7 +29,7 @@ import {
   type RawImportRow,
 } from '@/lib/productImport';
 
-export type ImportSkipReason = 'duplicate' | 'dupOtherBranch' | 'dupNotCounted' | 'saveFailed' | 'invalid' | 'branchForbidden';
+export type ImportSkipReason = 'duplicate' | 'dupOtherBranch' | 'dupNotCounted' | 'barcodeTaken' | 'saveFailed' | 'invalid' | 'branchForbidden';
 export type ImportRowResult = {
   line: number;
   status: 'created' | 'restocked' | 'skipped' | 'error';
@@ -65,6 +66,22 @@ type ExistingProduct = MatchDoc & {
   variantGroupId?: string;
   itemCode?: string;
 };
+
+/**
+ * Mavjud tovarga qo'shiladigan kodlar: qatordagi asosiy + qo'shimcha kodlar, tovarda hali yo'qlari.
+ * (Qator tovarga istalgan kodi bo'yicha mos keladi — yangi asosiy kod yo'qolmasin, barcodes[] ga tushadi.)
+ */
+function newCodesFor(p: { imei?: string; barcode?: string; barcodes?: string[] }, row: ParsedImportRow): string[] {
+  const norm = (c: string) => c.replace(/\s/g, '').toUpperCase();
+  const have = new Set([p.imei, p.barcode, ...(p.barcodes ?? [])].filter((c): c is string => !!c).map(norm));
+  const out: string[] = [];
+  for (const c of [row.barcode, ...(row.barcodes ?? [])]) {
+    if (!c || have.has(norm(c))) continue;
+    have.add(norm(c));
+    out.push(c);
+  }
+  return out;
+}
 
 function dupKeyError(err: unknown): 'imei' | 'productId' | null {
   if (!err || typeof err !== 'object' || (err as { code?: number }).code !== 11000) return null;
@@ -125,7 +142,7 @@ export async function importProductsBatchAction(input: {
   const q = matchQuery(valid, ctx);
   if (q) {
     const found = await Product.find(q, {
-      imei: 1, barcode: 1, name: 1, variantName: 1, variantGroupId: 1, extraFields: 1, branchId: 1, trackQuantity: 1, kind: 1, itemCode: 1,
+      imei: 1, barcode: 1, name: 1, variantName: 1, variantGroupId: 1, extraFields: 1, branchId: 1, trackQuantity: 1, kind: 1, itemCode: 1, barcodes: 1,
     }).lean();
     for (const p of found) index.add(p as unknown as ExistingProduct);
   }
@@ -165,6 +182,11 @@ export async function importProductsBatchAction(input: {
     if (row.salePrice > 0) set.salePrice = row.salePrice;
     if (row.wholesalePrice) set.wholesalePrice = row.wholesalePrice;
     if (row.ikpu) set.ikpu = row.ikpu;
+    // Qo'shimcha shtrix-kodlar — faqat qo'shiladi (mavjudlari o'chirilmaydi), ≤ BARCODES_MAX
+    const codes = newCodesFor(p, row);
+    const addCodes = codes.length
+      ? { barcodes: { $slice: [{ $setUnion: [{ $ifNull: ['$barcodes', []] }, { $literal: codes }] }, BARCODES_MAX] } }
+      : {};
     const history: IProductHistory = { action: 'restocked', detail: `Excel: +${qty}`, by: user.username, at: now };
     // Pipeline + $round — kasrli miqdorda float qoldig'i to'planmaydi (lib/stock.ts bilan bir xil)
     await Product.updateOne({ _id: p._id, trackQuantity: true }, [
@@ -173,6 +195,7 @@ export async function importProductsBatchAction(input: {
           quantity: { $round: [{ $add: ['$quantity', qty] }, QTY_DECIMALS] },
           status: { $cond: [{ $and: [{ $eq: ['$status', 'sold'] }, { $gt: [qty, 0] }] }, 'in_stock', '$status'] },
           ...Object.fromEntries(Object.entries(set).map(([k, v]) => [k, { $literal: v }])),
+          ...addCodes,
           history: { $concatArrays: [{ $ifNull: ['$history', []] }, [{ $literal: history }]] },
         },
       },
@@ -191,6 +214,7 @@ export async function importProductsBatchAction(input: {
       imei,
       imeiPending: noImei || undefined,
       barcode: row.barcode ?? template?.barcode,
+      barcodes: row.barcodes?.length ? row.barcodes : template?.barcodes?.length ? template.barcodes : undefined,
       purchasePrice: row.purchasePrice,
       salePrice: row.salePrice,
       wholesalePrice: row.wholesalePrice || undefined,
@@ -233,7 +257,7 @@ export async function importProductsBatchAction(input: {
       id = created._id;
     }
     // Fayl ichidagi keyingi takror qator (yoki shu qatorning keyingi filiali) — shu mahsulotga
-    index.add({ _id: id, imei, barcode: doc.barcode, name: doc.name, variantName: doc.variantName, variantGroupId: doc.variantGroupId, itemCode: doc.itemCode, extraFields: doc.extraFields, branchId: doc.branchId, trackQuantity: doc.trackQuantity, kind: 'goods' });
+    index.add({ _id: id, imei, barcode: doc.barcode, barcodes: doc.barcodes, name: doc.name, variantName: doc.variantName, variantGroupId: doc.variantGroupId, itemCode: doc.itemCode, extraFields: doc.extraFields, branchId: doc.branchId, trackQuantity: doc.trackQuantity, kind: 'goods' });
     if (row.barcode && !template && !dryRun) remembered.push({ code: row.barcode, name: row.name });
     return { id: String(id), noImei };
   }
@@ -262,6 +286,11 @@ export async function importProductsBatchAction(input: {
         if (here) {
           if (duplicate === 'skip') { parts.push({ status: 'skipped', reason: 'duplicate' }); continue; }
           if (!isCounted(here) || target.qty === undefined) { parts.push({ status: 'skipped', reason: 'dupNotCounted' }); continue; }
+          // Qo'shimcha kod boshqa tovarniki bo'lsa — qator o'tkaziladi (noyoblik, lib/productBarcodes.ts)
+          if (newCodesFor(here, row).length && await findBarcodeConflict(Product, newCodesFor(here, row), here)) {
+            parts.push({ status: 'skipped', reason: 'barcodeTaken' });
+            continue;
+          }
           await restock(here, row, target.qty);
           added = addQty(added, target.qty);
           parts.push({ status: 'restocked' });
@@ -273,10 +302,18 @@ export async function importProductsBatchAction(input: {
           if (ctx.phoneShop || target.qty === undefined || !explicit) { parts.push({ status: 'skipped', reason: 'dupOtherBranch' }); continue; }
           const template = family.find(isCounted);
           if (!template) { parts.push({ status: 'skipped', reason: 'dupNotCounted' }); continue; }
+          if (row.barcodes?.length && await findBarcodeConflict(Product, row.barcodes, { name: template.name, itemCode: template.itemCode, branchId: target.branchId })) {
+            parts.push({ status: 'skipped', reason: 'barcodeTaken' });
+            continue;
+          }
           const c = await create(row, target.branchId, target.qty, template);
           out.id ??= c.id;
           added = addQty(added, target.qty);
           parts.push({ status: 'created' });
+          continue;
+        }
+        if (row.barcodes?.length && await findBarcodeConflict(Product, [...(row.barcode ? [row.barcode] : []), ...row.barcodes], { name: row.name, branchId: target.branchId })) {
+          parts.push({ status: 'skipped', reason: 'barcodeTaken' });
           continue;
         }
         const c = await create(row, target.branchId, target.qty);

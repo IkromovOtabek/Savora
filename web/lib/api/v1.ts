@@ -65,7 +65,7 @@ const zFlag = z.enum(['0', '1', 'true', 'false']).optional().transform((v) => v 
 type ProductLean = IProduct & { _id: Types.ObjectId; createdAt?: Date; updatedAt?: Date; deletedAt?: Date | null };
 
 const PRODUCT_FIELDS = {
-  name: 1, kind: 1, brand: 1, deviceModel: 1, imei: 1, imeiPending: 1, barcode: 1, color: 1, size: 1, salePrice: 1,
+  name: 1, kind: 1, brand: 1, deviceModel: 1, imei: 1, imeiPending: 1, barcode: 1, barcodes: 1, color: 1, size: 1, salePrice: 1,
   oldPrice: 1, wholesalePrice: 1, trackQuantity: 1, quantity: 1, soldQuantity: 1, status: 1, branchId: 1, photoUrl: 1,
   category: 1, categoryId: 1, variantGroupId: 1, variantName: 1, unit: 1, itemCode: 1, ikpu: 1, marked: 1,
   warrantyMonths: 1, expiryDate: 1, createdAt: 1, updatedAt: 1, deletedAt: 1,
@@ -76,7 +76,7 @@ function iso(d?: Date | null): string | null {
 }
 
 export function productView(p: ProductLean, listingId?: string | null) {
-  const barcodes = [p.barcode, p.imeiPending ? undefined : p.imei].filter((x): x is string => !!x && x.trim() !== '');
+  const barcodes = [p.barcode, p.imeiPending ? undefined : p.imei, ...(p.barcodes ?? [])].filter((x): x is string => !!x && x.trim() !== '');
   return {
     id: String(p._id),
     itemCode: p.itemCode ?? null,
@@ -127,7 +127,7 @@ export async function listProducts(ctx: ApiContext, url: URL) {
   const and: Record<string, unknown>[] = [{ systemKey: { $exists: false } }];
   if (q.updatedSince) and.push({ updatedAt: { $gte: q.updatedSince } });
   if (q.branchId) and.push({ branchId: q.branchId });
-  if (q.barcode) and.push({ $or: [{ barcode: q.barcode }, { imei: q.barcode.toUpperCase() }, { imei: q.barcode }] });
+  if (q.barcode) and.push({ $or: [{ barcode: q.barcode }, { barcodes: q.barcode }, { imei: q.barcode.toUpperCase() }, { imei: q.barcode }] });
   if (q.itemCode) and.push({ itemCode: q.itemCode.toUpperCase() });
   const after = afterCursor('updatedAt', q.cursor);
   if (Object.keys(after).length) and.push(after);

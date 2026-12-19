@@ -37,8 +37,9 @@ import { reservationSchema, IReservation } from './models/tenant/Reservation';
 import { salesTargetSchema, ISalesTarget } from './models/tenant/SalesTarget';
 import { inventoryCountSchema, IInventoryCount } from './models/tenant/InventoryCount';
 import { inventoryCountLineSchema, IInventoryCountLine } from './models/tenant/InventoryCountLine';
+import { parkedCartSchema, IParkedCart } from './models/tenant/ParkedCart';
 
-const TENANT_MODELS_VERSION = 30;
+const TENANT_MODELS_VERSION = 31;
 
 type TenantModelsMap = Map<string, ReturnType<typeof registerModels>>;
 const globalForTenant = global as unknown as { _savdoproTenantCache?: TenantModelsMap };
@@ -119,7 +120,10 @@ function registerModels(conn: import('mongoose').Connection) {
     (conn.models.InventoryCount as Model<IInventoryCount>) || conn.model<IInventoryCount>('InventoryCount', inventoryCountSchema);
   const InventoryCountLine =
     (conn.models.InventoryCountLine as Model<IInventoryCountLine>) || conn.model<IInventoryCountLine>('InventoryCountLine', inventoryCountLineSchema);
-  return { conn, User, Branch, Product, Customer, Sale, CreditBank, BankReceipt, CashFlow, Transfer, AuditLog, LedgerEntry, Task, AiReport, Supplier, SupplierEntry, CashShift, StockAdjustment, FinanceCategory, Role, ShopSettings, ProductCategory, Brand, Hall, Table, KitchenStation, Order, PrintJob, Reservation, Recipe, ProductionOrder, GoodsReceipt, PurchaseOrder, PieceworkEntry, Notification, MoneyAccount, SalesTarget, InventoryCount, InventoryCountLine };
+  // Kassa: kechiktirilgan savatchalar (app/actions/parkedCarts.ts)
+  const ParkedCart =
+    (conn.models.ParkedCart as Model<IParkedCart>) || conn.model<IParkedCart>('ParkedCart', parkedCartSchema);
+  return { conn, User, Branch, Product, Customer, Sale, CreditBank, BankReceipt, CashFlow, Transfer, AuditLog, LedgerEntry, Task, AiReport, Supplier, SupplierEntry, CashShift, StockAdjustment, FinanceCategory, Role, ShopSettings, ProductCategory, Brand, Hall, Table, KitchenStation, Order, PrintJob, Reservation, Recipe, ProductionOrder, GoodsReceipt, PurchaseOrder, PieceworkEntry, Notification, MoneyAccount, SalesTarget, InventoryCount, InventoryCountLine, ParkedCart };
 }
 
 /**

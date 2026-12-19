@@ -95,7 +95,7 @@ export default async function ProductsPage({
       const upper = codes.map((c) => c.toUpperCase());
       const hits = await Product.find({
         ...branchFilter(user),
-        $or: [{ imei: { $in: upper } }, { productId: { $in: upper } }, { barcode: { $in: codes } }],
+        $or: [{ imei: { $in: upper } }, { productId: { $in: upper } }, { barcode: { $in: codes } }, { barcodes: { $in: codes } }],
       }, { _id: 1 }).limit(2).lean();
       if (hits.length === 1) redirect(`/app/products/${hits[0]._id}`);
     }
@@ -107,6 +107,7 @@ export default async function ProductsPage({
       ...codePatterns.flatMap((p) => [
         { imei: { $regex: p, $options: 'i' } },
         { barcode: { $regex: p, $options: 'i' } },
+        { barcodes: { $regex: p, $options: 'i' } },
         { productId: { $regex: p, $options: 'i' } },
       ]),
     ];

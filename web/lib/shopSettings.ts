@@ -1,6 +1,7 @@
 import type { Model } from 'mongoose';
 import type { IShopSettings } from './models/tenant/ShopSettings';
 import { DEFAULT_RESTAURANT_SETTINGS } from './restaurant/types';
+import { saleRulesOf, type SaleRules } from './sales/saleRules';
 
 export type ShopSettings = Omit<IShopSettings, 'key' | 'createdAt' | 'updatedAt'>;
 
@@ -29,6 +30,8 @@ export function mergeShopSettings(doc?: Partial<ShopSettings> | null): ShopSetti
     },
     stock: { ...stripUndef(doc?.stock) },
     ecom: { ...d.ecom, ...stripUndef(doc?.ecom) },
+    // Sotuv qoidalari — to'liq ko'rinishi lib/sales/saleRules.ts → saleRulesOf (sukut shu yerda emas)
+    sale: { ...stripUndef(doc?.sale) },
     // Sukut biznes turiga bog'liq — lib/labels/settings.ts → resolveLabelSettings(label, isPhoneShop(org))
     label: { ...stripUndef(doc?.label) },
     updatedBy: doc?.updatedBy,
@@ -46,8 +49,14 @@ export async function getShopSettings(M: Model<IShopSettings>): Promise<ShopSett
   return mergeShopSettings(doc);
 }
 
+/** Sotuv qoidalari (yaxlitlash, narx, tannarx, minus qoldiq) — sotuv yadrosi va kassa shu orqali o'qiydi */
+export async function getSaleRules(M: Model<IShopSettings>): Promise<SaleRules> {
+  const doc = await M.findOne({ key: 'main' }, { sale: 1 }).lean();
+  return saleRulesOf(doc?.sale);
+}
+
 /** Bitta bo'limni yangilash (upsert) */
-export async function saveShopSettingsPart<K extends 'receipt' | 'currency' | 'notify' | 'restaurant' | 'stock' | 'ecom' | 'label'>(
+export async function saveShopSettingsPart<K extends 'receipt' | 'currency' | 'notify' | 'restaurant' | 'stock' | 'ecom' | 'label' | 'sale'>(
   M: Model<IShopSettings>, part: K, value: Partial<NonNullable<ShopSettings[K]>>, by: string,
 ): Promise<void> {
   // by bo'sh — avtomatik yangilanish (CBU kursi), oxirgi tahrirlovchi o'zgarmaydi

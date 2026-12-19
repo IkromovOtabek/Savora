@@ -75,6 +75,8 @@ interface Props {
     /** IMEI hali kiritilmagan (Excel importi) — maydon bo'sh ko'rsatiladi, bo'sh qoldirish mumkin */
     imeiPending?: boolean;
     barcode?: string;
+    /** Qo'shimcha shtrix-kodlar (lib/productBarcodes.ts) */
+    barcodes?: string[];
     color: string;
     branchId: string;
     notes: string;
@@ -379,6 +381,21 @@ export default function ProductForm({
                       ) : (
                         <span className="field-hint">{t.barcodeHint}</span>
                       )}
+                    </div>
+                    <div className="auth-field">
+                      <label htmlFor="barcodes">{t.barcodesLabel}</label>
+                      <textarea
+                        id="barcodes"
+                        name="barcodes"
+                        rows={2}
+                        defaultValue={(initial?.barcodes ?? []).join('\n')}
+                        disabled={isPending}
+                        className="text-area st-mono"
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-describedby="barcodes-hint"
+                      />
+                      <span id="barcodes-hint" className="field-hint">{t.barcodesHint}</span>
                     </div>
                     {barcodeChoice && isCreate && kind !== 'service' && (
                       <label className="st-switch-row">

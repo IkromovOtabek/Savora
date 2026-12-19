@@ -79,6 +79,8 @@ export interface IProduct {
   /** Telefon do'koni: IMEI hali kiritilmagan (Excel importi) — `imei`da vaqtinchalik SKU turadi */
   imeiPending?: boolean;
   barcode?: string;
+  /** Qo'shimcha shtrix-kodlar (asosiy `barcode` dan tashqari, ≤20) — skaner/qidiruvda ham topiladi (lib/productBarcodes.ts) */
+  barcodes?: string[];
   color?: string;
   purchasePrice: number;
   salePrice: number;
@@ -185,6 +187,7 @@ export const productSchema = new Schema<IProduct>(
     imei: { type: String, required: true, unique: true, trim: true, uppercase: true },
     imeiPending: { type: Boolean },
     barcode: { type: String, trim: true },
+    barcodes: { type: [{ type: String, trim: true, maxlength: 64 }], default: undefined },
     color: { type: String, trim: true },
     purchasePrice: { type: Number, required: true, min: 0 },
     salePrice: { type: Number, required: true, min: 0 },
@@ -297,6 +300,7 @@ productSchema.plugin(softDeletePlugin);
 
 productSchema.index({ branchId: 1, status: 1 });
 productSchema.index({ barcode: 1 }, { sparse: true });
+productSchema.index({ barcodes: 1 }, { sparse: true });
 // «IMEI kiriting» bildirishnomasi — IMEI'siz tovarlar soni (faqat belgilanganlari indeksda)
 productSchema.index({ imeiPending: 1 }, { sparse: true });
 productSchema.index({ category: 1 }, { sparse: true });
