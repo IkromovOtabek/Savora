@@ -265,6 +265,7 @@ export const CRON_SCHEDULE: Record<CronJob, { label: string; time: string; desc:
   'reservation-reminders': { label: 'Bron eslatmasi', time: 'har 5 daq', desc: 'Restoran bronlari: boshlanishiga 30 daqiqa qolganda xodimlarga bildirishnoma' },
   'restaurant-alerts': { label: 'Restoran signallari', time: 'har 15 daq', desc: "Chegirma/bekor qilish ko'p, tushum past, oshxona kechikmoqda — ilova va Telegram" },
   'restaurant-digest': { label: 'Restoran hisoboti', time: '08:00', desc: "Restoran egasiga kechagi kun hisoboti (Telegram + ilova, sozlamada yoqilganlarga)" },
+  webhooks: { label: 'Webhooklar', time: 'har daqiqa', desc: "API webhook navbati: hodisalarni do'kon ulagan manzillarga yuborish (qayta urinish bilan)" },
 };
 
 export type CronState = 'ok' | 'late' | 'failed' | 'never';

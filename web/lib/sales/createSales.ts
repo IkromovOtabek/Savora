@@ -32,6 +32,7 @@ import { isDupKey } from '../dbError';
 import type { PayPart } from '../payMethods';
 import { bankPartsLabel } from '../bankCredit';
 import { saleRemaining, type SaleTerms } from './terms';
+import { emitSaleCreated } from '../webhooks/saleEvents';
 
 type ProductDoc = IProduct & { _id: Types.ObjectId };
 
@@ -305,6 +306,7 @@ export async function afterSales(
     });
   }
   if (sales.length) {
+    emitSaleCreated(user.dbName, sales, { paymentType: terms.paymentType, methods: info.methods, source, checkoutId: info.checkoutId });
     void notifyNewSale(user, {
       saleNo: [...sales.map((s) => s.saleNo)].sort()[0], items: sales.length, firstItem: sales[0].product.name, total,
       payment: salePayLabel(terms.paymentType, info.methods), by: user.username,

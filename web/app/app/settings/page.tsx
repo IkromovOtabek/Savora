@@ -11,12 +11,16 @@ import { resolveLabelSettings } from '@/lib/labels/settings';
 import { isPhoneShop } from '@/lib/businessTypes';
 import '@/components/tenant/styles/shopSettings.css';
 import '@/components/tenant/styles/ecom.css';
+import '@/components/tenant/styles/developers.css';
+import ApiSettings from '@/components/tenant/developers/ApiSettings';
+import { listApiKeys } from '@/lib/api/keys';
+import { listWebhooks } from '@/lib/webhooks/manage';
 
 export async function generateMetadata() {
   return { title: (await getDict()).shell.shopSettings.metaTitle };
 }
 
-const TABS = ['receipt', 'label', 'currency', 'notify', 'marking', 'ecom'] as const;
+const TABS = ['receipt', 'label', 'currency', 'notify', 'marking', 'ecom', 'api'] as const;
 type Tab = (typeof TABS)[number];
 
 /** Do'kon sozlamalari (BILLZ: Sozlamalar) — chek, valyuta, bildirishnomalar */
@@ -27,7 +31,7 @@ export default async function ShopSettingsPage({ searchParams }: { searchParams:
   const dict = await getDict();
   const k = dict.shell.shopSettings;
   const settings = await getShopSettings(ShopSettings);
-  const label: Record<Tab, string> = { receipt: k.tabReceipt, label: dict.labels.settings.tab, currency: k.tabCurrency, notify: k.tabNotify, marking: dict.sales.marking.tab, ecom: dict.ecom.settings.tab };
+  const label: Record<Tab, string> = { receipt: k.tabReceipt, label: dict.labels.settings.tab, currency: k.tabCurrency, notify: k.tabNotify, marking: dict.sales.marking.tab, ecom: dict.ecom.settings.tab, api: dict.developers.tab };
   // Valyuta tabida CBU kursi eskirgan bo'lsa yangilanadi
   const usd = tab === 'currency' ? await getUsdRate(ShopSettings) : null;
 
@@ -63,6 +67,7 @@ export default async function ShopSettingsPage({ searchParams }: { searchParams:
       )}
       {tab === 'notify' && <NotifySettingsForm initial={settings.notify} telegram={!!org.telegramChatId} restaurant={features.tables} />}
       {tab === 'marking' && <MarkingSettingsForm initial={markingModeOf(settings.stock?.markingMode)} />}
+      {tab === 'api' && <ApiSettings keys={await listApiKeys(String(org._id))} hooks={await listWebhooks(String(org._id))} />}
       {tab === 'ecom' && (
         <EcomSettingsForm initial={{ autoPublish: settings.ecom?.autoPublish !== false, note: settings.ecom?.note }} slug={org.slug} />
       )}

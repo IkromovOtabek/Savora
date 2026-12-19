@@ -19,6 +19,9 @@ import { buyerSchema, IBuyer } from './models/master/Buyer';
 import { tgSignupSchema, ITgSignup } from './models/master/TgSignup';
 import { demoRequestSchema, IDemoRequest } from './models/master/DemoRequest';
 import { marketOrderSchema, IMarketOrder } from './models/master/MarketOrder';
+import { apiKeySchema, IApiKey } from './models/master/ApiKey';
+import { webhookEndpointSchema, IWebhookEndpoint } from './models/master/WebhookEndpoint';
+import { webhookDeliverySchema, IWebhookDelivery } from './models/master/WebhookDelivery';
 
 /** Master DB modellari (Organization, SuperAdmin, Review) */
 export async function getMasterModels() {
@@ -85,8 +88,19 @@ export async function getMasterModels() {
   const DemoRequest =
     (conn.models.DemoRequest as Model<IDemoRequest>) ||
     conn.model<IDemoRequest>('DemoRequest', demoRequestSchema);
+  // Ochiq REST API v1 va webhooklar (lib/api, lib/webhooks)
+  const ApiKey =
+    (conn.models.ApiKey as Model<IApiKey>) ||
+    conn.model<IApiKey>('ApiKey', apiKeySchema);
+  const WebhookEndpoint =
+    (conn.models.WebhookEndpoint as Model<IWebhookEndpoint>) ||
+    conn.model<IWebhookEndpoint>('WebhookEndpoint', webhookEndpointSchema);
+  const WebhookDelivery =
+    (conn.models.WebhookDelivery as Model<IWebhookDelivery>) ||
+    conn.model<IWebhookDelivery>('WebhookDelivery', webhookDeliverySchema);
   return {
     conn, Organization, SuperAdmin, PlatformSettings, Review, PaymentRequest, SiteVisit, ImeiBlacklist, BarcodeCatalog,
     TelegramAccount, UserDirectory, SecurityEvent, SystemLog, CronRun, PushDevice, MarketListing, Buyer, MarketOrder, TgSignup, DemoRequest,
+    ApiKey, WebhookEndpoint, WebhookDelivery,
   };
 }

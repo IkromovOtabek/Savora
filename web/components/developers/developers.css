@@ -1,0 +1,13 @@
+/* /developers — API hujjati (components/developers/MarkdownDoc.tsx) */
+.dv-doc { display: grid; gap: 12px; font-size: 15px; line-height: 1.6; }
+.dv-doc h2 { margin: 28px 0 0; font-size: 22px; letter-spacing: -.01em; scroll-margin-top: 72px; }
+.dv-doc h3 { margin: 16px 0 0; font-size: 17px; scroll-margin-top: 72px; }
+.dv-doc p, .dv-doc ul, .dv-doc ol { margin: 0; }
+.dv-doc ul, .dv-doc ol { padding-left: 22px; display: grid; gap: 4px; }
+.dv-doc code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .88em; padding: 1px 5px; border-radius: 5px; background: var(--fill, rgba(118, 128, 160, .1)); }
+.dv-doc pre { margin: 0; padding: 14px 16px; border-radius: 12px; overflow-x: auto; background: #0f172a; color: #e2e8f0; font-size: 13px; line-height: 1.55; }
+.dv-doc pre code { background: none; padding: 0; font-size: inherit; color: inherit; }
+.dv-table { overflow-x: auto; }
+.dv-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.dv-table th, .dv-table td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: .5px solid var(--sep, var(--border)); }
+.dv-table th { color: var(--ink-3); font-weight: 600; }

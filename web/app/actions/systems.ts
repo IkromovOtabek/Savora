@@ -10,6 +10,7 @@ import { sendDailySummaries } from '@/lib/shopNotify';
 import { sendReservationReminders } from '@/lib/restaurant/reservationReminders';
 import { sendRestaurantDigests } from '@/lib/restaurant/digest';
 import { sendRestaurantAlerts } from '@/lib/restaurant/alerts';
+import { processOutbox } from '@/lib/webhooks/outbox';
 import { getDict } from '@/lib/i18n/server';
 import { tr } from '@/lib/i18n/fmt';
 
@@ -93,4 +94,13 @@ export async function runRestaurantAlertsAction(): Promise<Result> {
   const run = await runCronJob('restaurant-alerts', async () => ({ ...(await sendRestaurantAlerts()) }), 'manual');
   if (!run.ok) return { error: tr(d.superPanel.actions.cronError, { e: run.error ?? '' }) };
   return { success: d.superPanel.actions.restaurantAlertsSent, data: run.result };
+}
+
+export async function runWebhooksAction(): Promise<Result> {
+  await requireSuperAdmin();
+  if (!process.env.CRON_SECRET) return noCronSecret();
+  const d = await getDict();
+  const run = await runCronJob('webhooks', async () => ({ ...(await processOutbox()) }), 'manual');
+  if (!run.ok) return { error: tr(d.superPanel.actions.cronError, { e: run.error ?? '' }) };
+  return { success: d.superPanel.actions.webhooksSent, data: run.result };
 }

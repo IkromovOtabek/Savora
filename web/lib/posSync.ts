@@ -11,6 +11,7 @@ import { isValidQty, priceTimesQty, qtyLabel } from './qty';
 import { isStockless } from './productQuantity';
 import { resolveSaleCustomer } from './saleCustomer';
 import { logError } from './logger';
+import { emitSaleCreated } from './webhooks/saleEvents';
 
 /**
  * Oflayn POS sinxronlash — mobil ilova internetsiz qilgan NAQD sotuvlarni serverga yozadi.
@@ -137,5 +138,6 @@ export async function applyOfflineSale(
     summary: `Oflayn sotuv ${sale.saleNo}: ${product.name} · ${qtyLabel(qty, product.unit)} · ${item.totalAmount.toLocaleString('uz-UZ')} so'm (sinxronlandi) [offline]`,
     meta: { saleQty: qty, totalAmount: item.totalAmount, paymentType: 'cash', offline: true, soldAt, source: 'offline' },
   });
+  emitSaleCreated(user.dbName, written.sales, { paymentType: 'cash', methods: ['cash'], source: 'offline' });
   return { ...base, status: 'ok', saleId: sale.saleId, saleNo: sale.saleNo };
 }

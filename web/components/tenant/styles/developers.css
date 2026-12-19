@@ -1,0 +1,14 @@
+/* Do'kon sozlamalari → API va webhooklar (components/tenant/developers/ApiSettings.tsx) */
+.dev-wrap { display: grid; gap: 16px; max-width: 980px; }
+.dev-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 16px; }
+.dev-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding: 1px 6px; border-radius: 6px; background: var(--fill); color: var(--ink-2); white-space: nowrap; }
+.dev-scopes { display: flex; flex-wrap: wrap; gap: 4px; }
+.dev-secret { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-radius: 12px; background: var(--fill); }
+.dev-secret code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; word-break: break-all; flex: 1 1 280px; user-select: all; }
+.dev-hook { display: grid; gap: 10px; padding: 14px 0; border-top: .5px solid var(--sep); }
+.dev-hook-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dev-hook-head > div { display: grid; gap: 4px; min-width: 0; }
+.dev-url { word-break: break-all; font-size: 14px; }
+.dev-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: start; }
+.dev-hook details summary { cursor: pointer; font-size: 13px; color: var(--ink-2); }
+.dev-off { opacity: .6; }
