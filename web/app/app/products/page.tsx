@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { searchWords, wordsFilter } from '@/lib/textSearch';
 import { redirect } from 'next/navigation';
 import { scanVariants } from '@/lib/scanCode';
 import { fmtQty } from '@/lib/qty';
@@ -102,9 +103,11 @@ export default async function ProductsPage({
     // Regex injection/ReDoS himoyasi: ekranlangan, 50 belgigacha
     const pattern = searchPattern(q);
     const codePatterns = [...new Set(codes.map((c) => searchPattern(c)))];
+    // Nom — so'zma-so'z («iphone 18 pro max»: har so'z nom/brend/modelda so'z boshi sifatida)
+    const nameMatch = wordsFilter(['name', 'brand', 'deviceModel'], searchWords(q)) ?? { name: { $regex: pattern, $options: 'i' } };
     filter.$or = [
-      { name: { $regex: pattern, $options: 'i' } },
-      ...codePatterns.flatMap((p) => [
+      nameMatch,
+      ...(/\s/.test(q) ? [] : codePatterns).flatMap((p) => [
         { imei: { $regex: p, $options: 'i' } },
         { barcode: { $regex: p, $options: 'i' } },
         { barcodes: { $regex: p, $options: 'i' } },

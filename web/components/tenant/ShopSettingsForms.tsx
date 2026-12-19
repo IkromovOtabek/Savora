@@ -35,6 +35,11 @@ export function ReceiptSettingsForm({ initial, shop }: { initial: ShopSettings['
           <input id="ss-header" name="headerNote" maxLength={120} value={v.headerNote ?? ''} onChange={(e) => set('headerNote', e.target.value)} placeholder={k.headerNotePh} autoComplete="off" />
         </div>
         <div className="auth-field">
+          <label htmlFor="ss-phone">{k.receiptPhone}</label>
+          <input id="ss-phone" name="receiptPhone" type="tel" inputMode="tel" data-no-prefix maxLength={60} value={v.phone ?? ''} onChange={(e) => set('phone', e.target.value)} placeholder={shop.phone || '+998 99 000 00 00'} autoComplete="off" />
+          <small className="field-hint">{k.receiptPhoneHint}</small>
+        </div>
+        <div className="auth-field">
           <label htmlFor="ss-hours">{k.workHours}</label>
           <input id="ss-hours" name="workHours" maxLength={40} value={v.workHours ?? ''} onChange={(e) => set('workHours', e.target.value)} placeholder={k.workHoursPh} autoComplete="off" />
         </div>
@@ -69,7 +74,7 @@ export function ReceiptSettingsForm({ initial, shop }: { initial: ShopSettings['
         <div className={`ss-paper${v.paperWidth === 58 ? ' ss-paper--58' : ''}`}>
           <b className="ss-p-name">{shop.name}</b>
           {v.headerNote && <span className="ss-p-mut">{v.headerNote}</span>}
-          {shop.phone && <span className="ss-p-mut">Tel: {shop.phone}</span>}
+          {(v.phone || shop.phone) && <span className="ss-p-mut">Tel: {v.phone || shop.phone}</span>}
           {v.workHours && <span className="ss-p-mut">{r.workHours}: {v.workHours}</span>}
           <span className="ss-p-title">{r.title}</span>
           <hr />

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { searchWords, wordsFilter } from '@/lib/textSearch';
 import { parseBundleItems, parseProductKind, sellableInfo } from '@/lib/productKinds';
 import { randomBytes } from 'crypto';
 import { authenticateMobile } from '@/lib/mobileAuth';
@@ -78,13 +79,16 @@ export async function GET(req: Request) {
   }
   if (q) {
     const qn = q.replace(/\s/g, '');
+    const multi = /\s/.test(q.trim());
     filter.$or = [
-      { name: { $regex: q, $options: 'i' } },
+      wordsFilter(['name', 'brand', 'deviceModel'], searchWords(url.searchParams.get('q'))) ?? { name: { $regex: q, $options: 'i' } },
+      ...(multi ? [] : [
       { imei: { $regex: qn, $options: 'i' } },
       { barcode: { $regex: qn, $options: 'i' } },
       { barcodes: { $regex: qn, $options: 'i' } },
       // Mahsulot ID (PRD-…) — IMEI/shtrixi yo'q tovarning barkod yorlig'ida shu kodlanadi (lib/labels/settings.ts)
       { productId: { $regex: qn, $options: 'i' } },
+      ]),
     ];
   }
 

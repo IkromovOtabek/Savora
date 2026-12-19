@@ -1,5 +1,6 @@
 'use client';
 
+import { matchesWords, searchWords } from '@/lib/textSearch';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -228,10 +229,11 @@ export default function PosScreen({
   // Tovar to'ri: turkum / sevimlilar / qidiruv bo'yicha (sevimlilar oldinda)
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const words = searchWords(q);
     const list = products
       .filter((p) => cat !== '★' || favs.has(p.id))
       .filter((p) => !catIds || (p.categoryId && catIds.has(p.categoryId)))
-      .filter((p) => !q || p.name.toLowerCase().includes(q) || p.codes.some((c) => c.toLowerCase().includes(q)));
+      .filter((p) => !q || matchesWords([p.name], words) || (!/\s/.test(q) && p.codes.some((c) => c.toLowerCase().includes(q))));
     return favs.size && !q ? [...list.filter((p) => favs.has(p.id)), ...list.filter((p) => !favs.has(p.id))] : list;
   }, [query, products, catIds, cat, favs]);
   const grid = filtered.slice(0, limit);

@@ -16,6 +16,8 @@ export interface IShopSettings {
     footer?: string;
     /** Ish vaqti (chekda): "09:00 – 18:00" */
     workHours?: string;
+    /** Chekdagi telefon (bo'sh — do'kon telefoni, Organization.phone) */
+    phone?: string;
     paperWidth: 58 | 80;
     showSeller: boolean;
     showCustomer: boolean;
@@ -82,6 +84,7 @@ export const shopSettingsSchema = new Schema<IShopSettings>(
       headerNote: { type: String, trim: true, maxlength: 120 },
       footer: { type: String, trim: true, maxlength: 160 },
       workHours: { type: String, trim: true, maxlength: 40 },
+      phone: { type: String, trim: true, maxlength: 60 },
       paperWidth: { type: Number, enum: [58, 80], default: 80 },
       showSeller: { type: Boolean, default: true },
       showCustomer: { type: Boolean, default: true },

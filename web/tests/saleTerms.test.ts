@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { missingPriceRight, resolveSaleTerms, saleRemaining, saleTermsErrorText } from '@/lib/sales/terms';
 import { getDictionary } from '@/lib/i18n/dict';
+import { installmentDueDate } from '@/lib/installment';
+
+const isoLocal = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).toISOString().slice(0, 10);
 
 const ALL = { nasiya: true, variant: true, creditKassa: true };
 const yes = async () => true;
@@ -20,6 +23,25 @@ describe('resolveSaleTerms', () => {
     expect(r.terms.dueDate?.getDate()).toBe(5);
     const big = await resolveSaleTerms({ paymentType: 'installment', total: 1000, lineCount: 1, months: 99, features: ALL, now: new Date('2025-01-01') }, yes);
     expect(big.ok && big.terms.months).toBe(60);
+  });
+
+  it('nasiya: birinchi to\'lov sanasi (kalendar) — to\'lov kuni va jadval shu sanadan', async () => {
+    const r = await resolveSaleTerms({ paymentType: 'installment', total: 1000, lineCount: 1, months: 3, firstPayAt: '2026-03-25', features: ALL, now: NOW }, yes);
+    if (!r.ok) throw new Error('kutilmagan');
+    expect(r.terms.payDay).toBe(25);
+    expect(installmentDueDate(r.terms.installmentStartAt!, 1, r.terms.payDay).getDate()).toBe(25);
+    expect(installmentDueDate(r.terms.installmentStartAt!, 1, r.terms.payDay).getMonth()).toBe(2); // mart — aynan tanlangan kun
+    expect(r.terms.dueDate?.getMonth()).toBe(4); // 3-oy — may
+    // Oy oxiri: 31-may → 1-oy 31-may, 2-oy 30-iyun
+    const end = await resolveSaleTerms({ paymentType: 'installment', total: 1000, lineCount: 1, months: 2, firstPayAt: '2026-05-31', features: ALL, now: NOW }, yes);
+    if (!end.ok) throw new Error('kutilmagan');
+    expect(installmentDueDate(end.terms.installmentStartAt!, 1, end.terms.payDay).toISOString().slice(0, 10)).toBe(isoLocal(new Date(2026, 4, 31)));
+    expect(end.terms.dueDate?.getDate()).toBe(30);
+    // O'tgan sana, 3 oydan uzoq va noto'g'ri sana — rad
+    for (const bad of ['2026-03-09', '2026-06-11', '2026-02-30', 'abc']) {
+      expect(await resolveSaleTerms({ paymentType: 'installment', total: 1000, lineCount: 1, months: 3, firstPayAt: bad, features: ALL, now: NOW }, yes))
+        .toEqual({ ok: false, error: { code: 'badFirstPay' } });
+    }
   });
 
   it('nasiya — bir nechta tovar rad, modul o\'chiq rad', async () => {

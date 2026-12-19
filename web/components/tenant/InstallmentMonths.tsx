@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { addSalePaymentAction } from '@/app/actions/sales';
 import { useToastOnState } from '@/lib/useToastOnState';
 import { fmtMoney, fmtDate } from '@/lib/format';
-import { InstallmentMonth, INSTALLMENT_STATE_META, leftUpToMonth, spreadShortfall } from '@/lib/installment';
+import { InstallmentMonth, INSTALLMENT_STATE_META, leftUpToMonth } from '@/lib/installment';
 import PriceInput from '@/components/ui/PriceInput';
 import PayMethodPicker from '@/components/tenant/PayMethodPicker';
 import type { PayMethod } from '@/lib/payMethods';
@@ -40,7 +40,6 @@ export default function InstallmentMonths({
   const [partial, setPartial] = useState(false);
   const [method, setMethod] = useState<PayMethod>('cash');
   const [partialAmount, setPartialAmount] = useState('');
-  const [spread, setSpread] = useState(true);
   // Qabul qilingan to'lov (chek uchun) — modal yopilmaydi, «Chek chiqarish» ko'rsatiladi
   const [done, setDone] = useState<{ paymentId?: string } | null>(null);
   const [state, formAction, isPending] = useActionState(addSalePaymentAction, null);
@@ -53,7 +52,6 @@ export default function InstallmentMonths({
     setPartial(false);
     setMethod('cash');
     setPartialAmount('');
-    setSpread(true);
     setDone(null);
   }
 
@@ -85,8 +83,6 @@ export default function InstallmentMonths({
   const nextM = schedule.find((m) => !m.paid && m.left > 0);
   const partialN = Math.max(0, Math.floor(Number(partialAmount) || 0));
   const shortOf = nextM && partialN > 0 && partialN < nextM.left ? nextM.left - partialN : 0;
-  const spreadPlan = shortOf > 0 ? spreadShortfall(schedule, partialN) : null;
-  const laterCount = spreadPlan ? spreadPlan.to - spreadPlan.from + 1 : 0;
 
   return (
     <>
@@ -225,7 +221,6 @@ export default function InstallmentMonths({
               <form action={formAction} className="inst-modal-partial">
                 <input type="hidden" name="saleId" value={saleId} />
                 <input type="hidden" name="method" value={method} />
-                <input type="hidden" name="spread" value={spreadPlan && spread ? '1' : ''} />
                 <label htmlFor="inst-amount">{d.common.amount}</label>
                 <PriceInput id="inst-amount" name="amount" required disabled={isPending} placeholder={String(fullAmount)} value={partialAmount} onValueChange={setPartialAmount} />
                 {/* Jonli: oydan qancha qoladi va u qayerga ketadi */}
@@ -235,23 +230,8 @@ export default function InstallmentMonths({
                       <span>{k.leftAfterPay} <small>({tr(d.sales.monthN, { n: nextM.month })})</small></span>
                       <strong>{fmtMoney(shortOf)} {d.common.sum}</strong>
                     </div>
-                    {spreadPlan ? (
-                      <>
-                        <label className="inst-spread">
-                          <input type="checkbox" checked={spread} onChange={(e) => setSpread(e.target.checked)} disabled={isPending} />
-                          <span>{tr(k.spreadToggle, { sum: fmtMoney(shortOf), n: laterCount })}</span>
-                        </label>
-                        <p className="inst-short-hint">
-                          {spread
-                            ? laterCount === 1
-                              ? tr(k.spreadOne, { month: spreadPlan.from, sum: fmtMoney(shortOf) })
-                              : tr(k.spreadEach, { sum: fmtMoney(spreadPlan.perMonth), month: nextM.month })
-                            : k.staysHint}
-                        </p>
-                      </>
-                    ) : (
-                      <p className="inst-short-hint">{k.lastMonthHint}</p>
-                    )}
+                    {/* Oy to'liq yopilmaguncha ochiq turadi — qoldiq keyingi oylarga bo'linmaydi */}
+                    <p className="inst-short-hint">{k.staysHint}</p>
                   </div>
                 )}
                 <div className="inst-partial-actions">
