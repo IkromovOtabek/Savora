@@ -44,10 +44,12 @@ function isTyping(el: EventTarget | null): boolean {
  * Kassa to'lov oynasi (BILLZ uslubi): katta summa, usul plitkalari (Naqd/UzCard/HUMO/Click/Payme/Qarzga),
  * "Aralash to'lov" — har usulga summa; naqdda "Mijoz bergan pul → Qaytim". Hisob serverdagi settlePayment bilan bir xil.
  */
-export function PosPayModal({ total, rounding = 0, pending, customerName, customerPhone, onCustomerName, onCustomerPhone, onCancel, onConfirm, lineCount = 1, canInstallment = false, initialMethod = 'cash' }: {
+export function PosPayModal({ total, rounding = 0, bonus = 0, pending, customerName, customerPhone, onCustomerName, onCustomerPhone, onCancel, onConfirm, lineCount = 1, canInstallment = false, initialMethod = 'cash' }: {
   total: number;
   /** Chek jamini yaxlitlash farqi (do'kon qoidasi) — `total` ichida, ma'lumot uchun ko'rsatiladi */
   rounding?: number;
+  /** Bonus bilan to'lanadigan qism (pul emas) — `total` dan allaqachon ayirilgan, ma'lumot uchun */
+  bonus?: number;
   /** Kassa pastki panelidagi tez tugma — oyna shu usul tanlangan holda ochiladi */
   initialMethod?: PayMethod;
   pending: boolean;
@@ -143,6 +145,9 @@ export function PosPayModal({ total, rounding = 0, pending, customerName, custom
           <div className="pos-pm-total">{fmtMoney(total)}<small>{d.common.sum}</small></div>
           {rounding !== 0 && (
             <p className="pos-pm-round">{d.sales.rules.rounding}: {rounding > 0 ? '+' : '−'}{fmtMoney(Math.abs(rounding))} {d.common.sum}</p>
+          )}
+          {bonus > 0 && (
+            <p className="pos-pm-round">{d.loyalty.pos.bonus}: −{fmtMoney(bonus)} {d.common.sum}</p>
           )}
 
           <label className="pos-pm-toggle">
@@ -353,6 +358,8 @@ export function PosDoneModal({ done, shopName, onClose }: { done: PosDone; shopN
         <p className="pos-done-sum">{fmtMoney(done.total)} {d.common.sum}</p>
         {done.change > 0 && <p className="pos-done-note">{tr(k.doneChange, { sum: fmtMoney(done.change) })}</p>}
         {done.debt > 0 && <p className="pos-done-note is-debt">{tr(k.doneDebt, { sum: fmtMoney(done.debt) })}</p>}
+        {!!done.promoTotal && <p className="pos-done-note">{d.loyalty.pos.promos}: −{fmtMoney(done.promoTotal)} {d.common.sum}</p>}
+        {!!done.bonusUsed && <p className="pos-done-note">{d.loyalty.pos.bonus}: −{fmtMoney(done.bonusUsed)} {d.common.sum}</p>}
 
         <div className="pos-done-grid">
           <a href={receiptUrl} target="_blank" rel="noopener" className="pos-done-act">

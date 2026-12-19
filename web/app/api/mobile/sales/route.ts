@@ -19,6 +19,10 @@ import { saleSearchFilter } from '@/lib/saleSearch';
 import type { SessionUser } from '@/lib/session';
 import { getSaleRules } from '@/lib/shopSettings';
 import { allocateRounding, checkRoundingAdjustment } from '@/lib/sales/saleRules';
+import { mobileLocale } from '@/lib/restaurant/session';
+import { commitRedeem, posPricingErrorText, reservePricing, type ServerPricing } from '@/lib/sales/posPricing';
+import { logError } from '@/lib/logger';
+import { parsePricingChoice, priceMobileCart, pricingJson, type PricingChoice } from '../pos/_pricing';
 
 type SaleModel = Awaited<ReturnType<typeof getTenantModels>>['Sale'];
 
@@ -158,6 +162,12 @@ export async function POST(req: Request) {
      * Server tekshiradi: (totalAmount − farq) qoidaga ko'ra aynan totalAmount ga yaxlitlanishi shart. Eski ilova yubormaydi — 0.
      */
     roundingAdjustment?: unknown;
+    /**
+     * Server narxlash (mobil 1.8+, ixtiyoriy): { v: 1, customerId?, promoCode?, bonus?, discount? } — aksiya, daraja,
+     * bonus va yaxlitlash serverda (/api/mobile/pos/price bilan bir xil). `totalAmount` server jamiga teng bo'lishi shart,
+     * aks holda 409 { code: 'priceChanged', total }. Qatorlarda `items[].price` — qo'lda birlik narxi. Yo'q — eski hisob.
+     */
+    pricing?: unknown;
   };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Noto\'g\'ri so\'rov.' }, { status: 400 }); }
 
@@ -196,7 +206,17 @@ export async function POST(req: Request) {
   if (customerPhoneRaw && (customerPhone.length < 9 || customerPhone.length > 15)) {
     return NextResponse.json({ error: 'Telefon raqami noto\'g\'ri (9–15 raqam).' }, { status: 400 });
   }
-  const customerId = typeof body.customerId === 'string' && Types.ObjectId.isValid(body.customerId) ? body.customerId : '';
+  const customerIdRaw = typeof body.customerId === 'string' && Types.ObjectId.isValid(body.customerId) ? body.customerId : '';
+  // Server narxlash rejimi: tanlov o'qiladi; bonus egasi va sotuv mijozi — bitta mijoz
+  let pricingChoice: PricingChoice | null = null;
+  if (body.pricing != null) {
+    const pr = body.pricing as { v?: unknown };
+    pricingChoice = typeof pr === 'object' && pr.v === 1 ? parsePricingChoice(pr) : null;
+    if (!pricingChoice || (pricingChoice.customerId && customerIdRaw && pricingChoice.customerId !== customerIdRaw)) {
+      return NextResponse.json({ error: 'Narx so\'rovi noto\'g\'ri.', code: 'badPricing' }, { status: 400 });
+    }
+  }
+  const customerId = customerIdRaw || pricingChoice?.customerId || '';
   // Qarz/nasiya/kredit — mijozsiz bo'lmaydi. Naqdda yangi ilova mijozni o'zi talab qiladi; server talab qilmaydi —
   // eski ilovalar (1.3.0, OTA'siz 1.6.0) naqdni mijozsiz yuboradi va ular sotolmay qolmasin
   if (needsCustomer && !customerId && (!customerName || !customerPhone)) {
@@ -217,7 +237,8 @@ export async function POST(req: Request) {
   if (new Set(reqLines.map((l) => l.productId)).size !== reqLines.length) return NextResponse.json({ error: 'Bir tovar ikki marta qo\'shilgan.' }, { status: 400 });
   if (totalAmount <= 0) return NextResponse.json({ error: 'Sotuv summasi noto\'g\'ri.' }, { status: 400 });
 
-  const { Product, Sale, Customer, CreditBank, ShopSettings } = await getTenantModels(user.dbName);
+  const models = await getTenantModels(user.dbName);
+  const { Product, Sale, Customer, CreditBank, ShopSettings } = models;
   // Qayta yuborish: sotuv birinchi so'rovda yozilgan (mahsulot endi "sotilgan" bo'lishi mumkin) — o'sha javob
   if (clientSaleId) {
     const prev = await existingSaleResponse(Sale, clientSaleId, user);
@@ -230,7 +251,8 @@ export async function POST(req: Request) {
   if (reqLines.some((l) => l.qty === null)) return fail({ code: 'badQty' });
   const rules = await getSaleRules(ShopSettings);
   // Yaxlitlash farqi joriy qoidaga mos bo'lishi shart (narx huquqi yaxlitlashdan oldingi jami bo'yicha)
-  const roundingAdj = checkRoundingAdjustment(totalAmount, body.roundingAdjustment, rules);
+  // Server narxlash rejimida yaxlitlash serverda hisoblanadi — ilova yuborgan farq e'tiborga olinmaydi
+  const roundingAdj = pricingChoice ? 0 : checkRoundingAdjustment(totalAmount, body.roundingAdjustment, rules);
   if (roundingAdj === null) return NextResponse.json({ error: d.sales.rules.badRounding }, { status: 400 });
   const preRoundTotal = totalAmount - roundingAdj;
   const loaded = await loadSaleLines({ Product }, user, reqLines.map((l) => ({ productId: l.productId, qty: l.qty ?? undefined })), rules);
@@ -242,12 +264,32 @@ export async function POST(req: Request) {
   if (noPrice) return fail({ code: 'enterPriceFor', name: noPrice.product.name });
   const listTotal = lines.reduce((a, l) => a + l.listTotal, 0);
 
-  // Narx huquqi va to'lov shartlari — lib/sales/terms (web «Yangi sotuv» bilan bir qoida)
-  const allPriced = lines.every((l) => l.product.salePrice > 0);
-  // Do'kon qoidasi: narxni o'zgartirish o'chiq — jami ro'yxat narxidan oshmaydi (arzonroq — chegirma huquqi bilan)
-  if (!rules.allowPriceChange && allPriced && preRoundTotal > listTotal) return fail({ code: 'priceChangeOff' }, 403);
-  const right = await missingPriceRight(listTotal, preRoundTotal, allPriced, (k) => userCan(user, k));
-  if (right) return NextResponse.json(permissionDeniedError(right), { status: 403 });
+  // Server narxlash: jami serverda (aksiya, daraja, bonus, yaxlitlash); ilova jamisi bilan farq — 409, ilova qayta so'raydi.
+  // Narx huquqlari qatordagi qo'lda narx va chegirma bo'yicha (kassa bilan bir xil) — priceMobileCart ichida
+  let priced: ServerPricing | null = null;
+  if (pricingChoice) {
+    const dl = getDictionary(mobileLocale(req));
+    const prices = rawItems
+      ? rawItems.map((it) => { const v = ((it ?? {}) as { price?: unknown }).price; return v == null || v === '' ? undefined : parseIntegerSum(v); })
+      : [undefined];
+    if (prices.some((v) => v === null)) return NextResponse.json({ error: 'Narx so\'rovi noto\'g\'ri.', code: 'badPricing' }, { status: 400 });
+    const r = await priceMobileCart(models, user, { lines, prices: prices as (number | undefined)[], choice: { ...pricingChoice, customerId: customerId || undefined }, customerPhone }, rules, dl);
+    if (!r.ok) return NextResponse.json({ error: r.error, code: r.code }, { status: r.status });
+    if (r.data.pricing.total !== totalAmount) {
+      return NextResponse.json({
+        error: dl.ecom.market.errors.priceChanged, code: 'priceChanged', total: r.data.pricing.total,
+        pricing: await pricingJson(models, lines, r.data),
+      }, { status: 409 });
+    }
+    priced = r.data;
+  } else {
+    // Narx huquqi va to'lov shartlari — lib/sales/terms (web «Yangi sotuv» bilan bir qoida)
+    const allPriced = lines.every((l) => l.product.salePrice > 0);
+    // Do'kon qoidasi: narxni o'zgartirish o'chiq — jami ro'yxat narxidan oshmaydi (arzonroq — chegirma huquqi bilan)
+    if (!rules.allowPriceChange && allPriced && preRoundTotal > listTotal) return fail({ code: 'priceChangeOff' }, 403);
+    const right = await missingPriceRight(listTotal, preRoundTotal, allPriced, (k) => userCan(user, k));
+    if (right) return NextResponse.json(permissionDeniedError(right), { status: 403 });
+  }
   const dueParsed = dueDateRaw ? new Date(dueDateRaw) : undefined;
   const t = await resolveSaleTerms({
     paymentType: requestedType, total: totalAmount, paid: paidAmountRaw, lineCount: lines.length,
@@ -267,20 +309,41 @@ export async function POST(req: Request) {
   const marking = await checkSaleMarking({ Sale, ShopSettings }, lines, []);
   if (!marking.ok) return fail(marking.error);
 
-  // Qatorlar: jami, bosh to'lov va bank ulushlari aniq taqsimlanadi (lib/saleSplit — web bilan bir xil)
-  const split = multi
+  // Qatorlar: jami, bosh to'lov va bank ulushlari aniq taqsimlanadi (lib/saleSplit — web bilan bir xil).
+  // Server narxlashda qator jamilari — narxlash natijasi (PUL; bonus to'lov qismlariga kirmaydi)
+  const pl = priced?.pricing.lines;
+  const split = pl
+    ? splitSale({ listTotals: pl.map((x) => x.total), total: totalAmount, paid: t.terms.paid, bankParts: t.terms.bankParts })
+    : multi
     ? splitSale({ listTotals: lines.map((l) => l.listTotal), total: totalAmount, paid: t.terms.paid, bankParts: t.terms.bankParts })
     : [{ total: totalAmount, paid: t.terms.paid, bankParts: t.terms.bankParts }];
-  const lineRound = allocateRounding(split.map((x) => x.total), roundingAdj);
+  const lineRound = pl ? pl.map((x) => x.rounding) : allocateRounding(split.map((x) => x.total), roundingAdj);
+  // Bonus va aksiya limiti band qilinadi (atomik); sotuv yozilmasa — qaytariladi
+  let release: (() => Promise<void>) | null = null;
+  if (priced) {
+    const reserved = await reservePricing(models, priced, user.username);
+    if (!reserved.ok) {
+      const dl = getDictionary(mobileLocale(req));
+      return NextResponse.json({ error: posPricingErrorText(reserved.error, dl), code: reserved.error }, { status: 409 });
+    }
+    release = reserved.release;
+  }
   const checkoutId = newCheckoutId();
   const written = await writeSales({ Product, Sale }, user, {
     lines: lines.map((l, i) => ({
       ...l, total: split[i].total, parts: [{ method: payMethod, amount: split[i].paid }], bankParts: split[i].bankParts, marking: marking.lines[i],
       roundingAdjustment: lineRound[i] || undefined,
+      ...(pl ? {
+        discount: pl[i].discount || undefined,
+        promoDiscount: pl[i].promoDiscount || undefined, promos: pl[i].promos.length ? pl[i].promos : undefined,
+        tierDiscount: pl[i].tierDiscount || undefined, tierPercent: pl[i].tierDiscount ? priced!.pricing.tierPercent : undefined,
+        bonusRedeemed: pl[i].bonus || undefined, allowBelowCost: pl[i].allowBelowCost || undefined,
+      } : {}),
     })),
     terms: t.terms, customer: cust.customer, checkoutId, clientSaleId: clientSaleId as string | undefined, notes, rules,
   });
   if (!written.ok) {
+    if (release) await release();
     // Parallel so'rov (yoki oflayn sinxron) shu kalit bilan allaqachon yozgan — o'sha sotuv qaytadi
     if ('duplicate' in written && clientSaleId) {
       const prev = await existingSaleResponse(Sale, clientSaleId, user);
@@ -290,11 +353,20 @@ export async function POST(req: Request) {
     return fail({ code: 'failed' }, 500);
   }
   const sale = written.sales[0];
+  if (priced) {
+    try {
+      await commitRedeem(models, priced, written.sales, user.username, checkoutId);
+    } catch (err) {
+      logError('mobile bonus redeem ledger failed', err, { dbName: user.dbName, checkoutId });
+    }
+  }
   await afterSales(user, written.sales, { terms: t.terms, methods: [payMethod], source: 'mobile', checkoutId });
 
   return NextResponse.json({
     id: sale.saleId, saleNo: sale.saleNo, totalAmount, remainingAmount: written.sales.reduce((a, x) => a + x.remaining, 0),
     items: written.sales.length,
+    ...(priced?.pricing.promoTotal ? { promoTotal: priced.pricing.promoTotal } : {}),
+    ...(priced?.pricing.bonusUsed ? { bonusUsed: priced.pricing.bonusUsed } : {}),
     // Mijozga ulashiladigan ochiq chek (login talab qilmaydi)
     receiptPath: user.organizationId ? receiptPath(user.organizationId, checkoutId) : null,
   }, { status: 201 });

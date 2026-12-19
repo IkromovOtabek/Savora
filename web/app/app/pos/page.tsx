@@ -10,6 +10,7 @@ import { getShopSettings } from '@/lib/shopSettings';
 import { saleRulesOf } from '@/lib/sales/saleRules';
 import { listSellers } from '@/lib/sales/seller';
 import { markingModeOf } from '@/lib/marking';
+import { loadLoyaltySettings } from '@/lib/loyalty/ops';
 
 export async function generateMetadata() {
   const d = await getDict();
@@ -22,7 +23,7 @@ const POS_PRODUCT_LIMIT = 3000;
 export default async function PosPage() {
   await requireFeature('sales');
   await requirePermission('sale.create');
-  const { user, org, features, Product, CashShift, ProductCategory, ShopSettings, User } = await getTenantSession();
+  const { user, org, features, Product, CashShift, ProductCategory, ShopSettings, User, Promo } = await getTenantSession();
   const settings = await getShopSettings(ShopSettings);
   const rules = saleRulesOf(settings.sale);
   // Minus qoldiq yoqiq — qoldig'i tugagan sanaladigan tovar ham kassada (lib/sales/createSales → sellableStatus)
@@ -30,7 +31,7 @@ export default async function PosPage() {
     ? { $or: [{ status: 'in_stock' }, { status: 'sold', trackQuantity: true, kind: { $nin: ['service', 'bundle'] } }] }
     : { status: 'in_stock' };
 
-  const [products, canDiscount, canEditPrice, openShift, cats, sellers] = await Promise.all([
+  const [products, canDiscount, canEditPrice, openShift, cats, sellers, loyalty, anyPromo] = await Promise.all([
     Product.find({ ...branchFilter(user), ...statusFilter })
       .select('name imei barcode barcodes productId salePrice wholesalePrice trackQuantity quantity soldQuantity status unit categoryId kind bundleItems marked photoUrl')
       .sort({ name: 1 })
@@ -44,6 +45,9 @@ export default async function PosPage() {
       : Promise.resolve(true),
     ProductCategory.find({}, { name: 1, parentId: 1 }).sort({ name: 1 }).limit(2000).lean(),
     listSellers(User, user),
+    loadLoyaltySettings({ ShopSettings }),
+    // Faol aksiya bor — kassa savatchani server bilan oldindan hisoblaydi (aks holda avvalgidek, so'rovsiz)
+    Promo.exists({ active: true }),
   ]);
   const sellOf = await sellableInfo(Product, products);
   const categories: CategoryItem[] = cats.map((c) => ({ id: String(c._id), name: c.name, parentId: c.parentId ? String(c.parentId) : null }));
@@ -77,6 +81,8 @@ export default async function PosPage() {
       markingMode={markingModeOf(settings.stock?.markingMode)}
       rules={{ roundingStep: rules.roundingStep, roundingMode: rules.roundingMode, allowNegativeStock: rules.allowNegativeStock, allowPriceChange: rules.allowPriceChange }}
       sellers={sellers}
+      loyaltyEnabled={loyalty.enabled}
+      promosActive={!!anyPromo}
     />
   );
 }

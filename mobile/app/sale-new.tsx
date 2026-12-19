@@ -10,7 +10,9 @@ import { useTheme, tabular } from '@/lib/theme';
 import { digits, grouped, fmtMoney, fmtDate, fmtDateTime, payLabels, payMethodLabel, PAY_METHODS, type PayMethod, type PayType } from '@/lib/format';
 import { uzPhone9, uzPhoneE164 } from '@/lib/phone';
 import { useOfflinePos } from '@/lib/offlinePos';
-import { getNetState } from '@/lib/net';
+import { getNetState, useNetState } from '@/lib/net';
+import { takeChoice } from '@/lib/catalog';
+import { fetchPrice, lookupCard, parseCardCode, pricingField, type PriceQuote, type PriceRequest } from '@/lib/posPricing';
 import { isNetworkError, newClientSaleId, searchCatalog, toPicked } from '@/lib/offline';
 import { useDict, tr } from '@/lib/i18n';
 import { CustomerPicker, EMPTY_CUSTOMER, type PickedCustomer } from '@/components/CustomerPicker';
@@ -117,6 +119,13 @@ export default function SaleNew() {
   // Mijoz — har qanday to'lov turida majburiy (naqd ham, web bilan bir xil); F.I.O katagida mavjud mijozlardan tanlanadi
   const [customer, setCustomer] = useState<PickedCustomer>(EMPTY_CUSTOMER);
   const [notes, setNotes] = useState('');
+  // Server narxlash: promokod (qo'llanganda), bonus summasi, oxirgi narx javobi
+  const [promoInput, setPromoInput] = useState('');
+  const [promoCode, setPromoCode] = useState('');
+  const [bonusText, setBonusText] = useState('');
+  const [quote, setQuote] = useState<{ key: string; data: PriceQuote } | null>(null);
+  const [quoteErr, setQuoteErr] = useState<{ key: string; message: string; code?: string; network: boolean } | null>(null);
+  const [priceTick, setPriceTick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
   // Bitta sotuv — bitta kalit: javob kelmay qolsa (timeout) qayta yuborish ham, oflayn navbat ham shu kalit
@@ -156,6 +165,16 @@ export default function SaleNew() {
 
   // Skanerdan (mode=pick) qaytganda
   useFocusEffect(useCallback(() => { const p = takePicked(); if (p) choose(p); }, [choose]));
+  // Sodiqlik kartasi skaneri (/scan?mode=capture) — LC + 10 raqam bo'lsa mijoz topilib biriktiriladi
+  useFocusEffect(useCallback(() => {
+    const code = takeChoice('barcode');
+    if (!code) return;
+    const card = parseCardCode(code);
+    if (!card) { Alert.alert(d.saleNew.cardScan, d.saleNew.notCard); return; }
+    lookupCard(card)
+      .then((r) => { setCustomer({ id: r.customer.id, name: r.customer.name, phone: r.customer.phone }); setBonusText(''); })
+      .catch((e) => Alert.alert(d.saleNew.cardScan, errMsg(e)));
+  }, [d]));
 
   function changeQty(n: number) {
     setQty(n);
@@ -187,8 +206,47 @@ export default function SaleNew() {
   const autoTotal = picked ? (firstTotal ?? 0) + extraTotal : 0;
   // Chek jamini yaxlitlash: avtomatik jamida qo'llanadi; qo'lda o'zgartirilsa — yaxlitlanmaydi (farq 0)
   const autoRound = roundTotal(autoTotal, rules);
-  useEffect(() => { if (picked && !totalEdited) setTotal(String(autoRound.total)); }, [autoRound.total, picked, totalEdited]);
-  const roundingAdj = !totalEdited && totalN === autoRound.total ? autoRound.adjustment : 0;
+
+  // Server narxlash (onlayn): aksiya, daraja chegirmasi, bonus, promokod — jami serverdan (lib/posPricing).
+  // Summa qo'lda o'zgartirilsa yoki internet yo'q bo'lsa — eski hisob (aksiya/bonus qo'llanmaydi)
+  const online = useNetState() !== 'offline';
+  const custPhone = customer.id ? '' : uzPhone9(customer.phone) ? uzPhoneE164(customer.phone) : '';
+  const bonusN = Number(digits(bonusText)) || 0;
+  const cartOk = !!picked && picked.salePrice > 0 && (!picked.trackQuantity || (saleQty !== null && saleQty > 0))
+    && extra.every((l) => { const n = lineQty(l); return l.p.salePrice > 0 && n !== null && n > 0; });
+  const priceReq: PriceRequest | null = picked && cartOk && !totalEdited && online ? {
+    items: [
+      { productId: picked.id, qty: picked.trackQuantity ? saleQty ?? undefined : undefined },
+      ...extra.map((l) => ({ productId: l.p.id, qty: l.p.trackQuantity ? lineQty(l) ?? undefined : undefined })),
+    ],
+    ...(customer.id ? { customerId: customer.id } : custPhone ? { customerPhone: custPhone } : {}),
+    ...(promoCode ? { promoCode } : {}),
+    ...(bonusN > 0 ? { bonus: bonusN } : {}),
+  } : null;
+  const priceKey = priceReq ? JSON.stringify(priceReq) : '';
+  const debKey = useDebounced(priceKey, 400);
+  useEffect(() => {
+    if (!debKey) return;
+    let alive = true;
+    fetchPrice(JSON.parse(debKey) as PriceRequest)
+      .then((data) => { if (alive) { setQuote({ key: debKey, data }); setQuoteErr(null); } })
+      .catch((e) => { if (alive) setQuoteErr({ key: debKey, message: errMsg(e), code: e instanceof ApiError ? e.code : undefined, network: isNetworkError(e) }); });
+    return () => { alive = false; };
+  }, [debKey, priceTick]);
+  const fresh = quote && quote.key === priceKey ? quote.data : null;
+  const priceErr = quoteErr && quoteErr.key === priceKey ? quoteErr : null;
+  /** Narx so'ralmoqda (savat/mijoz/bonus o'zgardi) — summa oldingicha turadi */
+  const pricePending = !!priceReq && !fresh && !priceErr;
+  /** Ko'rsatish uchun: yangisi kelguncha oldingi natija */
+  const shown: PriceQuote | null = fresh ?? (pricePending ? quote?.data ?? null : null);
+  useEffect(() => {
+    if (!picked || totalEdited || pricePending) return;
+    setTotal(String(fresh ? fresh.total : autoRound.total));
+  }, [fresh, autoRound.total, picked, totalEdited, pricePending]);
+  /** Sotuv server narxi bilan ketadi (`pricing` maydoni) */
+  const usePricing = !!fresh && !totalEdited && totalN === fresh.total;
+  const roundingAdj = usePricing ? 0 : !totalEdited && totalN === autoRound.total ? autoRound.adjustment : 0;
+  const shownRounding = usePricing && fresh ? fresh.rounding : roundingAdj;
   /** Narx huquqi yaxlitlashdan oldingi jami bo'yicha (server: totalAmount − roundingAdjustment) */
   const preRoundN = totalN - roundingAdj;
   // Bir nechta tovar — naqd yoki qarz (nasiya va bank — bitta tovar, server qoidasi)
@@ -226,10 +284,14 @@ export default function SaleNew() {
     qty: fractional && (fracQty === null || (!allowNeg && fracQty > (picked?.available ?? 0))) ? d.saleNew.errQty : null,
     items: multi && (!(picked && picked.salePrice > 0) || extra.some((l) => { const n = lineQty(l); return n === null || n <= 0 || (l.p.trackQuantity && !allowNeg && n > l.p.available) || !(l.p.salePrice > 0); }))
       ? d.saleNew.errItems : null,
+    // Server narxida aksiya/bonus summani kamaytiradi — narx huquqi tekshiruvi serverda
     total: totalN <= 0 ? d.saleNew.errTotal
+      : usePricing || (priceReq && !priceErr) ? null
       : baseTotal !== null && preRoundN < baseTotal && !canDiscount ? d.saleNew.errDiscount
       : baseTotal !== null && preRoundN > baseTotal && !canRaise ? (rules.allowPriceChange ? d.saleNew.errRaise : d.saleNew.errPriceOff)
       : null,
+    // Promokod yoki bonus server tomonidan rad etildi — tuzatilmaguncha yakunlanmaydi
+    pricing: priceErr && !priceErr.network && (promoCode || bonusN > 0) ? priceErr.message : null,
     paid: credit && paidN > totalN ? d.saleNew.errPaid : null,
     months: (pay === 'installment' || partNasiya) && (monthsN < 1 || monthsN > 60) ? d.saleNew.errMonths : null,
     bank: isBank && bankRows.some((r) => !r.bank) ? d.saleNew.errBank : null,
@@ -299,6 +361,23 @@ export default function SaleNew() {
     if (!picked) { Alert.alert(d.saleNew.pickTitle, d.saleNew.pickMsg); return; }
     if (!valid) return;
     setBusy(true);
+    // Narx javobi hali kelmagan — hozir so'raymiz; jami o'zgarsa foydalanuvchi yangi summani ko'rib qayta bosadi
+    let priced: PriceQuote | null = usePricing ? fresh : null;
+    if (priceReq && !priced && !priceErr) {
+      try {
+        const data = await fetchPrice(priceReq);
+        setQuote({ key: priceKey, data });
+        if (data.total !== totalN) {
+          setTotal(String(data.total));
+          setBusy(false);
+          Alert.alert(d.saleNew.failTitle, d.saleNew.priceChanged);
+          return;
+        }
+        priced = data;
+      } catch (e) {
+        if (!isNetworkError(e)) { setBusy(false); Alert.alert(d.saleNew.failTitle, errMsg(e)); return; }
+      }
+    }
     if (!saleKey.current) saleKey.current = newClientSaleId();
     const clientSaleId = saleKey.current;
     // Savat: hamma qatorlar items'da (server jamini narxlarga mutanosib bo'ladi); bitta tovar — eski shakl
@@ -311,7 +390,8 @@ export default function SaleNew() {
       ...(cartItems ? { items: cartItems } : { productId: picked.id }),
       paymentType: pay,
       totalAmount: totalN,
-      ...(roundingAdj ? { roundingAdjustment: roundingAdj } : {}),
+      // Server narxi: aksiya/bonus/yaxlitlash serverda qayta hisoblanadi (farq — 409 priceChanged)
+      ...(priced && priceReq ? { pricing: pricingField(priceReq) } : roundingAdj ? { roundingAdjustment: roundingAdj } : {}),
       paidAmount: paidN,
       installmentMonths: pay === 'installment' || partNasiya ? monthsN : undefined,
       // Bank krediti: ulushlar, mijoz qismi va uning muddati (server web createSaleAction qoidasini takrorlaydi)
@@ -379,8 +459,21 @@ export default function SaleNew() {
         },
       });
     } catch (e) {
+      // Narx/bonus/aksiya limiti shu orada o'zgardi — narx qayta so'raladi, foydalanuvchi yangi summani ko'radi
+      if (priced && e instanceof ApiError && e.status === 409 && (e.code === 'priceChanged' || e.code === 'bonusChanged' || e.code === 'promoLimit')) {
+        setQuote(null);
+        setPriceTick((n) => n + 1);
+        Alert.alert(d.saleNew.failTitle, e.code === 'priceChanged' ? d.saleNew.priceChanged : errMsg(e));
+        return;
+      }
       if (!isNetworkError(e)) {
         Alert.alert(d.saleNew.failTitle, errMsg(e, d.saleNew.failFallback));
+        return;
+      }
+      // Aksiya/bonusli summa oflayn navbatga ketmaydi (oflaynda aksiya/bonus yo'q) — summa narxga qaytadi, qayta bosiladi
+      if (priced && (priced.promoTotal > 0 || priced.tierTotal > 0 || priced.bonusUsed > 0)) {
+        pos.markOffline();
+        Alert.alert(d.offline.bannerTitle, d.saleNew.promoOffline);
         return;
       }
       // Internet yo'q: naqd sotuv telefonda saqlanadi va keyin yuboriladi; qarz/nasiya — yo'q
@@ -544,7 +637,17 @@ export default function SaleNew() {
       ) : null}
 
       {/* Mijoz — yuqorida: Android'da klaviatura ekranni siqmaydi (edge-to-edge), takliflar klaviatura ustida ko'rinsin */}
-      <CustomerPicker value={customer} onChange={setCustomer} nameError={show('name')} phoneError={show('phone')} />
+      <CustomerPicker value={customer} onChange={(v) => { setCustomer(v); if (v.id !== customer.id) setBonusText(''); }} nameError={show('name')} phoneError={show('phone')} />
+      {online ? (
+        <View style={s.loyRow}>
+          <Button title={d.saleNew.cardScan} icon="card-outline" size="sm" variant="tinted" onPress={() => router.push('/scan?mode=capture')} />
+          {shown?.customer && (shown.customer.balance > 0 || shown.customer.cashbackPercent > 0) ? (
+            <Text style={[s.hint, { color: c.ink3, flexShrink: 1 }]}>
+              {tr(d.saleNew.customerLoyalty, { sum: fmtMoney(shown.customer.balance, { suffix: true }), pct: shown.customer.cashbackPercent })}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={{ gap: 8 }}>
         <Text style={[s.label, { color: c.ink3 }]}>{d.saleNew.payType}</Text>
@@ -564,6 +667,43 @@ export default function SaleNew() {
         error={show('total')}
         hint={priceLocked ? d.saleNew.priceLocked : undefined}
       />
+
+      {/* Server narxlash: oflaynda yoki qo'lda summada aksiya/bonus yo'q — ogohlantirish */}
+      {!online && picked.salePrice > 0 ? <Text style={[s.hint, { color: c.warn }]}>{d.saleNew.promoOffline}</Text> : null}
+      {online && totalEdited && cartOk ? (
+        <View style={s.loyRow}>
+          <Text style={[s.hint, { color: c.ink3, flexShrink: 1 }]}>{d.saleNew.manualNoPromo}</Text>
+          <Button title={d.saleNew.resetPrice} size="sm" variant="gray" onPress={() => setTotalEdited(false)} />
+        </View>
+      ) : null}
+      {priceReq || promoCode ? (
+        <Field
+          label={d.saleNew.promoCode}
+          value={promoCode || promoInput}
+          onChangeText={(v) => { setPromoCode(''); setPromoInput(v.toUpperCase()); }}
+          placeholder={d.saleNew.promoCodePh}
+          autoCapitalize="characters"
+          maxLength={40}
+          editable={!promoCode}
+          error={priceErr?.code?.startsWith('code') ? priceErr.message : null}
+          right={promoCode
+            ? <Button title={d.saleNew.promoClear} size="sm" variant="gray" onPress={() => { setPromoCode(''); setPromoInput(''); }} />
+            : promoInput.trim() ? <Button title={d.saleNew.promoApply} size="sm" variant="tinted" onPress={() => setPromoCode(promoInput.trim())} /> : undefined}
+        />
+      ) : null}
+      {priceReq && shown?.customer && shown.redeemEnabled && (shown.customer.balance > 0 || bonusN > 0) ? (
+        <Field
+          label={d.saleNew.bonusLabel}
+          value={grouped(bonusText)}
+          onChangeText={(v) => setBonusText(digits(v))}
+          keyboardType="numeric"
+          placeholder="0"
+          suffix={d.format.currency}
+          error={priceErr?.code?.startsWith('bonus') ? priceErr.message : null}
+          hint={tr(d.saleNew.bonusHint, { bal: fmtMoney(shown.customer.balance, { suffix: true }), max: fmtMoney(shown.bonusMax, { suffix: true }) })}
+          right={shown.bonusMax > 0 ? <Button title={d.saleNew.bonusAll} size="sm" variant="tinted" onPress={() => setBonusText(String(shown.bonusMax))} /> : undefined}
+        />
+      ) : null}
 
       {credit ? (
         <Field
@@ -690,8 +830,16 @@ export default function SaleNew() {
 
       <Field label={d.common.noteOptional} value={notes} onChangeText={setNotes} placeholder={d.saleNew.notesPlaceholder} />
 
-      <Group header={d.saleNew.summary}>
-        {roundingAdj ? <Cell title={d.saleNew.rounding} value={`${roundingAdj > 0 ? '+' : '−'}${fmtMoney(Math.abs(roundingAdj), { suffix: true })}`} /> : null}
+      <Group header={d.saleNew.summary} footer={pricePending ? d.saleNew.priceChecking : show('pricing') ?? undefined}>
+        {usePricing && fresh && (fresh.promoTotal > 0 || fresh.tierTotal > 0 || fresh.bonusUsed > 0) ? (
+          <>
+            <Cell title={d.saleNew.subtotal} value={fmtMoney(fresh.subtotal, { suffix: true })} />
+            {fresh.promos.map((p) => <Cell key={p.name} title={p.name} value={`−${fmtMoney(p.amount, { suffix: true })}`} valueColor={c.ok} />)}
+            {fresh.tierTotal > 0 ? <Cell title={tr(d.saleNew.tier, { pct: fresh.tierPercent })} value={`−${fmtMoney(fresh.tierTotal, { suffix: true })}`} valueColor={c.ok} /> : null}
+            {fresh.bonusUsed > 0 ? <Cell title={d.saleNew.bonusPaid} value={`−${fmtMoney(fresh.bonusUsed, { suffix: true })}`} valueColor={c.tint} /> : null}
+          </>
+        ) : null}
+        {shownRounding ? <Cell title={d.saleNew.rounding} value={`${shownRounding > 0 ? '+' : '−'}${fmtMoney(Math.abs(shownRounding), { suffix: true })}`} /> : null}
         <Cell title={d.common.total} value={fmtMoney(totalN, { suffix: true })} valueStrong />
         {credit ? <Cell title={d.saleNew.payNow} value={fmtMoney(paidN, { suffix: true })} valueColor={c.ok} /> : null}
         {isBank ? <Cell title={d.saleNew.toBank} value={fmtMoney(Math.max(0, bankTotal), { suffix: true })} valueColor={c.tint} /> : null}
@@ -711,4 +859,5 @@ const s = StyleSheet.create({
   hint: { fontSize: 13, fontWeight: '500', lineHeight: 18 },
   bankRow: { gap: 10, padding: 12, borderRadius: 16 },
   bankActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  loyRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
 });

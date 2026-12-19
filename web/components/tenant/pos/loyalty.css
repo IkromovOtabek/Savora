@@ -1,0 +1,35 @@
+/* Kassa: sodiqlik (mijoz chipi, bonus, promokod, aksiya qatorlari) — components/tenant/pos/PosLoyalty.tsx */
+.pos-loy-chip { display: grid; gap: 8px; margin: 8px 12px 0; padding: 10px 12px; border-radius: 14px; background: var(--accent-soft); color: var(--ink-1); }
+.pos-loy-chip-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pos-loy-chip-row > svg { flex: none; color: var(--accent); }
+.pos-loy-chip-name { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.pos-loy-chip-name b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pos-loy-chip-name small { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.pos-loy-tier { background: var(--accent); color: #fff; }
+.pos-loy-bonus { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 8px; }
+.pos-loy-bonus label { font-size: 12.5px; font-weight: 700; }
+.pos-loy-bonus .input { min-height: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+.pos-loy-bonus small { grid-column: 1 / -1; font-size: 11.5px; color: var(--ink-3); }
+
+.pos-loy-find { display: grid; gap: 6px; }
+.pos-loy-hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 220px; overflow: auto; }
+.pos-loy-hits button {
+  width: 100%; display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--ink-1); text-align: left; cursor: pointer; font: inherit;
+}
+.pos-loy-hits button:hover:not(:disabled) { background: var(--fill); }
+.pos-loy-hits small { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+.pos-loy-code { display: grid; gap: 6px; }
+.pos-loy-code-row { display: flex; gap: 6px; }
+.pos-loy-code-row .input { flex: 1; min-width: 0; text-transform: uppercase; }
+
+/* Savatcha qatori ostidagi aksiya qatorlari */
+.pos-loy-promos { display: grid; gap: 1px; padding: 0 12px 8px 62px; }
+.pos-loy-promos small { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.pos-sum--pay { font-weight: 800; font-size: 14.5px; }
+.pos-sum--pay b { color: var(--brand); }
+.pos-loy-state { margin: 0; font-size: 12px; color: var(--ink-3); }
+.pos-loy-state.is-bad { color: var(--danger); font-weight: 600; }
+.pos-foot-sums.is-checking .pos-sum b { opacity: .6; }

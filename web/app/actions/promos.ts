@@ -373,7 +373,7 @@ export async function savePromoAction(input: PromoInput, id?: string | null): Pr
       promoId = String(doc._id);
     }
     await recordAudit(s.user, {
-      action: selfId ? 'promo.update' : 'promo.create', entity: 'sale', entityId: promoId,
+      action: selfId ? 'promo.update' : 'promo.create', entity: 'promo', entityId: promoId,
       summary: `${selfId ? 'Aksiya tahrirlandi' : 'Aksiya yaratildi'}: ${set.name} (${set.type}${set.code ? `, kod ${set.code}` : ''})`,
     });
     revalidate(promoId);
@@ -397,7 +397,7 @@ export async function togglePromoAction(id: string, active: boolean): Promise<Pr
     // Arxivdan qaytarishda kod boshqa aksiyada band bo'lishi mumkin emas (kod unikal indeks — doim bitta)
     await s.Promo.updateOne({ _id: id }, { $set: { active: !!active, updatedBy: s.user.username } });
     await recordAudit(s.user, {
-      action: 'promo.toggle', entity: 'sale', entityId: String(id),
+      action: 'promo.toggle', entity: 'promo', entityId: String(id),
       summary: `Aksiya ${active ? 'yoqildi' : "o'chirildi (arxiv)"}: ${doc.name}`,
     });
   } catch (err) {
@@ -427,7 +427,7 @@ export async function deletePromoAction(id: string): Promise<PromoActionResult<{
       await s.Promo.deleteOne({ _id: doc._id, $or: [{ usedCount: { $exists: false } }, { usedCount: { $lte: 0 } }] });
     }
     await recordAudit(s.user, {
-      action: 'promo.delete', entity: 'sale', entityId: String(doc._id),
+      action: 'promo.delete', entity: 'promo', entityId: String(doc._id),
       summary: used ? `Aksiya arxivlandi (ishlatilgan): ${doc.name}` : `Aksiya o'chirildi: ${doc.name}`,
     });
     revalidate(String(doc._id));
