@@ -38,6 +38,9 @@ type SaleForPlan = Pick<
   | 'payDay' | 'installmentAmounts'
 > & Partial<Pick<ISale, 'bankParts' | 'installmentStartAt'>>;
 
+/** Nasiya: birinchi to'lov sanasi tanlovi chegarasi (bugundan, oy) — forma va lib/sales/terms */
+export const FIRST_PAY_MAX_MONTHS = 3;
+
 /** To'lov kuni (1–31) — noto'g'ri qiymat bo'lsa yo'q */
 export function normPayDay(v: unknown): number | undefined {
   const n = Math.floor(Number(v));

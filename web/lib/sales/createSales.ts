@@ -244,6 +244,7 @@ export async function writeSales(
         remainingAmount: remaining,
         installmentMonths: terms.months,
         payDay: terms.payDay,
+        ...(terms.installmentStartAt ? { installmentStartAt: terms.installmentStartAt } : {}),
         // Nasiya boshlang'ich to'lovi = sotuv paytidagi to'langan (oy jadvali shu asosda)
         downPayment: terms.paymentType === 'installment' ? paid : undefined,
         dueDate: remaining > 0 ? terms.dueDate : undefined,

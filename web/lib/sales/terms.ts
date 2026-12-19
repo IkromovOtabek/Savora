@@ -9,7 +9,8 @@
 import type { PaymentType, ISaleBankPart } from '../models/tenant/Sale';
 import type { Locale } from '../i18n/config';
 import { MAX_BANK_DEBT_DAYS, MAX_BANK_PARTS, bankPartsTotal, parseBankPartsInput, validateBankParts, type BankPartsError } from '../bankCredit';
-import { installmentDueDate, normPayDay } from '../installment';
+import { FIRST_PAY_MAX_MONTHS, installmentDueDate, normPayDay } from '../installment';
+import { addMonthsClamped } from '../dates';
 import { pq294MonthsError } from '../pq294';
 import type { Dict } from '../i18n/dict';
 import { tr } from '../i18n/fmt';
@@ -27,6 +28,11 @@ export interface SaleTermsInput {
   lineCount: number;
   months?: number;
   payDay?: unknown;
+  /**
+   * Nasiya: birinchi to'lov sanasi (kalendardan, `YYYY-MM-DD`). Berilsa — to'lov kuni shu sananing kuni,
+   * jadval shu sanadan boshlanadi (`installmentStartAt` = sana − 1 oy, 1-oy aynan shu sana).
+   */
+  firstPayAt?: unknown;
   /** Qarz muddati (kiritilgan sana) */
   dueDate?: Date;
   bankParts?: unknown;
@@ -49,12 +55,14 @@ export interface SaleTerms {
   bankNasiya: boolean;
   months?: number;
   payDay?: number;
+  /** Nasiya jadvali boshi (birinchi to'lov sanasi tanlangan bo'lsa) */
+  installmentStartAt?: Date;
   /** Qoldiq bo'lsa amal qiladigan muddat (nasiyada — oxirgi oy) */
   dueDate?: Date;
 }
 
 export type SaleTermsError =
-  | { code: 'installmentOneItem' | 'bankNasiyaOneItem' | 'paidExceeds' | 'nasiyaDisabled' | 'creditKassaDisabled' | 'bankRequired' | 'bankNotFound' | 'monthsRequired' }
+  | { code: 'installmentOneItem' | 'bankNasiyaOneItem' | 'paidExceeds' | 'nasiyaDisabled' | 'creditKassaDisabled' | 'bankRequired' | 'bankNotFound' | 'monthsRequired' | 'badFirstPay' }
   | { code: 'debtDaysRequired'; max: number }
   | { code: 'nasiyaPartTooBig'; rest: number }
   | { code: 'bankParts'; reason: BankPartsError; financed: number }
@@ -110,8 +118,18 @@ export async function resolveSaleTerms(
 
   let months: number | undefined;
   let payDay: number | undefined;
+  let installmentStartAt: Date | undefined;
   if (paymentType === 'installment') {
     payDay = normPayDay(input.payDay);
+    const first = parseFirstPayDay(input.firstPayAt);
+    if (first === 'bad') return { ok: false, error: { code: 'badFirstPay' } };
+    if (first) {
+      // Bugundan oldin yoki 3 oydan uzoq — xato (adashib tanlangan sana)
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      if (first < today || first > addMonthsClamped(today, FIRST_PAY_MAX_MONTHS)) return { ok: false, error: { code: 'badFirstPay' } };
+      payDay = first.getDate();
+      installmentStartAt = addMonthsClamped(first, -1);
+    }
     const raw = Number(input.months);
     months = Number.isFinite(raw) && raw >= 1 ? Math.min(SALE_MAX_MONTHS, Math.floor(raw)) : undefined;
     if (!months) return { ok: false, error: { code: 'monthsRequired' } };
@@ -123,11 +141,21 @@ export async function resolveSaleTerms(
   let dueDate: Date | undefined;
   if (total > paid && paymentType !== 'cash') {
     if (input.dueDate && !Number.isNaN(input.dueDate.getTime())) dueDate = input.dueDate;
-    if (paymentType === 'installment' && months) dueDate = installmentDueDate(now, months, payDay);
+    if (paymentType === 'installment' && months) dueDate = installmentDueDate(installmentStartAt ?? now, months, payDay);
     if (bankDebt && !dueDate) dueDate = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + debtDays!));
   }
 
-  return { ok: true, terms: { paymentType, paid, bankParts, bankSplit, bankDebt, bankNasiya, months, payDay, dueDate } };
+  return { ok: true, terms: { paymentType, paid, bankParts, bankSplit, bankDebt, bankNasiya, months, payDay, installmentStartAt, dueDate } };
+}
+
+/** `YYYY-MM-DD` → mahalliy kun boshi; bo'sh — null, noto'g'ri — 'bad' */
+function parseFirstPayDay(v: unknown): Date | null | 'bad' {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return 'bad';
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3]) ? d : 'bad';
 }
 
 /** Xato matni (lug'atdan) */

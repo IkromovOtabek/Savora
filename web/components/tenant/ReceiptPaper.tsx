@@ -50,7 +50,8 @@ export default function ReceiptPaper({ sales, org, receipt, d, publicView = fals
         <span className="sl-rc-mark" aria-hidden>{org.name.trim().charAt(0).toUpperCase() || 'S'}</span>
         <strong>{org.name}</strong>
         {receipt.headerNote && <span>{receipt.headerNote}</span>}
-        {org.phone && <span>Tel: {org.phone}</span>}
+        {/* Chekdagi telefon: Sozlamalardagi (bo'lsa), aks holda do'kon telefoni */}
+        {(receipt.phone || org.phone) && <span>Tel: {receipt.phone || org.phone}</span>}
         {receipt.workHours && <span>{k.workHours}: {receipt.workHours}</span>}
         <span className="sl-rc-title">{k.title}</span>
       </header>

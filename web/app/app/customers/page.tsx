@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getTenantSession } from '@/lib/tenantSession';
 import { userCan } from '@/lib/permissionGuard';
-import { searchPattern } from '@/lib/security';
+import { customerSearchFilter } from '@/lib/customerSearch';
 import { fmtDate } from '@/lib/format';
 import { getDict } from '@/lib/i18n/server';
 import { tr } from '@/lib/i18n/fmt';
@@ -22,7 +22,7 @@ export default async function CustomersPage({
   searchParams: Promise<{ q?: string; page?: string; created?: string }>;
 }) {
   const sp = await searchParams;
-  const { Customer, user } = await getTenantSession();
+  const { Customer, Sale, user } = await getTenantSession();
   const canManage = await userCan(user, 'customers.manage');
   const d = await getDict();
   const cs = d.crm.customers;
@@ -31,15 +31,8 @@ export default async function CustomersPage({
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1);
   const skip = (page - 1) * PAGE_SIZE;
 
-  const filter: Record<string, unknown> = {};
-  if (q) {
-    // Regex injection/ReDoS himoyasi: ekranlangan, 50 belgigacha
-    const pattern = searchPattern(q);
-    filter.$or = [
-      { fullName: { $regex: pattern, $options: 'i' } },
-      { phone: { $regex: pattern, $options: 'i' } },
-    ];
-  }
+  // Qidiruv: ism, telefon (istalgan qismi), manzil, izoh va xaridlari (mahsulot, IMEI, sotuv raqami)
+  const filter: Record<string, unknown> = (await customerSearchFilter({ Customer, Sale }, q)) ?? {};
 
   const [customers, total] = await Promise.all([
     Customer.find(filter).sort({ createdAt: -1 }).skip(skip).limit(PAGE_SIZE).lean(),

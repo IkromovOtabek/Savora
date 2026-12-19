@@ -45,7 +45,7 @@ export const uz = {
     addBtn: 'Mijoz',
     addAria: "Yangi mijoz qo'shish",
     searchLabel: 'Mijozni qidirish',
-    searchPlaceholder: 'Ism yoki telefon raqami…',
+    searchPlaceholder: 'Ism, telefon, manzil, mahsulot yoki IMEI…',
     notFoundTitle: 'Mijoz topilmadi',
     /** {q} — qidiruv so'zi */
     notFoundText: '"{q}" bo‘yicha natija yo‘q. Boshqa ism yoki raqam bilan urinib ko‘ring.',
@@ -613,7 +613,7 @@ export const ru: typeof uz = {
     addBtn: 'Клиент',
     addAria: 'Добавить нового клиента',
     searchLabel: 'Поиск клиента',
-    searchPlaceholder: 'Имя или номер телефона…',
+    searchPlaceholder: 'Имя, телефон, адрес, товар или IMEI…',
     notFoundTitle: 'Клиент не найден',
     notFoundText: 'По запросу «{q}» ничего не найдено. Попробуйте другое имя или номер.',
     clearSearch: 'Сбросить поиск',

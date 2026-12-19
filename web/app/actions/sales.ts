@@ -259,6 +259,8 @@ export async function createSaleAction(_prev: State, formData: FormData): Promis
     installmentMonths: zOptInt(m.monthsRequired, 1, 60),
     // Nasiya: har oyning qaysi kuni to'laydi (1–31)
     payDay: zOptInt(m.badPayDay, 1, 31),
+    // Nasiya: birinchi to'lov sanasi (kalendar, YYYY-MM-DD) — to'lov kuni va jadval boshi shundan
+    firstPayAt: zText(10),
     notes: zText(1000, tooLong),
     photoUrl: zText(500, m.badPhotoUrl),
     bankName: zText(120, tooLong),
@@ -316,7 +318,7 @@ export async function createSaleAction(_prev: State, formData: FormData): Promis
   // To'lov shartlari: nasiya, bank krediti (+ mijoz qismi), muddat — lib/sales/terms (mobil bilan bir qoida)
   const t = await resolveSaleTerms({
     paymentType: parsed.data.paymentType, total: totalAmount, paid: parsed.data.paidAmount, lineCount: lines.length,
-    months: parsed.data.installmentMonths, payDay: parsed.data.payDay, dueDate: parsed.data.dueDate,
+    months: parsed.data.installmentMonths, payDay: parsed.data.payDay, firstPayAt: parsed.data.firstPayAt, dueDate: parsed.data.dueDate,
     bankParts: parsed.data.bankParts, bankName, nasiyaAmount: parsed.data.nasiyaAmount, bankTermUnit: parsed.data.bankTermUnit,
     debtDays: parsed.data.debtDays, features, locale,
   }, async (names) => (await CreditBank.countDocuments({ name: { $in: names }, active: true })) === names.length);
@@ -449,6 +451,35 @@ export async function returnSaleItemsAction(_prev: State, formData: FormData): P
   return { success: r.refundAmount > 0 ? tr(m.returnedRefund, { n, sum: r.refundAmount.toLocaleString('uz-UZ') }) : tr(m.returnedNoRefund, { n }) };
 }
 
+/** Sotuv tahriri xatolari matni (editSaleAction va tur + tovar almashtirish uchun umumiy) */
+function saleEditErrorText(e: Exclude<SaleEditError, 'pricePerm'>, m: Awaited<ReturnType<typeof getI18n>>['d']['sales']['actions']): string {
+  const err: Record<Exclude<SaleEditError, 'pricePerm'>, string> = {
+    notFound: m.saleNotFound,
+    cancelled: m.editCancelled,
+    bankCredit: m.editBankCredit,
+    badAmount: m.editBadAmount,
+    belowDown: m.editBelowDown,
+    noChanges: m.editNoChanges,
+    conflict: m.returnConflict,
+    customerRequired: m.editCustomerRequired,
+    dueNotAllowed: m.editDueNotAllowed,
+    badDate: m.badDate,
+    nameRequired: m.nameRequired,
+    phoneRequired: m.phoneRequired,
+    badPhone: m.badPhone,
+    belowBank: m.editBelowBank,
+    swapSame: m.editSwapSame,
+    swapNotInStock: m.editSwapNotInStock,
+    swapQty: m.editSwapQty,
+    swapMarked: m.editSwapMarked,
+    swapNoPrice: m.editSwapNoPrice,
+    termsNotAllowed: m.editTermsNotAllowed,
+    badMonths: m.editBadMonths,
+    badPayDay: m.editBadPayDay,
+  };
+  return err[e];
+}
+
 /**
  * Sotuvni tahrirlash — mijoz, izoh, qarz muddati, narx (lib/saleEditOps).
  * Huquq: «sale.edit»; narx uchun qo'shimcha «sale.editPrice». Forma faqat ko'rsatilgan maydonlarni yuboradi
@@ -517,31 +548,7 @@ export async function editSaleAction(_prev: State, formData: FormData): Promise<
   const res = await editSale({ Sale, Customer, Product, ShopSettings }, user, f.saleId, input, { canEditPrice: await userCan(user, 'sale.editPrice') });
   if (!res.ok) {
     if (res.error === 'pricePerm') return permissionDeniedError('sale.editPrice');
-    const err: Record<Exclude<SaleEditError, 'pricePerm'>, string> = {
-      notFound: m.saleNotFound,
-      cancelled: m.editCancelled,
-      bankCredit: m.editBankCredit,
-      badAmount: m.editBadAmount,
-      belowDown: m.editBelowDown,
-      noChanges: m.editNoChanges,
-      conflict: m.returnConflict,
-      customerRequired: m.editCustomerRequired,
-      dueNotAllowed: m.editDueNotAllowed,
-      badDate: m.badDate,
-      nameRequired: m.nameRequired,
-      phoneRequired: m.phoneRequired,
-      badPhone: m.badPhone,
-      belowBank: m.editBelowBank,
-      swapSame: m.editSwapSame,
-      swapNotInStock: m.editSwapNotInStock,
-      swapQty: m.editSwapQty,
-      swapMarked: m.editSwapMarked,
-      swapNoPrice: m.editSwapNoPrice,
-      termsNotAllowed: m.editTermsNotAllowed,
-      badMonths: m.editBadMonths,
-      badPayDay: m.editBadPayDay,
-    };
-    return { error: err[res.error] };
+    return { error: saleEditErrorText(res.error, m) };
   }
 
   revalidatePath('/app/sales');
@@ -571,7 +578,7 @@ export async function editSaleAction(_prev: State, formData: FormData): Promise<
  * Huquq: «sale.edit» (editSaleAction tekshirgan) + «sale.editPrice» — pul bilan bog'liq amal.
  */
 async function changeSaleTypeForm(formData: FormData): Promise<State> {
-  const { user, Sale, Customer, CreditBank, features } = await getTenantSession();
+  const { user, Sale, Customer, Product, ShopSettings, CreditBank, features } = await getTenantSession();
   const { locale, d } = await getI18n();
   const m = d.sales.actions;
   { const denied = await checkPermission(user, 'sale.editPrice'); if (denied) return denied; }
@@ -592,6 +599,8 @@ async function changeSaleTypeForm(formData: FormData): Promise<State> {
     bankParts: zText(4000, d.common.tooLong),
     bankTermUnit: zText(10),
     debtDays: zOptInt(tr(m.debtDaysRequired, { n: MAX_BANK_DEBT_DAYS }), 1, MAX_BANK_DEBT_DAYS),
+    // Tur bilan birga tovar almashtirish (ixtiyoriy)
+    productId: zText(40),
   }), formToObject(formData), d.common.invalidInput);
   if (!parsed.ok) return { error: parsed.error };
   const f = parsed.data;
@@ -622,6 +631,22 @@ async function changeSaleTypeForm(formData: FormData): Promise<State> {
     input.bankParts = parts;
   }
 
+  // Tovar ham almashtirilsa: avval tovar (summa o'zgarmaydi — pul harakati yo'q), keyin tur yangi summa bilan.
+  // Tur almashmasa — tovar qaytariladi (kompensatsiya), sotuv avvalgi holatida qoladi.
+  let swappedFrom: { productId: string; total: number } | null = null;
+  if (f.productId) {
+    if (!Types.ObjectId.isValid(f.productId)) return { error: m.editSwapNotInStock };
+    const cur = await Sale.findOne({ _id: f.saleId, ...branchFilter(user) }, { productId: 1, totalAmount: 1 }).lean();
+    if (!cur) return { error: m.saleNotFound };
+    const sw = await editSale({ Sale, Customer, Product, ShopSettings }, user, f.saleId, { product: { id: f.productId }, totalAmount: cur.totalAmount }, { canEditPrice: true });
+    if (!sw.ok) return sw.error === 'pricePerm' ? permissionDeniedError('sale.editPrice') : { error: saleEditErrorText(sw.error, m) };
+    swappedFrom = { productId: String(cur.productId), total: cur.totalAmount };
+  }
+  const undoSwap = async () => {
+    if (!swappedFrom) return;
+    await editSale({ Sale, Customer, Product, ShopSettings }, user, f.saleId, { product: { id: swappedFrom.productId }, totalAmount: swappedFrom.total }, { canEditPrice: true });
+  };
+
   const res = await changeSaleType({ Sale, Customer }, user, f.saleId, input, {
     canEditPrice: true,
     features,
@@ -629,6 +654,7 @@ async function changeSaleTypeForm(formData: FormData): Promise<State> {
     bankActive: async (names) => (await CreditBank.countDocuments({ name: { $in: names }, active: true })) === names.length,
   });
   if (!res.ok) {
+    await undoSwap();
     if (res.error === 'terms') return { error: saleTermsErrorText(res.terms, d) };
     const err: Record<Exclude<SaleTypeChangeError, 'pricePerm'>, string> = {
       notFound: m.saleNotFound,
@@ -649,6 +675,10 @@ async function changeSaleTypeForm(formData: FormData): Promise<State> {
   }
 
   for (const path of ['/app/sales', `/app/sales/${f.saleId}`, '/app/kassa', '/app/debts', '/app/nasiya', '/app/kredit-kassa', '/app']) revalidatePath(path);
+  if (swappedFrom) {
+    revalidatePath('/app/products');
+    revalidatePath(`/app/products/${f.productId}`);
+  }
   const c = res.calc;
   return {
     success: c.collectNow > 0 ? tr(m.editedCollectedPrice, { sum: c.collectNow.toLocaleString('uz-UZ') })
