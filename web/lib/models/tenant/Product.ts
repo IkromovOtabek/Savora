@@ -2,6 +2,7 @@ import { Schema, Types } from 'mongoose';
 import { softDeletePlugin } from '../../softDelete';
 import { PRODUCT_UNITS, type ProductUnit } from '../../businessTypes';
 import { markEcomDirty } from '../../ecom/dirty';
+import { idsFromFilter, markProductsChanged, updateTouchesStock } from '../../webhooks/emit';
 import { MENU_SECTIONS, type MenuSection } from '../../restaurant/types';
 
 export type ProductStatus = 'in_stock' | 'sold' | 'reserved' | 'defective' | 'transferred';
@@ -276,6 +277,20 @@ productSchema.post(['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 
 });
 productSchema.post('insertMany', function () { markEcomDirty(this.db?.name); });
 productSchema.post('bulkWrite', function () { markEcomDirty(this.db?.name); });
+
+// API webhooklari (product.updated / stock.changed) — lib/webhooks/emit.ts, debounce bilan; obunachi bo'lmasa — hech narsa.
+// Filtrida _id bo'lmagan ommaviy yangilashlar (updateMany kategoriya bo'yicha va h.k.) qamralmaydi.
+productSchema.pre('save', function () {
+  this.$locals.whStock = this.isNew || this.isModified('quantity') || this.isModified('soldQuantity') || this.isModified('status') || this.isModified('branchId');
+});
+productSchema.post('save', function () { markProductsChanged(this.db?.name, [String(this._id)], !!this.$locals.whStock); });
+productSchema.post(['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'findOneAndDelete'], function () {
+  markProductsChanged(this.model?.db?.name, idsFromFilter(this.getFilter()), updateTouchesStock(this.getUpdate()) || !this.getUpdate());
+});
+productSchema.post('insertMany', function (this: { db?: { name?: string } }, docs: unknown) {
+  const list = Array.isArray(docs) ? (docs as { _id?: unknown }[]) : [];
+  markProductsChanged(this.db?.name, list.map((d) => String(d._id)), true);
+});
 
 // O'chirish — soft-delete (deletedAt); o'chirilganlar so'rovlardan avtomatik yashiriladi
 productSchema.plugin(softDeletePlugin);

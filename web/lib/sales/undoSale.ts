@@ -17,6 +17,7 @@ import { recordAudit } from '../audit';
 import { logError } from '../logger';
 import { computePartialReturn } from '../saleReturn';
 import { qtyLabel } from '../qty';
+import { emitSaleReturned } from '../webhooks/saleEvents';
 
 export type SaleUndoError = 'saleNotFound' | 'alreadyCancelled' | 'returnBankCredit' | 'returnBadQty' | 'returnUseCancel' | 'returnConflict';
 
@@ -101,6 +102,7 @@ export async function cancelSale(
     meta: { paidAmount: sale.paidAmount, paymentType: sale.paymentType, totalAmount: sale.totalAmount, refund },
   });
 
+  emitSaleReturned(user.dbName, { saleId, saleNo: sale.saleNo, type: 'cancel', qty: sale.productSnapshot?.saleQuantity ?? 1, amount: sale.totalAmount, refund });
   return { ok: true, saleNo: sale.saleNo, refund };
 }
 
@@ -192,6 +194,7 @@ export async function returnSaleItems(
     meta: { qty: returnQty, amount: c.amount, debtReduced: c.debtReduced, refundAmount: c.refundAmount, reason },
   });
 
+  emitSaleReturned(user.dbName, { saleId, saleNo: sale.saleNo, type: 'partial', qty: returnQty, amount: c.amount, refund: c.refundAmount, reason });
   return { ok: true, saleNo: sale.saleNo, qty: returnQty, unit, refundAmount: c.refundAmount };
 }
 

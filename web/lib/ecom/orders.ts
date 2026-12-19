@@ -20,6 +20,7 @@ import { pushToShop } from '../push';
 import { sendTelegramTo, tgEscape } from '../telegram';
 import { escapeRegExp } from '../security';
 import { logError } from '../logger';
+import { emitWebhook } from '../webhooks/emit';
 import type { BuyerInfo } from './buyerAuth';
 
 /**
@@ -74,8 +75,13 @@ type PlannedItem = {
   total: number; productIds: Types.ObjectId[];
 };
 
-export async function placeMarketOrders(buyer: BuyerInfo, input: PlaceOrderInput): Promise<PlaceOrderResult> {
-  const rl = await hitRateLimit(`ecom-order:${buyer.id}`, 20, 60 * 60_000);
+/**
+ * opts — REST API (lib/api/v1.ts) uchun: xaridor o'rnida API kaliti, buyurtma limiti kattaroq.
+ */
+export async function placeMarketOrders(
+  buyer: BuyerInfo, input: PlaceOrderInput, opts: { rate?: { max: number; windowMs: number }; source?: 'market' | 'api' } = {},
+): Promise<PlaceOrderResult> {
+  const rl = await hitRateLimit(`ecom-order:${buyer.id}`, opts.rate?.max ?? 20, opts.rate?.windowMs ?? 60 * 60_000);
   if (!rl.ok) return { ok: false, error: 'rateLimited' };
   const lines = normalizeCart(input.lines);
   if (lines.length === 0) return { ok: false, error: 'emptyCart' };
@@ -151,6 +157,10 @@ export async function placeMarketOrders(buyer: BuyerInfo, input: PlaceOrderInput
         status: 'new', history: [{ status: 'new', at: new Date(), by: buyer.name }], ...(clientId ? { clientId } : {}),
       });
       placed.push({ id: String(o._id), orderNo, shopName: p.org.name, shopSlug: p.org.slug, total });
+      emitWebhook(p.org.dbName, 'order.created', {
+        id: String(o._id), orderNo, status: 'new', total, currency: 'UZS', source: opts.source ?? 'market', delivery: input.delivery,
+        items: p.items.map((i) => ({ listingId: String(i.listingId), name: i.name, price: i.price, qty: i.qty, total: i.total })),
+      });
       void notifyShopNewOrder(p.org, { orderNo, total, buyerName: buyer.name, items: p.items.length, firstItem: p.items[0].name, delivery: input.delivery });
     } catch (e) {
       // Ikki marta bosildi (parallel so'rov) — o'sha urinishning buyurtmasi allaqachon bor

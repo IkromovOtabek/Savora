@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import Icon from '@/components/icons/Icon';
 import {
   runExpireOrgsAction, runExpiryNotifyAction, runInstallmentRemindersAction, runDaftarRemindersAction, runDailySummaryAction,
-  runReservationRemindersAction, runRestaurantDigestAction, runRestaurantAlertsAction,
+  runReservationRemindersAction, runRestaurantDigestAction, runRestaurantAlertsAction, runWebhooksAction,
 } from '@/app/actions/systems';
 import type { CronJob } from '@/lib/models/master/CronRun';
 
@@ -19,6 +19,7 @@ const ACTIONS: Record<CronJob, typeof runExpireOrgsAction> = {
   'reservation-reminders': runReservationRemindersAction,
   'restaurant-digest': runRestaurantDigestAction,
   'restaurant-alerts': runRestaurantAlertsAction,
+  webhooks: runWebhooksAction,
 };
 
 /** Cron ishini paneldan qo'lda ishga tushirish; natija cron_runs'ga yoziladi va sahifa yangilanadi */
