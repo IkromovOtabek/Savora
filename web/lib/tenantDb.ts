@@ -39,7 +39,7 @@ import { inventoryCountSchema, IInventoryCount } from './models/tenant/Inventory
 import { inventoryCountLineSchema, IInventoryCountLine } from './models/tenant/InventoryCountLine';
 import { parkedCartSchema, IParkedCart } from './models/tenant/ParkedCart';
 
-const TENANT_MODELS_VERSION = 31;
+const TENANT_MODELS_VERSION = 32;
 
 type TenantModelsMap = Map<string, ReturnType<typeof registerModels>>;
 const globalForTenant = global as unknown as { _savdoproTenantCache?: TenantModelsMap };

@@ -772,6 +772,14 @@ button.sl-tl-body:hover .sl-tl-cta--main { opacity: .88; }
 .sl-rc-foot { text-align: center; display: grid; gap: 2px; font-size: 12px; color: var(--ink-3); }
 .sl-rc-foot b { font-size: 14px; color: var(--ink-1); }
 .sl-rc-code { font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em; color: var(--ink-3); }
+/* Chek shabloni: logo, pastdagi shtrix/QR kod, yirik shrift (lib/receipt/view) */
+.sl-rc-logo { max-width: 50%; max-height: 64px; object-fit: contain; margin-bottom: 6px; }
+.sl-rc-qr, .sl-rc-bars { display: block; margin: 6px auto 0; color: var(--ink-1); }
+.sl-rc-qr { width: 96px; height: 96px; }
+.sl-rc-bars { width: 80%; height: 40px; }
+.sl-rc-large .sl-rc-meta, .sl-rc-large .sl-rc-line { font-size: 14px; }
+.sl-rc-large .sl-rc-item small { font-size: 13px; }
+.sl-rc-large .sl-rc-item-top b { font-size: 16px; }
 
 @media print {
   .sl-receipt-bar, .no-print { display: none !important; }
@@ -782,6 +790,7 @@ button.sl-tl-body:hover .sl-tl-cta--main { opacity: .88; }
     font-family: var(--font-mono);
   }
   .sl-receipt-paper * { color: #000 !important; }
+  .sl-rc-logo { filter: grayscale(1) contrast(1.4); max-height: 48px; }
   .sl-rc-mark { background: none; color: #000; box-shadow: inset 0 0 0 1.5px #000; width: 30px; height: 30px; font-size: 14px; border-radius: 8px; }
   .sl-rc-cut { border-top: 1px dashed #000; margin: 8px 0; }
   .sl-rc-total strong { font-size: 16px; }

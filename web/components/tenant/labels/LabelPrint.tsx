@@ -11,6 +11,10 @@ import { useDict } from '@/lib/i18n/client';
 import { tr } from '@/lib/i18n/fmt';
 import { toast } from '@/lib/toast';
 import LabelPreview from './LabelPreview';
+import { labelTspl } from '@/lib/labels/tspl';
+import { LABEL_PRINTER_KEY, effectivePrinterConfig } from '@/lib/escpos/config';
+import { printErrorCode, sendToPrinter } from '@/lib/escpos/transport';
+import { readDevicePrinter } from '../printer/devicePrinter';
 import '../styles/labels.css';
 
 type Ready = Extract<LabelData, { ok: true }>;
@@ -71,8 +75,17 @@ export default function LabelPrint({ ids, variant = 'button', label, auto = fals
   const doPrint = useCallback((res: Ready, n: number, unit: boolean) => {
     const items = expandCopies(res.items, n, unit);
     const c = { shopName: res.shopName, texts: { sum: d.labels.paper.sum, warranty: d.labels.paper.warranty } };
+    // Yorliq printeri ulangan (Sozlamalar → Yorliq) — TSPL to'g'ridan; xato bo'lsa — brauzer oynasi
+    const cfg = effectivePrinterConfig(readDevicePrinter(LABEL_PRINTER_KEY), {});
+    if (cfg.transport !== 'browser') {
+      sendToPrinter(cfg, labelTspl(items, res.settings, c)).catch((e) => {
+        toast(d.sales.printer.errors[printErrorCode(e)], 'error');
+        printLabelDocument(labelDocument(items, res.settings, c, t.title));
+      });
+      return;
+    }
     printLabelDocument(labelDocument(items, res.settings, c, t.title));
-  }, [d.labels.paper.sum, d.labels.paper.warranty, t.title]);
+  }, [d.labels.paper.sum, d.labels.paper.warranty, d.sales.printer.errors, t.title]);
 
   // Yangi qo'shilgan tovar: oynasiz darhol chop etish — bir marta. Effekt qayta ishga tushsa ham (StrictMode,
   // URL'dan ?created=1 olib tashlanganda qayta chizish) — modul belgisi va sessionStorage takrorlatmaydi;
