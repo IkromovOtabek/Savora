@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { customerPhotos } from '@/lib/customerPhotos';
+import { rateCustomer, RATING_SALE_FIELDS } from '@/lib/customerRating';
 import { notFound } from 'next/navigation';
 import { Types } from 'mongoose';
 import CustomerForm from '@/components/tenant/CustomerForm';
@@ -7,7 +8,7 @@ import DeleteCustomerBox from '@/components/tenant/DeleteCustomerBox';
 import { userCan } from '@/lib/permissionGuard';
 import BackLink from '@/components/ui/BackLink';
 import Icon from '@/components/icons/Icon';
-import { Avatar, Pill } from '@/components/tenant/ClientsUi';
+import { Avatar, Pill, RATING_TONE } from '@/components/tenant/ClientsUi';
 import { getTenantSession } from '@/lib/tenantSession';
 import { branchAggMatch, branchFilter } from '@/lib/branchScope';
 import { normalizePhone } from '@/lib/sms';
@@ -79,6 +80,8 @@ export default async function CustomerDetailPage({
     : [];
   const k = d.sales.daftar;
   const photos = customerPhotos(customer);
+  // Savora bahosi — qarz/nasiya/kredit tarixidan (filial login — o'z filiali)
+  const rating = rateCustomer(await Sale.find({ customerId: customer._id, ...branchFilter(user) }).select(RATING_SALE_FIELDS).limit(500).lean());
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
 
   return (
@@ -89,6 +92,19 @@ export default async function CustomerDetailPage({
         <aside className="cl-card cl-pcard" aria-label={c.profileAria}>
           <Avatar name={customer.fullName} photoUrl={customer.photoUrl} size="lg" />
           <h1 className="cl-pcard-name">{customer.fullName}</h1>
+          {/* Savora bahosi — bosilsa sabablari (faktlar) ochiladi */}
+          <details className={`cl-rate cl-rate--${rating.grade}`} id="rating">
+            <summary><Pill tone={RATING_TONE[rating.grade]}>{c.rating.grades[rating.grade]}</Pill> <small>{c.rating.why}</small></summary>
+            <ul>
+              <li><span>{c.rating.lateNow}</span><b className="t-num">{rating.lateNow ? tr(c.rating.nDays, { n: rating.lateNow }) : c.rating.no}</b></li>
+              <li><span>{c.rating.lateCount}</span><b className="t-num">{rating.lateCount ? tr(c.rating.nTimes, { n: rating.lateCount, max: rating.maxLate }) : c.rating.no}</b></li>
+              <li><span>{c.rating.debt}</span><b className="t-num">{fmtMoney(rating.debt)} {d.common.sum}</b></li>
+              <li><span>{c.rating.bought}</span><b className="t-num">{fmtMoney(rating.bought)} {d.common.sum}</b></li>
+              <li><span>{c.rating.paid}</span><b className="t-num">{fmtMoney(rating.paid)} {d.common.sum}</b></li>
+              <li><span>{c.rating.creditSales}</span><b className="t-num">{rating.creditSales}</b></li>
+            </ul>
+            <p>{c.rating.rule}</p>
+          </details>
           {customer.createdAt && <small className="cl-pcard-since">{tr(c.since, { date: fmtDate(customer.createdAt) })}</small>}
 
           <div className="cl-pcard-acts">
@@ -96,6 +112,9 @@ export default async function CustomerDetailPage({
             <a href={`sms:${customer.phone}`} className="btn btn-tinted btn-with-icon"><Icon name="send" size={16} /> {c.sms}</a>
           </div>
           <Link href={`/app/customers/${String(customer._id)}/act`} className="btn btn-ghost btn-with-icon btn-full"><Icon name="clipboard" size={16} /> {c.act.open}</Link>
+          {(stats?.remaining ?? 0) > 0 && (
+            <Link href={`/app/customers/${String(customer._id)}/tabel`} className="btn btn-ghost btn-with-icon btn-full"><Icon name="qr" size={16} /> {c.tabel.open}</Link>
+          )}
 
           <dl className="cl-plist">
             <div><dt><Icon name="phone" size={15} /> {d.common.phone}</dt><dd className="t-num">{customer.phone}</dd></div>

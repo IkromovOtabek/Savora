@@ -28,6 +28,7 @@ import { parseAiResult } from '@/lib/ai/validate';
 import { openTaskFilter, isTaskOverdue } from '@/lib/tasks';
 import { BranchPanel, TopProductsPanel, StaffPanel, LowStockPanel, MyTasksPanel } from '@/components/tenant/DashPanels';
 import { ledgerRemaining } from '@/lib/models/tenant/LedgerEntry';
+import { loadMoneyState } from '@/lib/moneyState';
 import TargetsWidget from '@/components/tenant/TargetsWidget';
 import { loadTargetViews } from '@/lib/reports/queries';
 import { currentMonthKey } from '@/lib/reports/targets';
@@ -45,7 +46,7 @@ export default async function TenantDashboard({
   searchParams: Promise<{ module?: string; welcome?: string; p?: string; b?: string }>;
 }) {
   const sp = await searchParams;
-  const { user, org, features, Branch, Product, Sale, User, AiReport, Task, LedgerEntry, FinanceCategory, Order, SalesTarget } = await getTenantSession();
+  const { user, org, features, Branch, Product, Sale, User, AiReport, Task, LedgerEntry, FinanceCategory, Order, SalesTarget, CashFlow, BankReceipt } = await getTenantSession();
   const { locale, d } = await getI18n();
   const t = d.shell.dash;
 
@@ -269,6 +270,20 @@ export default async function TenantDashboard({
   const expenseCategories = canExpense ? await loadExpenseCategories(FinanceCategory) : [];
   const quickCount = [showSaleCta, canAddProduct, canKassa, canExpense, canReports].filter(Boolean).length;
 
+  // «Pul holati» — biznesda hozir qancha pul bor va qayerda (kassa, bank, mijozlar, ombor) va shu oy foydasi.
+  // Do'kon egasi va «Hisobotlar» huquqli xodim; filial login — o'z filiali, egasi filial tanlasa — shu filial
+  const showMoney = features.sales && (isAdmin || perms.has('reports.view'));
+  const moneyBranch = isBranchScoped(user) ? user.branchId : branchSel || undefined;
+  const monthStart = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1);
+  const money = showMoney
+    ? await loadMoneyState({ Sale, Product, Branch, CashFlow, FinanceCategory, BankReceipt }, {
+        branchId: moneyBranch, withStock: features.products && perms.has('product.viewCost'),
+        monthStart, monthEnd: new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1),
+      }).catch(() => null)
+    : null;
+  // Sof foyda (xarajatlar bilan) — faqat egasiga va «Kirim-Chiqim» moduli bilan (Hisobot sahifasi qoidasi)
+  const showNet = isAdmin && features.kirimChiqim;
+
   const filterActive = period !== 'today' || branchSel !== '';
   const dashHref = (p: string, b: string) => {
     const q = new URLSearchParams();
@@ -422,6 +437,34 @@ export default async function TenantDashboard({
         </div>
       </div>
 
+      {money && (
+        <section className="t-card t-money" aria-labelledby="t-money-h">
+          <header className="t-money-h">
+            <h2 id="t-money-h"><Icon name="wallet" size={18} /> {t.money.title}</h2>
+            <small>{moneyBranch ? (branchName.get(moneyBranch) ?? d.common.branch) : t.allBranches}</small>
+          </header>
+          <div className="t-money-total">
+            <span>{t.money.total}</span>
+            <b className="t-num">{fmtMoney(money.total)} <small>{d.common.sum}</small></b>
+            <small>{money.stock !== null ? t.money.totalHint : t.money.totalHintNoStock}</small>
+          </div>
+          <ul className="t-money-list">
+            <MoneyRow href={canKassa ? '/app/kassa' : undefined} label={t.money.cash} sub={t.money.cashSub} value={money.cash} sum={d.common.sum} />
+            {money.bank > 0 && <MoneyRow href={features.creditKassa ? '/app/kredit-kassa' : undefined} label={t.money.bank} sub={t.money.bankSub} value={money.bank} sum={d.common.sum} />}
+            <MoneyRow href="/app/debts" label={t.money.debtors} sub={t.money.debtorsSub} value={money.debtors} sum={d.common.sum} />
+            {money.stock !== null && <MoneyRow href={features.products ? '/app/products' : undefined} label={t.money.stock} sub={t.money.stockSub} value={money.stock} sum={d.common.sum} />}
+          </ul>
+          <Link href={canReports ? '/app/monitoring' : '#t-money-h'} className={`t-money-profit${(showNet ? money.net : money.gross) < 0 ? ' is-loss' : ''}`}>
+            <span>
+              {showNet ? t.money.netProfit : t.money.grossProfit}
+              <small>{tr(showNet ? t.money.netSub : t.money.grossSub, { month: fmtMonthYear(monthStart, locale) })}</small>
+            </span>
+            <b className="t-num">{fmtMoney(showNet ? money.net : money.gross)} <small>{d.common.sum}</small></b>
+            {canReports && <Icon name="arrowRight" size={16} />}
+          </Link>
+        </section>
+      )}
+
       {quickCount > 0 && (
         <nav className="t-qa-row" aria-label={t.quickActions} data-n={quickCount} style={{ '--qa-n': quickCount } as React.CSSProperties}>
           {showSaleCta && <QuickSaleTrigger />}
@@ -556,6 +599,17 @@ export default async function TenantDashboard({
 }
 
 /** Ixcham ko'rsatkich kartasi (tekis, 3D emas — faqat hajmli ikonka). Havola bo'lsa butun karta bosiladi. */
+/** «Pul holati» qatori */
+function MoneyRow({ href, label, sub, value, sum }: { href?: string; label: string; sub: string; value: number; sum: string }) {
+  const body = (
+    <>
+      <span className="t-money-l">{label}<small>{sub}</small></span>
+      <b className="t-num">{fmtMoney(value)} <small>{sum}</small></b>
+    </>
+  );
+  return <li>{href ? <Link href={href}>{body}</Link> : <div>{body}</div>}</li>;
+}
+
 function StatCard({
   href, icon, tone, label, value, unit, sub,
 }: { href?: string; icon: IconName; tone: '' | 'gold' | 'green' | 'red' | 'gray'; label: string; value: string; unit: string; sub: string }) {

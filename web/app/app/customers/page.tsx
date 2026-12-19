@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { rateCustomer, RATING_SALE_FIELDS, type CustomerGrade } from '@/lib/customerRating';
+import { branchFilter } from '@/lib/branchScope';
 import { getTenantSession } from '@/lib/tenantSession';
 import { userCan } from '@/lib/permissionGuard';
 import { customerSearchFilter } from '@/lib/customerSearch';
@@ -6,7 +8,7 @@ import { fmtDate } from '@/lib/format';
 import { getDict } from '@/lib/i18n/server';
 import { tr } from '@/lib/i18n/fmt';
 import Icon from '@/components/icons/Icon';
-import { Avatar, EmptyState } from '@/components/tenant/ClientsUi';
+import { Avatar, EmptyState, Pill, RATING_TONE } from '@/components/tenant/ClientsUi';
 import '@/components/tenant/styles/clients.css';
 
 export async function generateMetadata() {
@@ -40,6 +42,18 @@ export default async function CustomersPage({
   ]);
 
   const totalPages = Math.ceil(total / PAGE_SIZE);
+
+  // Savora bahosi — shu sahifadagi mijozlar sotuvlaridan (bitta so'rov)
+  const pageSales = customers.length
+    ? await Sale.find({ customerId: { $in: customers.map((c) => c._id) }, ...branchFilter(user), paymentType: { $in: ['debt', 'installment', 'bank_credit'] } })
+      .select(RATING_SALE_FIELDS).limit(3000).lean()
+    : [];
+  const byCustomer = new Map<string, typeof pageSales>();
+  for (const s of pageSales) {
+    const k = String(s.customerId);
+    byCustomer.set(k, [...(byCustomer.get(k) ?? []), s]);
+  }
+  const ratings = new Map<string, CustomerGrade>(customers.map((c) => [String(c._id), rateCustomer(byCustomer.get(String(c._id)) ?? []).grade]));
 
   function pageUrl(p: number) {
     const params = new URLSearchParams();
@@ -93,7 +107,7 @@ export default async function CustomersPage({
                 <Link href={`/app/customers/${c._id}`} className="cl-ccard">
                   <Avatar name={c.fullName} photoUrl={c.photoUrl} />
                   <span className="cl-ccard-body">
-                    <b className="cl-row-name">{c.fullName}</b>
+                    <b className="cl-row-name">{c.fullName}{ratings.get(String(c._id)) && ratings.get(String(c._id)) !== 'none' && <> <Pill tone={RATING_TONE[ratings.get(String(c._id))!]}>{cs.rating.grades[ratings.get(String(c._id))!]}</Pill></>}</b>
                     <small className="cl-row-sub t-num">{c.phone}</small>
                     <small className="cl-ccard-meta">
                       {c.address ? <><Icon name="map" size={12} /> {c.address}</> : c.createdAt ? tr(d.crm.customers.addedAt, { date: fmtDate(c.createdAt) }) : ''}
