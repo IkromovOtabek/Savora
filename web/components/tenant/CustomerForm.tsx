@@ -7,15 +7,19 @@ import MultiImageUploadField from '@/components/ui/MultiImageUploadField';
 import { CUSTOMER_PHOTOS_MAX } from '@/lib/customerPhotos';
 import Icon from '@/components/icons/Icon';
 import { useDict } from '@/lib/i18n/client';
+import SegmentFields from '@/components/tenant/customers/SegmentFields';
+import type { SegmentOption } from '@/components/tenant/customers/types';
 
 interface Props {
   mode: 'create' | 'edit';
   returnTo?: string;
   mediaEnabled?: boolean;
   initial?: { id: string; fullName: string; phone: string; address: string; notes: string; photoUrl?: string; photoUrls?: string[] };
+  /** Guruh/teg tanlovi (faqat `loyalty.manage` huquqi bo'lsa beriladi; tahrirda — kartochkadagi alohida blok) */
+  segments?: { groups: SegmentOption[]; tags: SegmentOption[] };
 }
 
-export default function CustomerForm({ mode, initial, returnTo, mediaEnabled }: Props) {
+export default function CustomerForm({ mode, initial, returnTo, mediaEnabled, segments }: Props) {
   const action = mode === 'create' ? createCustomerAction : updateCustomerAction;
   const [state, formAction, isPending] = useActionState(action, null);
   useToastOnState(state);
@@ -57,6 +61,15 @@ export default function CustomerForm({ mode, initial, returnTo, mediaEnabled }: 
           </div>
         </div>
       </fieldset>
+
+      {segments && (segments.groups.length > 0 || segments.tags.length > 0) && (
+        <fieldset className="cl-fsec" disabled={isPending}>
+          <legend className="cl-fsec-h"><Icon name="users" size={15} /> {d.customerCrm.assign.title}</legend>
+          <div className="cl-fsec-body">
+            <SegmentFields groups={segments.groups} tags={segments.tags} disabled={isPending} idPrefix="cf" />
+          </div>
+        </fieldset>
+      )}
 
       {mediaEnabled && (
         <fieldset className="cl-fsec" disabled={isPending}>

@@ -36,12 +36,22 @@ export interface ISaleReturn {
   debtReduced: number;
   /** Shundan mijozga naqd qaytarilgani (kassadan chiqim) */
   refundAmount: number;
+  /** Shu qaytarishda mijoz bonus balansiga qaytgan bonus (sarflangan bonusning mutanosib qismi; pul emas) */
+  bonusRefund?: number;
   reason?: string;
   returnedAt: Date;
   by: string;
 }
 
 /** Bank krediti: sotuvning bank moliyalashtirgan qismi — bir nechta bank bo'lishi mumkin */
+/** Sotuv qatoriga qo'llangan aksiya (nusxa) */
+export interface ISalePromo {
+  promoId: Types.ObjectId;
+  name: string;
+  amount: number;
+  code?: string;
+}
+
 export interface ISaleBankPart {
   bankName: string;
   /** Shu bank zimmasidagi summa (so'm) — Kredit kassada "Kiritilgan" bo'lib hisoblanadi */
@@ -131,6 +141,26 @@ export interface ISale {
    * `totalAmount` allaqachon yaxlitlangan: foyda, kassa va qaytarish shu summa bo'yicha.
    */
   roundingAdjustment?: number;
+  /**
+   * Aksiya ulushi (so'm) — `discount` ichida (qator aksiyasi + chek aksiyasining shu qatorga tushgan qismi).
+   * `promos` — qaysi aksiyalar (nomi nusxasi bilan, hisobot «Aksiya samaradorligi» shu bo'yicha).
+   */
+  promoDiscount?: number;
+  promos?: ISalePromo[];
+  /** Jamg'arma (daraja) chegirmasi ulushi (so'm) — `discount` ichida; tierPercent — mijoz darajasi foizi */
+  tierDiscount?: number;
+  tierPercent?: number;
+  /**
+   * Bonus bilan to'langan qism (so'm, PUL EMAS) — `totalAmount` ga kirmaydi (totalAmount — pul bilan to'lanadigan).
+   * Qisman qaytarishda mutanosib kamayadi va mijoz balansiga qaytadi (lib/loyalty). Tushum/foydaga chegirma kabi.
+   */
+  bonusRedeemed?: number;
+  /**
+   * Sodiqlik: sotuv paytida qotirilgan keshbek stavkasi (%; 0 — hisoblanmaydi). Yo'q — sotuv dasturdan tashqarida.
+   * loyaltyAccrued — shu qator uchun hozirgacha ledgerga yozilgan bonus (lib/loyalty/ops → syncSaleLoyalty).
+   */
+  loyaltyRate?: number;
+  loyaltyAccrued?: number;
   /**
    * Sotuvchi (login) — kassirdan boshqa xodim sotgan bo'lsa (kassada tanlanadi). Sotuvchilar hisoboti shu bo'yicha;
    * yo'q — `soldBy` (kassirning o'zi). `soldBy` doim pulni olgan kassir (kassa smenasi, ko'rish huquqi).
@@ -235,6 +265,7 @@ export const saleSchema = new Schema<ISale>(
       amount: { type: Number, required: true, min: 0 },
       debtReduced: { type: Number, required: true, min: 0, default: 0 },
       refundAmount: { type: Number, required: true, min: 0, default: 0 },
+      bonusRefund: { type: Number, min: 0 },
       reason: { type: String, trim: true },
       returnedAt: { type: Date, required: true, default: Date.now },
       by: { type: String, required: true, trim: true },
@@ -259,6 +290,22 @@ export const saleSchema = new Schema<ISale>(
     checkoutId: { type: String, trim: true, maxlength: 32 },
     discount: { type: Number, min: 0 },
     roundingAdjustment: { type: Number },
+    promoDiscount: { type: Number, min: 0 },
+    promos: {
+      type: [{
+        _id: false,
+        promoId: { type: Schema.Types.ObjectId, ref: 'Promo', required: true },
+        name: { type: String, required: true, trim: true, maxlength: 120 },
+        amount: { type: Number, required: true, min: 0 },
+        code: { type: String, trim: true, maxlength: 40 },
+      }],
+      default: undefined,
+    },
+    tierDiscount: { type: Number, min: 0 },
+    tierPercent: { type: Number, min: 0, max: 100 },
+    bonusRedeemed: { type: Number, min: 0 },
+    loyaltyRate: { type: Number, min: 0, max: 100 },
+    loyaltyAccrued: { type: Number },
     seller: { type: String, trim: true, maxlength: 60 },
     ruleFlags: { type: [{ type: String, enum: SALE_RULE_FLAGS }], default: undefined },
     listTotal: { type: Number, min: 0 },
@@ -289,6 +336,8 @@ saleSchema.index({ clientSaleId: 1 }, { unique: true, partialFilterExpression: {
 saleSchema.index({ orderId: 1 }, { partialFilterExpression: { orderId: { $type: 'objectId' } } });
 // Markirovka kodi do'kon bo'yicha bir marta sotiladi — kassada takror tekshiruvi (lib/marking.ts → soldMarkingConflict)
 saleSchema.index({ markingKeys: 1 }, { sparse: true });
+// Aksiya samaradorligi hisoboti va promokod limiti (lib/promos)
+saleSchema.index({ 'promos.promoId': 1, createdAt: -1 }, { partialFilterExpression: { 'promos.0': { $exists: true } } });
 
 export const PAYMENT_TYPE_LABELS: Record<PaymentType, string> = {
   cash: 'Naqd',

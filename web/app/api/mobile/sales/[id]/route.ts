@@ -130,6 +130,7 @@ const EDIT_ERRORS: Record<SaleEditError, { error: string; status: number }> = {
   conflict: { error: 'Sotuv shu orada o\'zgardi. Yangilab qayta urinib ko\'ring.', status: 409 },
   pricePerm: { error: 'Narxni o\'zgartirish huquqi yo\'q.', status: 403 },
   customerRequired: { error: 'Qarz yoki qoldiqli sotuvda mijoz bo\'lishi shart.', status: 400 },
+  loyaltyCustomer: { error: 'Bonus hisoblangan sotuvda mijozni almashtirib bo\'lmaydi.', status: 400 },
   dueNotAllowed: { error: 'Qarz muddati faqat qoldig\'i bor qarz yoki naqd sotuvda qo\'yiladi.', status: 400 },
   badDate: { error: 'Sana noto\'g\'ri.', status: 400 },
   nameRequired: { error: 'Mijoz ismi kiritilishi shart.', status: 400 },

@@ -50,6 +50,10 @@ export const PERMISSION_KEYS = [
   // Mijozlar, qarzdorlik, nasiya, daftar
   'customers.view',
   'customers.manage',
+  // Sodiqlik va aksiyalar (9-versiya): guruh/teg va bonus sozlamasi, bonusni qo'lda tuzatish, aksiyalar
+  'loyalty.manage',
+  'loyalty.adjust',
+  'promo.manage',
   'debts.view',
   'payment.accept',
   'nasiya.view',
@@ -108,6 +112,7 @@ export const PERMISSION_PAGES = [
   'transferred',
   'suppliers',
   'customers',
+  'promos',
   'debts',
   'nasiya',
   'daftar',
@@ -151,6 +156,7 @@ export const PERMISSION_PAGE_DEFS: Record<PermissionPage, PermissionPageDef> = {
   transferred: { id: 'transferred', href: '/app/transferred', feature: 'transferred' },
   suppliers: { id: 'suppliers', href: '/app/suppliers', feature: 'products' },
   customers: { id: 'customers', href: '/app/customers', feature: 'sales' },
+  promos: { id: 'promos', href: '/app/promos', feature: 'sales' },
   debts: { id: 'debts', href: '/app/debts', feature: 'sales' },
   nasiya: { id: 'nasiya', href: '/app/nasiya', feature: 'nasiya' },
   daftar: { id: 'daftar', href: '/app/daftar', feature: 'daftar' },
@@ -238,6 +244,9 @@ export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
 
   'customers.view': P('customers.view', 'customers', "Mijozlarni ko'rish", "Mijozlar ro'yxati, mijoz kartochkasi va akt-sverka", { feature: 'sales', legacy: 'customers.manage' }),
   'customers.manage': P('customers.manage', 'customers', "Qo'shish va tahrirlash", "Yangi mijoz qo'shish va ma'lumotini o'zgartirish", { feature: 'sales' }),
+  'loyalty.manage': P('loyalty.manage', 'customers', 'Guruh, teg va bonus dasturi', "Mijoz guruhlari va teglari, keshbek, bonus muddati va jamg'arma chegirma darajalari", { feature: 'sales', since: 9 }),
+  'loyalty.adjust': P('loyalty.adjust', 'customers', "Bonusni qo'lda tuzatish", "Mijoz bonus balansini sabab bilan oshirish yoki kamaytirish (amallar tarixiga yoziladi)", { feature: 'sales', since: 9 }),
+  'promo.manage': P('promo.manage', 'promos', 'Aksiyalar va promokodlar', "Aksiya yaratish, jadval, filiallar, promokod; «Aksiya samaradorligi» hisoboti", { feature: 'sales', since: 9 }),
   'debts.view': P('debts.view', 'debts', "Qarzdorlikni ko'rish", "Qarzdorlar ro'yxati va eslatma yuborish", { feature: 'sales', legacy: 'open' }),
   'payment.accept': P('payment.accept', 'debts', "To'lov qabul qilish", "Qarz/nasiya bo'yicha to'lov qo'shish", { feature: 'sales' }),
   'nasiya.view': P('nasiya.view', 'nasiya', "Nasiyalarni ko'rish", "Nasiya jadvali va muddati o'tganlar", { feature: 'nasiya', legacy: 'open' }),
@@ -295,9 +304,10 @@ export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
  *   4 — ishlab chiqarish va kirim (production.*, recipe.manage, receipt.create, po.manage, piecework.*);
  *   5 — restoran bronlari (reservation.manage); 6 — sotuvni tahrirlash (sale.edit);
  *   7 — filial xarajati (kassa.expense); 8 — sotuv targetlari (targets.manage, meros yo'q — faqat aniq berilsa),
- *       inventarizatsiya (inventory.count, inventory.apply).
+ *       inventarizatsiya (inventory.count, inventory.apply);
+ *   9 — sodiqlik va aksiyalar (loyalty.manage, loyalty.adjust, promo.manage — meros yo'q, faqat egasi beradi).
  */
-export const PERMISSIONS_VERSION = 8;
+export const PERMISSIONS_VERSION = 9;
 
 /** `since` ko'rsatilmagan legacy huquqlar 2-versiyada qo'shilgan */
 const DEFAULT_SINCE = 2;

@@ -16,6 +16,9 @@ import { branchFilter } from '../branchScope';
 import { applySalePayment } from '../salePayment';
 import { computeInstallmentPlan, installmentPaymentMonths, installmentPaymentNote, spreadShortfall } from '../installment';
 import { recordAudit } from '../audit';
+import { getTenantModels } from '../tenantDb';
+import { syncSaleLoyalty } from '../loyalty/ops';
+import { logError } from '../logger';
 
 export type SalePaymentError =
   | { code: 'saleNotFound' | 'cancelledNoPayment' | 'alreadyPaid' | 'bankSalePayment' | 'paymentConflict' }
@@ -80,6 +83,11 @@ export async function addSalePayment(
     set: spread ? { installmentAmounts: spread.amounts } : undefined,
   });
   if (!res) return { ok: false, error: { code: 'paymentConflict' } };
+
+  // Sodiqlik: qarz/nasiya to'langanda bonus shu pul uchun hisoblanadi (sotuv dasturda bo'lsa)
+  if (sale.loyaltyRate != null && sale.customerId && user.dbName) {
+    try { await syncSaleLoyalty(await getTenantModels(user.dbName), saleId, user.username); } catch (err) { logError('loyalty payment sync failed', err, { saleId }); }
+  }
 
   if (!input.skipAudit) {
     await recordAudit(user, {

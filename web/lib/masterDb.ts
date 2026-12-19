@@ -22,6 +22,7 @@ import { marketOrderSchema, IMarketOrder } from './models/master/MarketOrder';
 import { apiKeySchema, IApiKey } from './models/master/ApiKey';
 import { webhookEndpointSchema, IWebhookEndpoint } from './models/master/WebhookEndpoint';
 import { webhookDeliverySchema, IWebhookDelivery } from './models/master/WebhookDelivery';
+import { tgLoyaltyLinkSchema, ITgLoyaltyLink } from './models/master/TgLoyaltyLink';
 import { instagramAccountSchema, IInstagramAccount } from './models/master/InstagramAccount';
 
 /** Master DB modellari (Organization, SuperAdmin, Review) */
@@ -99,6 +100,10 @@ export async function getMasterModels() {
   const WebhookDelivery =
     (conn.models.WebhookDelivery as Model<IWebhookDelivery>) ||
     conn.model<IWebhookDelivery>('WebhookDelivery', webhookDeliverySchema);
+  // Do'kon mijozlarining Telegram sodiqlik kartasi (lib/loyaltyCard.ts)
+  const TgLoyaltyLink =
+    (conn.models.TgLoyaltyLink as Model<ITgLoyaltyLink>) ||
+    conn.model<ITgLoyaltyLink>('TgLoyaltyLink', tgLoyaltyLinkSchema);
   // Instagram ulanishlari (lib/instagram) — webhook akkaunt id bo'yicha do'konni topadi
   const InstagramAccount =
     (conn.models.InstagramAccount as Model<IInstagramAccount>) ||
@@ -106,6 +111,6 @@ export async function getMasterModels() {
   return {
     conn, Organization, SuperAdmin, PlatformSettings, Review, PaymentRequest, SiteVisit, ImeiBlacklist, BarcodeCatalog,
     TelegramAccount, UserDirectory, SecurityEvent, SystemLog, CronRun, PushDevice, MarketListing, Buyer, MarketOrder, TgSignup, DemoRequest,
-    InstagramAccount, ApiKey, WebhookEndpoint, WebhookDelivery,
+    InstagramAccount, ApiKey, WebhookEndpoint, WebhookDelivery, TgLoyaltyLink,
   };
 }

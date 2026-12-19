@@ -24,6 +24,10 @@ import { roundTotal, type SaleRules } from '@/lib/sales/saleRules';
 import type { SellerOption } from '@/lib/sales/seller';
 import { deleteParkedCartAction, listParkedCartsAction, parkCartAction, restoreParkedCartAction, type ParkedCartView } from '@/app/actions/parkedCarts';
 import { PARKED_CART_TTL_DAYS } from '@/lib/models/tenant/ParkedCart';
+import { posCustomerLookupAction, posPricePreviewAction, type PosLinkedCustomer, type PosPreviewInput, type PosPreviewResult } from '@/app/actions/posLoyalty';
+import type { CartPricing } from '@/lib/sales/pricing';
+import { scanVariants } from '@/lib/scanCode';
+import { PosCustomerChip, PosCustomerFinder, PosPromoCode } from './pos/PosLoyalty';
 import './styles/pos.css';
 
 export interface PosProduct {
@@ -66,14 +70,26 @@ interface Check {
   note: string;
   /** Sotuvchi logini (bo'sh — kassirning o'zi) */
   seller?: string;
+  /** Biriktirilgan mijoz (karta / ro'yxat), promokod va bonus summasi */
+  linked?: PosLinkedCustomer | null;
+  promoCode?: string;
+  bonus?: string;
 }
-type Panel = 'customer' | 'discount' | 'more' | 'seller' | 'parked' | 'keys' | null;
+type Panel = 'customer' | 'discount' | 'more' | 'seller' | 'parked' | 'keys' | 'promo' | null;
 
 /** Tovar to'rida birdaniga chiziladigan kartochkalar ("Yana ko'rsatish" bilan ko'payadi) */
 const GRID_PAGE = 120;
 const MAX_CHECKS = 20;
 /** Pistolet skaner rejimi — kassir tanlovi qurilmada eslab qolinadi */
 const GUN_KEY = 'savora_pos_scanner';
+/** Narxni server bilan oldindan hisoblash: kutish (ms) va javob kelmasa — taxminiy (client) hisobga o'tish */
+const PREVIEW_DEBOUNCE = 300;
+const PREVIEW_TIMEOUT = 8000;
+/** Mijoz kartasi kodi (lib/loyalty/ops → parseCardCode bilan bir xil format); kirill tartibida skanerlansa ham */
+function cardCodeOf(raw: string): string | null {
+  for (const v of scanVariants(raw)) { const u = v.toUpperCase(); if (/^LC\d{10}$/.test(u)) return u; }
+  return null;
+}
 /** Pastki paneldagi tez to'lov tugmalari (qolganlari — to'lov oynasida) */
 const QUICK_METHODS: { m: PayMethod; glyph?: string }[] = [{ m: 'cash' }, { m: 'uzcard', glyph: 'U' }, { m: 'humo', glyph: 'H' }];
 
@@ -123,8 +139,12 @@ function Thumb({ p, small }: { p: PosProduct; small?: boolean }) {
 
 export default function PosScreen({
   products, categories = [], canDiscount, canEditPrice, noShift, storageKey, shopName, canInstallment = false, markingMode = 'warn',
-  rules, sellers = [],
+  rules, sellers = [], loyaltyEnabled = false, promosActive = false,
 }: {
+  /** Sodiqlik dasturi yoqiq (bonus, daraja) */
+  loyaltyEnabled?: boolean;
+  /** Faol aksiya bor — savatcha server bilan oldindan hisoblanadi */
+  promosActive?: boolean;
   products: PosProduct[];
   /** Do'kon sotuv qoidalari: chek jamini yaxlitlash, minus qoldiq (server ham shu qoida bilan qayta hisoblaydi) */
   rules: Pick<SaleRules, 'roundingStep' | 'roundingMode' | 'allowNegativeStock' | 'allowPriceChange'>;
@@ -159,6 +179,10 @@ export default function PosScreen({
   const [customerPhone, setCustomerPhone] = useState('');
   const [note, setNote] = useState('');
   const [seller, setSeller] = useState('');
+  // Sodiqlik: biriktirilgan mijoz, qo'llangan promokod, bonus summasi (matn)
+  const [linked, setLinked] = useState<PosLinkedCustomer | null>(null);
+  const [promoCode, setPromoCode] = useState('');
+  const [bonusText, setBonusText] = useState('');
   // Kechiktirilgan savatchalar (serverda; app/actions/parkedCarts.ts)
   const [parked, setParked] = useState<ParkedCartView[]>([]);
   const [parkBusy, setParkBusy] = useState(false);
@@ -182,6 +206,7 @@ export default function PosScreen({
   const loadCheck = useCallback((c: Check) => {
     setCart(c.lines); setWholesale(c.wholesale); setDiscountKind(c.discountKind); setDiscountValue(c.discountValue);
     setCustomerName(c.customerName); setCustomerPhone(c.customerPhone); setNote(c.note); setSeller(c.seller ?? ''); setSel(-1);
+    setLinked(c.linked ?? null); setPromoCode(c.promoCode ?? ''); setBonusText(c.bonus ?? '');
   }, []);
 
   useEffect(() => {
@@ -212,8 +237,8 @@ export default function PosScreen({
 
   // Faol chek joriy holati bilan — tablar, saqlash va almashtirish shu ro'yxatdan
   const allChecks = useMemo(() => checks.map((c) => (c.id === activeId
-    ? { ...c, lines: cart, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller }
-    : c)), [checks, activeId, cart, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller]);
+    ? { ...c, lines: cart, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller, linked, promoCode, bonus: bonusText }
+    : c)), [checks, activeId, cart, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller, linked, promoCode, bonusText]);
   const activeNo = allChecks.find((c) => c.id === activeId)?.no ?? 1;
 
   // Har o'zgarishda qurilmaga yoziladi — sahifa yangilansa ham cheklar yo'qolmaydi
@@ -281,6 +306,59 @@ export default function PosScreen({
   // Yetishmagan markirovka kodlari: majburiy rejimda to'lov yopiq, aks holda ogohlantirish
   const markMissing = rows.reduce((s, r) => s + r.missing, 0);
   const markBlocked = markingMode === 'require' && markMissing > 0;
+
+  // ── Server narxi (aksiya, daraja, bonus): kerak bo'lsagina; aks holda hisob avvalgidek (client) ──
+  const bonusNum = linked?.loyalty ? Number(bonusText) || 0 : 0;
+  const phoneDigits = customerPhone.replace(/\D/g, '');
+  const previewWanted = rows.length > 0 && !missingPrice
+    && (promosActive || !!linked || !!promoCode || bonusNum > 0 || (loyaltyEnabled && phoneDigits.length >= 9));
+  const previewKey = useMemo(() => {
+    if (!previewWanted) return '';
+    const input: PosPreviewInput = {
+      lines: rows.map((r) => ({ productId: r.p.id, qty: r.line.qty, price: r.needsPrice || r.unit !== r.base ? r.unit : undefined })),
+      wholesale,
+      discount: { kind: discountKind, value: canDiscount ? Number(discountValue) || 0 : 0 },
+      customerId: linked?.id,
+      customerPhone: !linked && phoneDigits.length >= 9 ? phoneDigits : undefined,
+      promoCode: promoCode || undefined,
+      bonus: bonusNum || undefined,
+    };
+    return JSON.stringify(input);
+  }, [previewWanted, rows, wholesale, discountKind, discountValue, canDiscount, linked, phoneDigits, promoCode, bonusNum]);
+  const [preview, setPreview] = useState<{ key: string; res: PosPreviewResult | 'offline' } | null>(null);
+  const [lastPricing, setLastPricing] = useState<CartPricing | null>(null);
+  const previewSeq = useRef(0);
+  useEffect(() => {
+    if (!previewKey) return;
+    const id = ++previewSeq.current;
+    const t = setTimeout(async () => {
+      let res: PosPreviewResult | 'offline';
+      try {
+        res = await Promise.race([
+          posPricePreviewAction(JSON.parse(previewKey) as PosPreviewInput),
+          new Promise<'offline'>((ok) => setTimeout(() => ok('offline'), PREVIEW_TIMEOUT)),
+        ]);
+      } catch {
+        res = 'offline'; // tarmoq — taxminiy hisob, server sotuvda baribir qayta hisoblaydi
+      }
+      if (previewSeq.current !== id) return;
+      setPreview({ key: previewKey, res });
+      if (res !== 'offline' && res.ok) setLastPricing(res.pricing);
+    }, PREVIEW_DEBOUNCE);
+    return () => clearTimeout(t);
+  }, [previewKey]);
+  const fresh = !!previewKey && preview?.key === previewKey ? preview.res : null;
+  const checking = !!previewKey && !fresh;
+  const previewOffline = fresh === 'offline';
+  const previewError = fresh && fresh !== 'offline' && !fresh.ok ? fresh.error : null;
+  // Ko'rsatiladigan server narxi: yangi — o'zi; tekshirilayotganda — oldingisi (qatorlar soni mos bo'lsa); xato/oflayn — yo'q
+  const pricing: CartPricing | null = !previewKey ? null
+    : fresh && fresh !== 'offline' ? (fresh.ok ? fresh.pricing : null)
+      : lastPricing && lastPricing.lines.length === rows.length ? lastPricing : null;
+  // Promokod/bonus xatosi — sotuv ham rad etiladi; boshqa xatoda server sotuvda o'zi tekshiradi
+  const previewBlocks = !!previewError && (!!promoCode || bonusNum > 0);
+  const payTotal = pricing ? pricing.total : total;
+  const payRounding = pricing ? pricing.rounding : rounded.adjustment;
   const inCart = useMemo(() => new Map(cart.map((l) => [l.id, l.qty])), [cart]);
 
   const add = useCallback((p: PosProduct) => {
@@ -352,17 +430,52 @@ export default function PosScreen({
     return true;
   }, [products, add, addMarked]);
 
-  /** Skanerlangan kod: aniq mos tovar savatchaga, topilmasa — xabar */
+  // ── Mijoz (sodiqlik): karta skaneri yoki ro'yxatdan; ism/telefon qarz/nasiya uchun ham to'ldiriladi ──
+  const lk = d.loyalty.pos;
+  const linkCustomer = useCallback((c: PosLinkedCustomer) => {
+    setLinked(c);
+    setCustomerName(c.name);
+    setCustomerPhone(c.phone);
+    setBonusText('');
+  }, []);
+  const unlinkCustomer = useCallback(() => {
+    if (linked) {
+      if (customerName === linked.name) setCustomerName('');
+      if (customerPhone === linked.phone) setCustomerPhone('');
+    }
+    setLinked(null);
+    setBonusText('');
+  }, [linked, customerName, customerPhone]);
+  /** Mijoz kartasi skanerlandi (LC…) — tovar o'rniga mijoz biriktiriladi */
+  const attachCard = useCallback(async (code: string) => {
+    setQuery('');
+    setHit(0);
+    try {
+      const r = await posCustomerLookupAction(code);
+      if (!r.ok) { toast(r.error, 'error'); return; }
+      if (!r.customer) { toast(tr(lk.cardNotFound, { code }), 'error'); return; }
+      linkCustomer(r.customer);
+      toast(tr(lk.cardScanned, { name: r.customer.name }), 'success');
+    } catch {
+      toast(lk.lookupFailed, 'error');
+    } finally {
+      searchRef.current?.focus();
+    }
+  }, [linkCustomer, lk.cardNotFound, lk.cardScanned, lk.lookupFailed]);
+
+  /** Skanerlangan kod: aniq mos tovar savatchaga; mijoz kartasi — mijoz; topilmasa — xabar */
   const addByCode = useCallback((code: string) => {
     const q = code.trim().toLowerCase();
     if (!q) return;
     if (handleGs1(code)) { searchRef.current?.focus(); return; }
     // Klaviatura kirill tartibida qolgan bo'lsa ham (ЗКВ-… → PRD-…) — lib/scanCode.ts
     const p = products.find((x) => codeMatches(x.codes, code));
+    const card = p ? null : cardCodeOf(code);
     if (p) add(p);
+    else if (card) { void attachCard(card); return; }
     else { toast(tr(k.scanNotFound, { code: code.trim() }), 'error'); setQuery(''); }
     searchRef.current?.focus();
-  }, [products, add, handleGs1, k.scanNotFound]);
+  }, [products, add, handleGs1, attachCard, k.scanNotFound]);
 
   const setGunMode = useCallback((on: boolean) => {
     setGun(on);
@@ -402,6 +515,7 @@ export default function PosScreen({
   const resetSale = useCallback(() => {
     setCart([]); setSel(-1); setDiscountValue(''); setDiscountKind('percent');
     setCustomerName(''); setCustomerPhone(''); setNote(''); setWholesale(false); setSeller('');
+    setLinked(null); setPromoCode(''); setBonusText('');
   }, []);
 
   const clearCart = useCallback(() => {
@@ -448,7 +562,7 @@ export default function PosScreen({
     }
   }, [allChecks, activeId, loadCheck, k.closeCheckConfirm]);
 
-  const canPay = cart.length > 0 && !pending && !missingPrice && total > 0 && !markBlocked;
+  const canPay = cart.length > 0 && !pending && !missingPrice && payTotal > 0 && !markBlocked && !checking && !previewBlocks;
   const openPay = useCallback((m: PayMethod = 'cash') => { if (canPay) { setPanel(null); setPayMethod(m); } }, [canPay]);
 
   const pay = useCallback((payment: PosPayment) => {
@@ -466,6 +580,9 @@ export default function PosScreen({
         discount: { kind: discountKind, value: canDiscount ? Number(discountValue) || 0 : 0 },
         customerName: customerName.trim() || undefined,
         customerPhone: customerPhone.trim() || undefined,
+        ...(linked ? { customerId: linked.id } : {}),
+        ...(promoCode ? { promoCode } : {}),
+        ...(bonusNum > 0 ? { bonus: bonusNum } : {}),
         note: note.trim() || undefined,
         seller: seller || undefined,
         payment,
@@ -482,7 +599,7 @@ export default function PosScreen({
         toast(res.error, 'error');
       }
     });
-  }, [cart.length, pending, missingPrice, markBlocked, activeId, rows, wholesale, discountKind, discountValue, canDiscount, canEditPrice, customerName, customerPhone, note, seller, allChecks.length, dropCheck, resetSale, router]);
+  }, [cart.length, pending, missingPrice, markBlocked, activeId, rows, wholesale, discountKind, discountValue, canDiscount, canEditPrice, customerName, customerPhone, linked, promoCode, bonusNum, note, seller, allChecks.length, dropCheck, resetSale, router]);
 
   // ── Kechiktirish (serverda; ombor band qilinmaydi) ──
   const parkCart = useCallback(async () => {
@@ -493,7 +610,7 @@ export default function PosScreen({
         lines: rows.map((r) => ({ productId: r.p.id, qty: r.line.qty, ...(Number(r.line.price) > 0 ? { price: Number(r.line.price) } : {}) })),
         wholesale, discountKind, discountValue: Number(discountValue) || 0,
         customerName: customerName.trim() || undefined, customerPhone: customerPhone.trim() || undefined,
-        note: note.trim() || undefined, seller: seller || undefined, total,
+        note: note.trim() || undefined, seller: seller || undefined, total: payTotal,
       });
       if (!r.ok) { toast(r.error, 'error'); return; }
       setParked((list) => [r.data, ...list]);
@@ -504,7 +621,7 @@ export default function PosScreen({
     } catch {
       toast(d.sales.rules.parkFailed, 'error');
     } finally { setParkBusy(false); }
-  }, [rows, parkBusy, pending, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller, total, resetSale, k.parkedSaved, d.sales.rules.parkFailed]);
+  }, [rows, parkBusy, pending, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller, payTotal, resetSale, k.parkedSaved, d.sales.rules.parkFailed]);
 
   /** Tiklash: joriy savatcha bo'sh — shu chekka, aks holda yangi chekka (cheklar to'lsa — xato) */
   const restoreParked = useCallback(async (id: string) => {
@@ -621,6 +738,8 @@ export default function PosScreen({
       const q = query.trim().toLowerCase();
       // Skaner: kod aniq mos kelsa — darhol savatchaga
       const exact = q ? products.find((p) => codeMatches(p.codes, query)) : undefined;
+      const card = exact ? null : cardCodeOf(query);
+      if (card) { void attachCard(card); return; }
       const pick = exact ?? (q ? grid[hit] : undefined);
       if (pick) add(pick);
       else if (q) { toast(tr(k.scanNotFound, { code: query.trim() }), 'error'); setQuery(''); }
@@ -628,6 +747,11 @@ export default function PosScreen({
   }
 
   const lineDiscounts = allocateDiscount(rows.map((r) => r.total), discount);
+  // Pastki jamlar: server narxi bo'lsa — aksiya/daraja/bonus qatorlari va «To'lanadi»; yo'q bo'lsa — avvalgidek
+  const manualShown = pricing ? pricing.manualTotal : discount;
+  const loyRows = !!pricing && (pricing.promoTotal > 0 || pricing.tierTotal > 0 || pricing.bonusUsed > 0);
+  const sumDiscount = pricing ? pricing.promoTotal + pricing.tierTotal + pricing.manualTotal + pricing.bonusUsed : discount;
+  const previewNote = previewError ?? (previewOffline ? lk.previewOffline : checking && (loyRows || linked || promoCode || bonusNum > 0) ? lk.previewStale : null);
   const kbd = (s: string) => <kbd className="pos-kbd" aria-hidden="true">{s}</kbd>;
   const rk = d.sales.rules;
   const KEYS: [string, string][] = [
@@ -758,6 +882,11 @@ export default function PosScreen({
               <Icon name="clipboard" size={18} />
               {parked.length > 0 && <i aria-hidden="true">{parked.length}</i>}
             </button>
+            {promosActive && (
+              <button type="button" className={`pos-ib${promoCode ? ' is-set' : ''}`} aria-pressed={panel === 'promo'} onClick={() => setPanel(panel === 'promo' ? null : 'promo')} title={lk.promoCode} aria-label={lk.promoCode}>
+                <Icon name="sparkles" size={18} />
+              </button>
+            )}
             <button type="button" className={`pos-ib${wholesale || note ? ' is-set' : ''}`} aria-pressed={panel === 'more'} onClick={() => setPanel(panel === 'more' ? null : 'more')} title={k.more} aria-label={k.more}>
               <Icon name="dots" size={18} />
             </button>
@@ -792,7 +921,7 @@ export default function PosScreen({
         </div>
 
         {panel && (
-          <div className="pos-pop" role="region" aria-label={{ customer: k.customer, discount: k.discount, more: k.more, seller: rk.seller, parked: k.parked, keys: rk.keysShow }[panel]}>
+          <div className="pos-pop" role="region" aria-label={{ customer: k.customer, discount: k.discount, more: k.more, seller: rk.seller, parked: k.parked, keys: rk.keysShow, promo: lk.promoCode }[panel]}>
             {panel === 'seller' && (
               <>
                 <label className="pos-label" htmlFor="pos-seller">{rk.seller} {kbd('S')}</label>
@@ -835,8 +964,12 @@ export default function PosScreen({
                 <p className="pos-hint">{rk.keysAltHint}</p>
               </>
             )}
+            {panel === 'promo' && (
+              <PosPromoCode code={promoCode} onApply={setPromoCode} />
+            )}
             {panel === 'customer' && (
               <>
+                {!linked && <PosCustomerFinder onPick={linkCustomer} />}
                 <label className="pos-label" htmlFor="pos-customer">{k.customer} {kbd('J')}</label>
                 <input id="pos-customer" ref={customerRef} className="input" value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder={k.customerName} maxLength={100} autoComplete="off" />
                 <input className="input" type="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder={k.customerPhone} maxLength={30} inputMode="tel" autoComplete="off" aria-label={k.customerPhone} />
@@ -897,6 +1030,10 @@ export default function PosScreen({
           </Link>
         )}
 
+        {linked && (
+          <PosCustomerChip c={linked} bonusText={bonusText} onBonus={setBonusText} bonusMax={pricing?.bonusMax ?? lastPricing?.bonusMax ?? null} onUnlink={unlinkCustomer} />
+        )}
+
         <div className="pos-cart-body">
           {rows.length === 0 ? (
             <div className="pos-empty pos-empty--cart">
@@ -906,7 +1043,12 @@ export default function PosScreen({
             </div>
           ) : (
             <ul className="pos-cart">
-              {rows.map((r, i) => (
+              {rows.map((r, i) => {
+                // Server narxi (aksiya/daraja/qo'lda chegirma) bo'lsa — o'sha; aks holda avvalgi client hisobi
+                const pl = pricing?.lines[i];
+                const lineDisc = pl ? pl.discount : (lineDiscounts[i] ?? 0);
+                const lineSum = pl ? pl.listTotal - pl.discount : r.total - (lineDiscounts[i] ?? 0);
+                return (
                 <li key={r.line.id} className={`pos-line${i === sel ? ' is-sel' : ''}`}>
                   <button type="button" className="pos-line-main" onClick={() => setSel(i === sel ? -1 : i)} aria-expanded={i === sel}>
                     <Thumb p={r.p} small />
@@ -932,11 +1074,17 @@ export default function PosScreen({
                       </small>
                       <b>
                         {/* Ustidan chizilgan — asl narx (qator narxi tushirilgan va/yoki kassa chegirmasi) */}
-                        {(lineDiscounts[i] > 0 || r.off > 0) && <s>{fmtMoney(r.off > 0 ? priceTimesQty(r.base, r.line.qty) : r.total)}</s>}
-                        {money(r.total - (lineDiscounts[i] ?? 0))}
+                        {(lineDisc > 0 || r.off > 0) && <s>{fmtMoney(r.off > 0 ? priceTimesQty(r.base, r.line.qty) : r.total)}</s>}
+                        {money(lineSum)}
                       </b>
                     </span>
                   </button>
+                  {pl && (pl.promos.length > 0 || pl.tierDiscount > 0) && (
+                    <div className="pos-loy-promos">
+                      {pl.promos.map((x) => <small key={x.id}><span>{x.name}</span><span>−{fmtMoney(x.amount)}</span></small>)}
+                      {pl.tierDiscount > 0 && <small><span>{tr(lk.tier, { pct: pricing!.tierPercent })}</span><span>−{fmtMoney(pl.tierDiscount)}</span></small>}
+                    </div>
+                  )}
                   {(i === sel || r.needsPrice || r.badQty) && (
                     <div className="pos-line-edit">
                       <div className={`pos-qty${r.badQty ? ' is-bad' : ''}`}>
@@ -994,22 +1142,38 @@ export default function PosScreen({
                     </div>
                   )}
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </div>
 
         <footer className="pos-foot">
-          {(discount > 0 || rounded.adjustment !== 0 || markMissing > 0) && (
-            <div className="pos-foot-sums">
-              {(discount > 0 || rounded.adjustment !== 0) && (
-                <div className="pos-sum"><span>{k.subtotal}</span><b>{money(subtotal)}</b></div>
+          {(sumDiscount > 0 || payRounding !== 0 || markMissing > 0 || loyRows || previewNote) && (
+            <div className={`pos-foot-sums${checking ? ' is-checking' : ''}`}>
+              {(sumDiscount > 0 || payRounding !== 0 || loyRows) && (
+                <div className="pos-sum"><span>{k.subtotal}</span><b>{money(pricing ? pricing.subtotal : subtotal)}</b></div>
               )}
-              {discount > 0 && (
-                <div className="pos-sum pos-sum--disc"><span>{k.discount}</span><b>− {money(discount)}</b></div>
+              {pricing?.applied.map((x) => (
+                <div key={x.id} className="pos-sum pos-sum--disc"><span>{x.name}</span><b>− {money(x.amount)}</b></div>
+              ))}
+              {pricing && pricing.tierTotal > 0 && (
+                <div className="pos-sum pos-sum--disc"><span>{tr(lk.tier, { pct: pricing.tierPercent })}</span><b>− {money(pricing.tierTotal)}</b></div>
               )}
-              {rounded.adjustment !== 0 && (
-                <div className="pos-sum pos-sum--round"><span>{rk.rounding}</span><b>{rounded.adjustment > 0 ? '+' : '−'} {money(Math.abs(rounded.adjustment))}</b></div>
+              {manualShown > 0 && (
+                <div className="pos-sum pos-sum--disc"><span>{k.discount}</span><b>− {money(manualShown)}</b></div>
+              )}
+              {pricing && pricing.bonusUsed > 0 && (
+                <div className="pos-sum pos-sum--disc"><span>{lk.bonus}</span><b>− {money(pricing.bonusUsed)}</b></div>
+              )}
+              {payRounding !== 0 && (
+                <div className="pos-sum pos-sum--round"><span>{rk.rounding}</span><b>{payRounding > 0 ? '+' : '−'} {money(Math.abs(payRounding))}</b></div>
+              )}
+              {loyRows && (
+                <div className="pos-sum pos-sum--pay"><span>{lk.toPay}</span><b>{money(payTotal)}</b></div>
+              )}
+              {previewNote && (
+                <p className={`pos-loy-state${previewError || previewOffline ? ' is-bad' : ''}`} role="status">{previewNote}</p>
               )}
               {markMissing > 0 && (
                 <p className={`pos-mark-warn${markBlocked ? ' is-block' : ''}`} role="status">
@@ -1032,7 +1196,7 @@ export default function PosScreen({
             </div>
             <button type="button" className="pos-pay-btn" onClick={() => openPay()} disabled={!canPay} title={`${k.pay} (L)`}>
               <span className="pos-pay-lbl">{k.pay}</span>
-              <b>{money(total)}</b>
+              <b>{money(payTotal)}</b>
             </button>
           </div>
         </footer>
@@ -1040,8 +1204,9 @@ export default function PosScreen({
 
       {payMethod && (
         <PosPayModal
-          total={total}
-          rounding={rounded.adjustment}
+          total={payTotal}
+          rounding={payRounding}
+          bonus={pricing?.bonusUsed ?? 0}
           pending={pending}
           lineCount={rows.length}
           canInstallment={canInstallment}

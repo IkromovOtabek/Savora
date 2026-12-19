@@ -38,10 +38,13 @@ import { salesTargetSchema, ISalesTarget } from './models/tenant/SalesTarget';
 import { inventoryCountSchema, IInventoryCount } from './models/tenant/InventoryCount';
 import { inventoryCountLineSchema, IInventoryCountLine } from './models/tenant/InventoryCountLine';
 import { parkedCartSchema, IParkedCart } from './models/tenant/ParkedCart';
+import { customerSegmentSchema, ICustomerSegment } from './models/tenant/CustomerSegment';
+import { loyaltyEntrySchema, ILoyaltyEntry } from './models/tenant/LoyaltyEntry';
+import { promoSchema, IPromo } from './models/tenant/Promo';
 import { igConversationSchema, IIgConversation } from './models/tenant/IgConversation';
 import { igMessageSchema, IIgMessage } from './models/tenant/IgMessage';
 
-const TENANT_MODELS_VERSION = 33;
+const TENANT_MODELS_VERSION = 34;
 
 type TenantModelsMap = Map<string, ReturnType<typeof registerModels>>;
 const globalForTenant = global as unknown as { _savdoproTenantCache?: TenantModelsMap };
@@ -125,11 +128,16 @@ function registerModels(conn: import('mongoose').Connection) {
   // Kassa: kechiktirilgan savatchalar (app/actions/parkedCarts.ts)
   const ParkedCart =
     (conn.models.ParkedCart as Model<IParkedCart>) || conn.model<IParkedCart>('ParkedCart', parkedCartSchema);
+  const CustomerSegment =
+    (conn.models.CustomerSegment as Model<ICustomerSegment>) || conn.model<ICustomerSegment>('CustomerSegment', customerSegmentSchema);
+  const LoyaltyEntry =
+    (conn.models.LoyaltyEntry as Model<ILoyaltyEntry>) || conn.model<ILoyaltyEntry>('LoyaltyEntry', loyaltyEntrySchema);
+  const Promo = (conn.models.Promo as Model<IPromo>) || conn.model<IPromo>('Promo', promoSchema);
   // Instagram Direct (lib/instagram/inbox.ts)
   const IgConversation =
     (conn.models.IgConversation as Model<IIgConversation>) || conn.model<IIgConversation>('IgConversation', igConversationSchema);
   const IgMessage = (conn.models.IgMessage as Model<IIgMessage>) || conn.model<IIgMessage>('IgMessage', igMessageSchema);
-  return { conn, User, Branch, Product, Customer, Sale, CreditBank, BankReceipt, CashFlow, Transfer, AuditLog, LedgerEntry, Task, AiReport, Supplier, SupplierEntry, CashShift, StockAdjustment, FinanceCategory, Role, ShopSettings, ProductCategory, Brand, Hall, Table, KitchenStation, Order, PrintJob, Reservation, Recipe, ProductionOrder, GoodsReceipt, PurchaseOrder, PieceworkEntry, Notification, MoneyAccount, SalesTarget, InventoryCount, InventoryCountLine, ParkedCart, IgConversation, IgMessage };
+  return { conn, User, Branch, Product, Customer, Sale, CreditBank, BankReceipt, CashFlow, Transfer, AuditLog, LedgerEntry, Task, AiReport, Supplier, SupplierEntry, CashShift, StockAdjustment, FinanceCategory, Role, ShopSettings, ProductCategory, Brand, Hall, Table, KitchenStation, Order, PrintJob, Reservation, Recipe, ProductionOrder, GoodsReceipt, PurchaseOrder, PieceworkEntry, Notification, MoneyAccount, SalesTarget, InventoryCount, InventoryCountLine, ParkedCart, IgConversation, IgMessage, CustomerSegment, LoyaltyEntry, Promo };
 }
 
 /**

@@ -8,7 +8,7 @@ import { resolveSaleTerms, saleTermsErrorText } from '@/lib/sales/terms';
 import { featureDisabledError } from '@/lib/featureAction';
 import { checkPermission, userCan } from '@/lib/permissionGuard';
 import { permissionDeniedError } from '@/lib/permissions';
-import { allocateDiscount, discountAmount, unitPriceFor } from '@/lib/posCart';
+import { unitPriceFor } from '@/lib/posCart';
 import { parseInput, zId, zMoney, zOneOf, zOptDate, zOptInt, zOptQty, zText } from '@/lib/validation';
 import { PAY_METHODS, allocateParts, settlePayment, type PayMethod } from '@/lib/payMethods';
 import { newCheckoutId, receiptPath } from '@/lib/receiptLink';
@@ -17,8 +17,9 @@ import { getI18n } from '@/lib/i18n/server';
 import { tr } from '@/lib/i18n/fmt';
 import { MARKING_MAX_PER_LINE } from '@/lib/marking';
 import { getSaleRules } from '@/lib/shopSettings';
-import { allocateRounding, roundTotal } from '@/lib/sales/saleRules';
 import { resolveSeller } from '@/lib/sales/seller';
+import { commitRedeem, posPricingErrorText, reservePricing, serverPriceCart } from '@/lib/sales/posPricing';
+import { logError } from '@/lib/logger';
 
 /** Muvaffaqiyatli kassa sotuvi natijasi — muvaffaqiyat oynasi va chek uchun */
 export interface PosDone {
@@ -35,6 +36,10 @@ export interface PosDone {
   debt: number;
   /** Mijozga ulashiladigan ochiq chek yo'li (/r/…) */
   publicPath: string;
+  /** Aksiya chegirmasi jami (so'm) */
+  promoTotal?: number;
+  /** Bonus bilan to'langan (pul emas) */
+  bonusUsed?: number;
 }
 type State = { error?: string; success?: string; done?: PosDone; saleIds?: string[] } | null;
 
@@ -47,6 +52,12 @@ export interface PosSaleInput {
   discount: { kind: 'percent' | 'amount'; value: number };
   customerName?: string;
   customerPhone?: string;
+  /** Tanlangan / karta skanerlangan mavjud mijoz (sodiqlik, guruh aksiyalari) */
+  customerId?: string;
+  /** Kassada kiritilgan promokod */
+  promoCode?: string;
+  /** Bonus bilan to'lanadigan summa (so'm) — server balans va chegarani tekshiradi */
+  bonus?: number;
   note?: string;
   /** Sotuvchi logini (kassirdan boshqa xodim sotgan bo'lsa); bo'sh — kassirning o'zi */
   seller?: string;
@@ -66,7 +77,8 @@ export interface PosSaleInput {
  * narxni o'zgartirish o'chiq bo'lishi mumkin; tannarx taqiqi va minus qoldiq — yadroda (writeSales).
  */
 export async function posSaleAction(input: PosSaleInput): Promise<State> {
-  const { user, org, Product, Sale, Customer, User, features, ShopSettings } = await getTenantSession();
+  const models = await getTenantSession();
+  const { user, org, Product, Sale, Customer, User, features, ShopSettings } = models;
   const { d, locale } = await getI18n();
   const m = d.sales.actions;
   const k = d.sales.pos;
@@ -87,6 +99,9 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
     }),
     customerName: zText(100),
     customerPhone: zText(30),
+    customerId: z.string().regex(/^[a-f0-9]{24}$/i, k.badPayment).optional(),
+    promoCode: zText(40),
+    bonus: zMoney(k.badPayment, { optional: true }),
     note: zText(300),
     seller: zText(60),
     payment: z.object({
@@ -107,7 +122,8 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
   // Nasiya ham qarz kabi: mijoz majburiy, qoldiq Qarzdorlik/Nasiya bo'limiga tushadi
   const isInstall = payment.mode === 'installment';
   const isDebt = payment.mode !== 'full';
-  if (isDebt && (!customerName || !customerPhone)) return { error: k.debtNeedsCustomer };
+  const customerId = parsed.data.customerId;
+  if (isDebt && !customerId && (!customerName || !customerPhone)) return { error: k.debtNeedsCustomer };
 
   const rules = await getSaleRules(ShopSettings);
   // Sotuvchi: kassirdan boshqa faol xodim (filial kassiri — o'z filiali xodimlari va egasi)
@@ -140,19 +156,19 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
   const marking = await checkSaleMarking({ Sale, ShopSettings }, prepared, lines.map((l) => l.markingCodes ?? []));
   if (!marking.ok) return { error: saleCoreErrorText(marking.error, d) };
 
-  // Narx va chegirma (chegirma katalog narxini o'zgartirmaydi — faqat sotuv summasi kamayadi)
-  const lineTotals = prepared.map((p) => priceTimesQty(p.unit, p.qty));
-  const subtotal = lineTotals.reduce((sum, n) => sum + n, 0);
-  const disc = discountAmount(subtotal, discount);
-  if (disc >= subtotal) return { error: k.discountTooBig };
-  if (disc > 0 && !(await userCan(user, 'sale.discount'))) return permissionDeniedError('sale.discount');
-  const lineDisc = allocateDiscount(lineTotals, disc);
-  const discounted = lineTotals.map((t, i) => t - lineDisc[i]);
-  // Chek jamini yaxlitlash (do'kon qoidasi): farq qatorlarga taqsimlanadi va sotuv summasiga kiradi
-  const rounded = roundTotal(subtotal - disc, rules);
-  const lineRound = allocateRounding(discounted, rounded.adjustment);
-  const finalTotals = discounted.map((t, i) => t + lineRound[i]);
-  const grandTotal = rounded.total;
+  // Narx: aksiyalar, mijoz darajasi, qo'lda chegirma, bonus va yaxlitlash — lib/sales/pricing (server qayta hisoblaydi;
+  // chegirma katalog narxini O'ZGARTIRMAYDI). Aksiya/daraja/bonus yo'q bo'lsa — avvalgi hisob aynan
+  const priced = await serverPriceCart(models, {
+    lines: prepared.map((p) => ({ product: p.product, unit: p.unit, qty: p.qty })),
+    customerId, customerPhone: customerPhone || undefined,
+    promoCode: parsed.data.promoCode || undefined, bonus: parsed.data.bonus || 0,
+    manualDiscount: discount, rules, by: user.username,
+  });
+  if (!priced.ok) return { error: posPricingErrorText(priced.error, d) };
+  const pricing = priced.data.pricing;
+  if (pricing.manualTotal > 0 && !(await userCan(user, 'sale.discount'))) return permissionDeniedError('sale.discount');
+  const finalTotals = pricing.lines.map((l) => l.total);
+  const grandTotal = pricing.total;
 
   // To'lov: naqd/karta (aralash ham) yoki qarz / nasiya — qismlar qatorlarga ketma-ket taqsimlanadi
   const settled = settlePayment(grandTotal, payment.parts, isDebt ? 'debt' : 'full');
@@ -166,21 +182,38 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
   }, async () => false);
   if (!t.ok) return { error: t.error.code === 'installmentOneItem' ? d.crm.money.restOneItem : saleTermsErrorText(t.error, d) };
 
-  const cust = await resolveCustomerFor({ Customer }, { name: customerName, phone: customerPhone }, isDebt);
+  const cust = await resolveCustomerFor({ Customer }, { customerId, name: customerName, phone: customerPhone }, isDebt);
   if (!cust.ok) return { error: cust.error.code === 'customer' && cust.error.reason === 'badPhone' ? k.badPhone : saleCoreErrorText(cust.error, d) };
 
+  // Bonus va aksiya limiti band qilinadi (atomik); sotuv yozilmasa — qaytariladi
+  const reserved = await reservePricing(models, priced.data, user.username);
+  if (!reserved.ok) return { error: posPricingErrorText(reserved.error, d) };
   const checkoutId = newCheckoutId();
   const written = await writeSales({ Product, Sale }, user, {
-    lines: prepared.map((p, i) => ({
-      ...p, total: finalTotals[i], parts: lineParts[i], discount: lineDisc[i] || undefined,
-      roundingAdjustment: lineRound[i] || undefined, marking: marking.lines[i],
-    })),
+    lines: prepared.map((p, i) => {
+      const pl = pricing.lines[i];
+      return {
+        ...p, total: finalTotals[i], parts: lineParts[i], discount: pl.discount || undefined,
+        roundingAdjustment: pl.rounding || undefined, marking: marking.lines[i],
+        promoDiscount: pl.promoDiscount || undefined, promos: pl.promos.length ? pl.promos : undefined,
+        tierDiscount: pl.tierDiscount || undefined, tierPercent: pl.tierDiscount ? pricing.tierPercent : undefined,
+        bonusRedeemed: pl.bonus || undefined, allowBelowCost: pl.allowBelowCost || undefined,
+      };
+    }),
     terms: t.terms, customer: cust.customer, checkoutId, notes: note, rules, seller,
     productSet: { soldPaymentType: isDebt ? 'debt' : 'cash' },
     stockDetail: (l) => `${qtyLabel(l.qty, l.product.unit)} · ${l.total.toLocaleString('uz-UZ')} so'm`,
   });
-  if (!written.ok) return { error: 'error' in written ? saleCoreErrorText(written.error, d) : m.sellFailed };
+  if (!written.ok) {
+    await reserved.release();
+    return { error: 'error' in written ? saleCoreErrorText(written.error, d) : m.sellFailed };
+  }
   const results = written.sales;
+  try {
+    await commitRedeem(models, priced.data, results, user.username, checkoutId);
+  } catch (err) {
+    logError('pos bonus redeem ledger failed', err, { dbName: user.dbName, checkoutId });
+  }
 
   const payLabel = isInstall
     ? `nasiya ${t.terms.months} oy (${settled.paid.toLocaleString('uz-UZ')} to'landi)`
@@ -213,10 +246,12 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
       saleIds,
       receiptNo: sorted.length > 1 ? `${sorted[0]} – ${sorted[sorted.length - 1]}` : sorted[0],
       total: soldTotal,
-      rounding: rounded.adjustment,
+      rounding: pricing.rounding,
       change: settled.change,
       debt: soldTotal - settled.paid,
       publicPath: receiptPath(String(org._id), checkoutId),
+      ...(pricing.promoTotal ? { promoTotal: pricing.promoTotal } : {}),
+      ...(pricing.bonusUsed ? { bonusUsed: pricing.bonusUsed } : {}),
     },
   };
 }

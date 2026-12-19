@@ -23,23 +23,29 @@ import { resolvePublicFileUrl } from '@/lib/fileUrl';
 import ApiSettings from '@/components/tenant/developers/ApiSettings';
 import { listApiKeys } from '@/lib/api/keys';
 import { listWebhooks } from '@/lib/webhooks/manage';
+import LoyaltySettingsForm from '@/components/tenant/LoyaltySettingsForm';
+import { userCan } from '@/lib/permissionGuard';
+import { loyaltySettingsOf } from '@/lib/loyalty/calc';
+import { loyaltyBotLink } from '@/lib/loyaltyCard';
 
 export async function generateMetadata() {
   return { title: (await getDict()).shell.shopSettings.metaTitle };
 }
 
-const TABS = ['receipt', 'printer', 'sale', 'label', 'currency', 'notify', 'marking', 'ecom', 'api'] as const;
+const TABS = ['receipt', 'printer', 'sale', 'label', 'currency', 'notify', 'marking', 'loyalty', 'ecom', 'api'] as const;
 type Tab = (typeof TABS)[number];
 
 /** Do'kon sozlamalari (BILLZ: Sozlamalar) — chek, valyuta, bildirishnomalar */
 export default async function ShopSettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const sp = await searchParams;
-  const tab: Tab = (TABS as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as Tab) : 'receipt';
-  const { org, ShopSettings, Branch, features } = await getTenantAdminSession();
+  const { user, org, ShopSettings, Branch, features } = await getTenantAdminSession();
+  // «Sodiqlik» — faqat loyalty.manage huquqi bilan (huquq yo'q — tab ko'rinmaydi)
+  const tabs = (await userCan(user, 'loyalty.manage')) ? TABS : TABS.filter((t) => t !== 'loyalty');
+  const tab: Tab = (tabs as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as Tab) : 'receipt';
   const dict = await getDict();
   const k = dict.shell.shopSettings;
   const settings = await getShopSettings(ShopSettings);
-  const label: Record<Tab, string> = { receipt: k.tabReceipt, printer: k.tabPrinter, sale: dict.sales.rules.title, label: dict.labels.settings.tab, currency: k.tabCurrency, notify: k.tabNotify, marking: dict.sales.marking.tab, ecom: dict.ecom.settings.tab, api: dict.developers.tab };
+  const label: Record<Tab, string> = { receipt: k.tabReceipt, printer: k.tabPrinter, sale: dict.sales.rules.title, label: dict.labels.settings.tab, currency: k.tabCurrency, notify: k.tabNotify, marking: dict.sales.marking.tab, loyalty: dict.loyalty.settings.tab, ecom: dict.ecom.settings.tab, api: dict.developers.tab };
   // Valyuta tabida CBU kursi eskirgan bo'lsa yangilanadi
   const usd = tab === 'currency' ? await getUsdRate(ShopSettings) : null;
   // Chek va printer tablari: filiallar (manzil — namuna chekda, printer sukuti)
@@ -58,7 +64,7 @@ export default async function ShopSettingsPage({ searchParams }: { searchParams:
       </div>
 
       <nav className="ss-tabs" aria-label={k.title}>
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <Link key={t} href={t === 'receipt' ? '/app/settings' : `/app/settings?tab=${t}`} aria-current={tab === t ? 'page' : undefined}>
             {label[t]}
           </Link>
@@ -96,6 +102,7 @@ export default async function ShopSettingsPage({ searchParams }: { searchParams:
       )}
       {tab === 'notify' && <NotifySettingsForm initial={settings.notify} telegram={!!org.telegramChatId} restaurant={features.tables} />}
       {tab === 'marking' && <MarkingSettingsForm initial={markingModeOf(settings.stock?.markingMode)} />}
+      {tab === 'loyalty' && <LoyaltySettingsForm initial={loyaltySettingsOf(settings.loyalty)} cardLink={loyaltyBotLink(String(org._id))} />}
       {tab === 'api' && <ApiSettings keys={await listApiKeys(String(org._id))} hooks={await listWebhooks(String(org._id))} />}
       {tab === 'ecom' && (
         <EcomSettingsForm initial={{ autoPublish: settings.ecom?.autoPublish !== false, note: settings.ecom?.note }} slug={org.slug} />

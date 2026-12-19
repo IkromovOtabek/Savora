@@ -23,6 +23,10 @@ import * as cashier from './cashier';
 import * as analytics from './analytics';
 import * as developers from './developers';
 import * as inventoryCount from './inventoryCount';
+import * as loyalty from './loyalty';
+import * as promos from './promos';
+import * as customerCrm from './customerCrm';
+import * as loyaltyCard from './loyaltyCard';
 import * as instagram from './instagram';
 
 /**
@@ -55,6 +59,10 @@ export const dictionaries = {
     analytics: analytics.uz,
     developers: developers.uz,
     inventoryCount: inventoryCount.uz,
+    loyalty: loyalty.uz,
+    promos: promos.uz,
+    customerCrm: customerCrm.uz,
+    loyaltyCard: loyaltyCard.uz,
     instagram: instagram.uz,
   },
   ru: {
@@ -82,6 +90,10 @@ export const dictionaries = {
     analytics: analytics.ru,
     developers: developers.ru,
     inventoryCount: inventoryCount.ru,
+    loyalty: loyalty.ru,
+    promos: promos.ru,
+    customerCrm: customerCrm.ru,
+    loyaltyCard: loyaltyCard.ru,
     instagram: instagram.ru,
   },
 } satisfies Record<Locale, unknown>;

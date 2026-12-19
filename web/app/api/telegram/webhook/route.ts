@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sendTelegramTo, sendTelegramWebApp, sendTelegramReplyMenu, sendTelegramContactRequest, tgEscape } from '@/lib/telegram';
 import { TG_SIGNUP_PREFIX, botStartSignup, botContact, type BotReply } from '@/lib/tgSignup';
+import { LOYALTY_START_PREFIX, botStartLoyalty, botLoyaltyContact, type LoyaltyBotReply } from '@/lib/loyaltyCard';
 import { getMasterModels } from '@/lib/masterDb';
 import { safeEqual, verifyOrgLinkToken } from '@/lib/security';
 import { logError, logInfo } from '@/lib/logger';
@@ -96,6 +97,12 @@ async function sendBotReply(chatId: string, r: BotReply): Promise<void> {
   else await sendTelegramTo(chatId, r.text);
 }
 
+/** Sodiqlik kartasi oqimi javobi (lib/loyaltyCard.ts): asosiy xabar, keyin «Kartani ochish» tugmasi */
+async function sendLoyaltyReply(chatId: string, r: LoyaltyBotReply): Promise<void> {
+  if (r.text) await sendBotReply(chatId, r);
+  if (r.card) await sendTelegramWebApp(chatId, r.card.text, r.card.button, r.card.url);
+}
+
 export async function POST(req: NextRequest) {
   if (!isAuthenticWebhook(req)) {
     recordSecurityEvent('telegram_forbidden', { ...requestMeta(req.headers), zone: 'api', path: '/api/telegram/webhook' });
@@ -133,6 +140,13 @@ export async function POST(req: NextRequest) {
         } else {
           await sendBotReply(String(chatId), await botStartSignup(param.slice(TG_SIGNUP_PREFIX.length), String(fromId), String(chatId)));
         }
+      } else if (param.startsWith(LOYALTY_START_PREFIX) && fromId) {
+        // Do'kon mijozining sodiqlik kartasi (lib/loyaltyCard.ts) — raqam tugmasi faqat shaxsiy chatda
+        if (chatType !== 'private') {
+          await sendTelegramTo(String(chatId), 'Sodiqlik kartasini ochish faqat bot bilan shaxsiy chatda ishlaydi.');
+        } else {
+          await sendLoyaltyReply(String(chatId), await botStartLoyalty(param, String(fromId), String(chatId)));
+        }
       } else if (param.startsWith('lu_') && fromId) {
         const code = param.slice('lu_'.length);
         const reply = await handleUserLink(String(fromId), code);
@@ -142,8 +156,12 @@ export async function POST(req: NextRequest) {
         await sendTelegramReplyMenu(String(chatId), WELCOME, MINI_APP_URL);
       }
     } else if (chatId && contact && fromId && chatType === 'private') {
+      // Avval sodiqlik kartasi (kutilayotgan bo'lsa), keyin ro'yxatdan o'tish — ikkalasi mustaqil
+      const loyalty = await botLoyaltyContact(String(fromId), String(chatId), contact);
+      if (loyalty) await sendLoyaltyReply(String(chatId), loyalty);
       const reply = await botContact(String(fromId), contact);
-      if (reply) await sendBotReply(String(chatId), reply);
+      // Begona raqam: «o'z raqamingizni yuboring» ikki marta chiqmasin
+      if (reply && !(loyalty && reply.askContact)) await sendBotReply(String(chatId), reply);
     } else if (chatId && text.trim() === 'Boshlash') {
       await sendTelegramReplyMenu(String(chatId), WELCOME, MINI_APP_URL);
     }

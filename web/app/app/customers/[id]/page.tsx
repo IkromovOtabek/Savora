@@ -8,7 +8,12 @@ import DeleteCustomerBox from '@/components/tenant/DeleteCustomerBox';
 import { userCan } from '@/lib/permissionGuard';
 import BackLink from '@/components/ui/BackLink';
 import Icon from '@/components/icons/Icon';
-import { Avatar, Pill, RATING_TONE } from '@/components/tenant/ClientsUi';
+import { Avatar, Pill, Progress, RATING_TONE } from '@/components/tenant/ClientsUi';
+import SegmentBadges from '@/components/tenant/customers/SegmentBadges';
+import { BonusAdjustForm, CardNoButton, SegmentAssign } from '@/components/tenant/customers/CustomerLoyalty';
+import type { SegmentOption } from '@/components/tenant/customers/types';
+import { customerLoyaltyView, loadLoyaltySettings } from '@/lib/loyalty/ops';
+import { SEGMENT_COLLATION } from '@/app/app/customers/segments/segmentRefs';
 import { getTenantSession } from '@/lib/tenantSession';
 import { branchAggMatch, branchFilter } from '@/lib/branchScope';
 import { normalizePhone } from '@/lib/sms';
@@ -18,6 +23,7 @@ import { getDict } from '@/lib/i18n/server';
 import { plural, qtyWithUnit, tr } from '@/lib/i18n/fmt';
 import { bankPartsTotal } from '@/lib/bankCredit';
 import '@/components/tenant/styles/clients.css';
+import '@/components/tenant/customers/customersCrm.css';
 
 export async function generateMetadata() {
   const d = await getDict();
@@ -27,6 +33,8 @@ export async function generateMetadata() {
 /** Xaridlar tarixi: avval oxirgilari, «Hammasini ko'rsatish» bilan — ko'pi bilan HISTORY_MAX */
 const HISTORY_LIMIT = 30;
 const HISTORY_MAX = 500;
+/** Bonus tarixi — oxirgi yozuvlar */
+const LOYALTY_HISTORY = 50;
 
 export default async function CustomerDetailPage({
   params,
@@ -38,13 +46,34 @@ export default async function CustomerDetailPage({
   const { id } = await params;
   const showAll = (await searchParams).all === '1';
   if (!Types.ObjectId.isValid(id)) notFound();
-  const { Customer, Sale, Branch, LedgerEntry, Reservation, user, features } = await getTenantSession();
-  const canManage = await userCan(user, 'customers.manage');
+  const { Customer, Sale, Branch, LedgerEntry, Reservation, CustomerSegment, LoyaltyEntry, ShopSettings, user, features } = await getTenantSession();
+  const [canManage, canSegments, canAdjust] = await Promise.all([
+    userCan(user, 'customers.manage'),
+    userCan(user, 'loyalty.manage'),
+    userCan(user, 'loyalty.adjust'),
+  ]);
   const canDaftar = !!features.daftar && (await userCan(user, 'daftar.manage'));
   const customer = await Customer.findById(id).lean();
   if (!customer) notFound();
   const d = await getDict();
   const c = d.crm.customers;
+  const lt = d.customerCrm.loyalty;
+
+  // Sodiqlik: holat (muddati o'tgan bonus avval ayiriladi), bonus tarixi, guruh/teglar
+  const loySettings = await loadLoyaltySettings({ ShopSettings });
+  const loy = await customerLoyaltyView({ Sale, Customer, CustomerSegment, LoyaltyEntry, ShopSettings }, id, { settings: loySettings, by: user.username });
+  const [loyEntries, segs] = await Promise.all([
+    LoyaltyEntry.find({ customerId: customer._id }).sort({ createdAt: -1, _id: -1 }).limit(LOYALTY_HISTORY).lean(),
+    CustomerSegment.find({}, { kind: 1, name: 1, color: 1 }).collation(SEGMENT_COLLATION).sort({ name: 1 }).lean(),
+  ]);
+  const segOpt = (x: (typeof segs)[number]): SegmentOption => ({ id: String(x._id), name: x.name, ...(x.color ? { color: x.color } : {}) });
+  const segGroups = segs.filter((x) => x.kind === 'group').map(segOpt);
+  const segTags = segs.filter((x) => x.kind === 'tag').map(segOpt);
+  const custGroup = customer.groupId ? segGroups.find((g) => g.id === String(customer.groupId)) : undefined;
+  const custTagIds = (customer.tagIds ?? []).map(String);
+  const custTags = segTags.filter((x) => custTagIds.includes(x.id));
+  const balance = loy?.balance ?? Math.round(customer.bonusBalance ?? 0);
+  const cardNo = loy?.cardNo ?? customer.cardNo;
 
   // 360° xulosa — bitta aggregate (filial login faqat o'z filiali bo'yicha)
   const [stats] = await Sale.aggregate<{ count: number; total: number; remaining: number; last?: Date }>([
@@ -106,6 +135,7 @@ export default async function CustomerDetailPage({
             <p>{c.rating.rule}</p>
           </details>
           {customer.createdAt && <small className="cl-pcard-since">{tr(c.since, { date: fmtDate(customer.createdAt) })}</small>}
+          <SegmentBadges group={custGroup} tags={custTags} />
 
           <div className="cl-pcard-acts">
             <a href={`tel:${customer.phone}`} className="btn btn-tinted btn-with-icon"><Icon name="phone" size={16} /> {c.call}</a>
@@ -157,6 +187,88 @@ export default async function CustomerDetailPage({
           }}
         />}
       </div>
+
+      <section className="cl-card cl-pdaftar" aria-labelledby="cc-loy-h">
+        <header className="cl-pdaftar-h">
+          <div>
+            <h2 id="cc-loy-h">{lt.title}</h2>
+            {!loySettings.enabled && <small>{lt.programOff}</small>}
+          </div>
+        </header>
+        <div className="cc-loy-body">
+          <div className="cc-loy-kpis">
+            <div className="cc-loy-kpi">
+              <span>{lt.balance}</span>
+              <b className={`t-num${balance < 0 ? ' cc-neg' : ''}`}>{fmtMoney(balance)}</b>
+              {balance < 0 && <small>{lt.negativeHint}</small>}
+            </div>
+            <div className="cc-loy-kpi">
+              <span>{lt.tier}</span>
+              <b>{loy?.tier ? (loy.tierPercent > 0 ? tr(lt.tierValue, { pct: loy.tier.percent }) : tr(lt.tierOffByGroup, { pct: loy.tier.percent })) : lt.noTier}</b>
+              {loy?.nextTier && (
+                <>
+                  <Progress value={loy.nextTier.minSpend > 0 ? loy.lifetimeSpend / loy.nextTier.minSpend : 0} tone="gold" label={lt.lifetime} />
+                  <small>{tr(lt.nextTier, { pct: loy.nextTier.percent, sum: fmtMoney(Math.max(0, loy.nextTier.minSpend - loy.lifetimeSpend)) })}</small>
+                </>
+              )}
+              {loySettings.tiers.length > 0 && <small>{lt.lifetime}: <span className="t-num">{fmtMoney(loy?.lifetimeSpend ?? 0)}</span></small>}
+            </div>
+            <div className="cc-loy-kpi">
+              <span>{lt.cashback}</span>
+              <b className="t-num">{loy?.cashbackPercent ?? 0}%</b>
+              {loy?.groupName && <small>{lt.group}: {loy.groupName}</small>}
+            </div>
+            <div className="cc-loy-kpi">
+              <span>{lt.cardNo}</span>
+              <b className="t-num">{cardNo ?? lt.noCard}</b>
+              {!cardNo && (canManage || canSegments) && <CardNoButton customerId={String(customer._id)} />}
+            </div>
+          </div>
+
+          {(canSegments || canAdjust) && (
+            <div className="cc-loy-cols">
+              {canSegments && (
+                <SegmentAssign customerId={String(customer._id)} groups={segGroups} tags={segTags} groupId={custGroup?.id} tagIds={custTags.map((x) => x.id)} />
+              )}
+              {canAdjust && <BonusAdjustForm customerId={String(customer._id)} />}
+            </div>
+          )}
+
+          <div>
+            <h3 className="cl-fsec-h" style={{ paddingTop: 4 }}>{lt.historyTitle}{loyEntries.length >= LOYALTY_HISTORY ? ` · ${tr(lt.historySub, { n: LOYALTY_HISTORY })}` : ''}</h3>
+            {loyEntries.length === 0 ? (
+              <p className="cl-phist-empty">{lt.historyEmpty}</p>
+            ) : (
+              <div className="cc-table-wrap">
+                <table className="cc-table">
+                  <thead>
+                    <tr>
+                      <th>{lt.colDate}</th>
+                      <th>{lt.colKind}</th>
+                      <th className="t-num">{lt.colAmount}</th>
+                      <th>{lt.colSale}</th>
+                      <th>{lt.colNote}</th>
+                      <th>{lt.colBy}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loyEntries.map((e) => (
+                      <tr key={String(e._id)}>
+                        <td className="t-num">{e.createdAt ? fmtDateTime(e.createdAt) : '—'}</td>
+                        <td>{lt.kinds[e.kind] ?? e.kind}</td>
+                        <td className={`t-num ${e.amount < 0 ? 'cc-neg' : 'cc-pos'}`}>{e.amount > 0 ? '+' : '−'}{fmtMoney(Math.abs(e.amount))}</td>
+                        <td>{e.saleId ? <Link href={`/app/sales/${String(e.saleId)}`}>№ {e.saleNo ?? '—'}</Link> : '—'}</td>
+                        <td>{e.note || '—'}</td>
+                        <td>{e.by}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
 
       <section className="cl-card cl-pdaftar" aria-labelledby="cl-phist-h">
         <header className="cl-pdaftar-h">

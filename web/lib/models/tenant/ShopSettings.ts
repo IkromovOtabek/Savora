@@ -2,6 +2,7 @@ import { Schema } from 'mongoose';
 import type { RestaurantSettings } from '../../restaurant/types';
 import { LABEL_FIELDS, LABEL_LIMITS, LABEL_TEXT_SIZES, type StoredLabelSettings } from '../../labels/settings';
 import { ROUNDING_MODES, ROUNDING_STEPS, type StoredSaleRules } from '../../sales/saleRules';
+import type { StoredLoyaltySettings } from '../../loyalty/calc';
 
 /**
  * Do'kon sozlamalari (BILLZ: "Sozlamalar") — do'konda bitta hujjat (key: 'main').
@@ -77,6 +78,11 @@ export interface IShopSettings {
    * sotish taqiqi, minus qoldiq. Yo'q — sukut (avvalgi xulq).
    */
   sale?: StoredSaleRules;
+  /**
+   * Sodiqlik dasturi (lib/loyalty/calc): keshbek, bonus bilan to'lash, muddat, jamg'arma chegirma darajalari.
+   * Yo'q yoki `enabled` emas — dastur o'chiq (sotuv avvalgidek).
+   */
+  loyalty?: StoredLoyaltySettings;
   /** Barkod yorlig'i (lib/labels): o'lcham, maydonlar, nusxa, qo'shilgach avto-chop etish. Yo'q — biznes turiga qarab sukut */
   label?: StoredLabelSettings;
   /**
@@ -161,6 +167,19 @@ export const shopSettingsSchema = new Schema<IShopSettings>(
       allowPriceChange: { type: Boolean },
       forbidBelowCost: { type: Boolean },
       allowNegativeStock: { type: Boolean },
+    },
+    loyalty: {
+      enabled: { type: Boolean },
+      cashbackPercent: { type: Number, min: 0, max: 50 },
+      minPurchase: { type: Number, min: 0 },
+      expiryDays: { type: Number, min: 0, max: 3650 },
+      maxRedeemPercent: { type: Number, min: 1, max: 90 },
+      redeemEnabled: { type: Boolean },
+      tiers: {
+        type: [{ _id: false, minSpend: { type: Number, min: 0, required: true }, percent: { type: Number, min: 0.1, max: 50, required: true } }],
+        default: undefined,
+      },
+      tierStacksWithPromo: { type: Boolean },
     },
     label: {
       width: { type: Number, min: LABEL_LIMITS.minW, max: LABEL_LIMITS.maxW },

@@ -27,7 +27,7 @@ import { markingLabel } from '@/lib/gs1';
 import { percentOff, saleListPrice } from '@/lib/posCart';
 
 export type ReceiptSale = Pick<ISale, 'saleNo' | 'productSnapshot' | 'customerSnapshot' | 'paymentType' | 'bankName' | 'bankParts' | 'totalAmount' | 'paidAmount' | 'remainingAmount' | 'soldBy' | 'dueDate' | 'createdAt' | 'discount'>
-  & Partial<Pick<ISale, 'listTotal' | 'tableNumber' | 'forTableNumber' | 'markingCodes' | 'roundingAdjustment' | 'seller' | 'returns'>>
+  & Partial<Pick<ISale, 'listTotal' | 'tableNumber' | 'forTableNumber' | 'markingCodes' | 'roundingAdjustment' | 'seller' | 'returns' | 'promoDiscount' | 'bonusRedeemed'>>
   & Parameters<typeof computeInstallmentPlan>[0];
 
 export const RECEIPT_CODE_TYPES = ['none', 'barcode', 'qr'] as const;
@@ -107,6 +107,8 @@ export interface ReceiptView {
     discount: number;
     rounding: number;
     returned: number;
+    /** Bonus bilan to'langan (pul emas — kassaga tushmaydi) */
+    bonus: number;
     total: number;
     /** To'lov usullari yig'indisi (qaytarishdan oldin) */
     tendered: number;
@@ -135,16 +137,18 @@ const money = (n: number, d: Dict) => `${fmtMoney(n)} ${d.common.sum}`;
 const signed = (n: number, d: Dict) => `${n > 0 ? '+' : '−'} ${fmtMoney(Math.abs(n))} ${d.common.sum}`;
 
 /** Qaytarishlar: dona qaytarish (miqdor) va narx tuzatish (kind: 'price', miqdorsiz) */
-function returnsOf(s: ReceiptSale): { qty: number; amount: number; refund: number } {
+function returnsOf(s: ReceiptSale): { qty: number; amount: number; refund: number; bonus: number } {
   let qty = 0;
   let amount = 0;
   let refund = 0;
+  let bonus = 0;
   for (const r of s.returns ?? []) {
     if (r.kind !== 'price') qty = roundQty(qty + (r.qty ?? 0));
     amount += r.amount ?? 0;
     refund += r.refundAmount ?? 0;
+    bonus += r.bonusRefund ?? 0;
   }
-  return { qty, amount, refund };
+  return { qty, amount, refund, bonus };
 }
 
 export function buildReceiptView(input: ReceiptViewInput): ReceiptView {
@@ -162,13 +166,18 @@ export function buildReceiptView(input: ReceiptViewInput): ReceiptView {
   const ret = sales.map(returnsOf);
   // Qator summasi — asl xarid bo'yicha (qaytarish qo'shib), yaxlitlashsiz; asl narx (listTotal — qator narxi
   // tushirilgan) shu summa bilan solishtiriladi: yaxlitlash chegirma emas
-  const lineSums = sales.map((s, i) => s.totalAmount + ret[i].amount - (s.roundingAdjustment ?? 0));
+  // Bonus bilan to'langan qism (pul emas): qator qiymatiga qo'shiladi, jamigacha alohida qator bo'lib ayiriladi
+  const bonusNow = sales.reduce((s, x) => s + (x.bonusRedeemed ?? 0), 0);
+  const lineSums = sales.map((s, i) => s.totalAmount + ret[i].amount + (s.bonusRedeemed ?? 0) + ret[i].bonus - (s.roundingAdjustment ?? 0));
   const lists = sales.map((s, i) => saleListPrice({ totalAmount: lineSums[i], discount: s.discount, listTotal: s.listTotal }));
   // Chegirma: qator narxi tushirilgani + kassa chegirmasi (asl narx − sotuv summasi)
   const discount = sales.reduce((sum, _, i) => sum + lists[i] - lineSums[i], 0);
-  const returned = ret.reduce((s, r) => s + r.amount, 0);
+  // Aksiya ulushi chegirma ichida (alohida qator) — qolgani oddiy chegirma
+  const promo = Math.min(discount, sales.reduce((s, x) => s + (x.promoDiscount ?? 0), 0));
+  // Qaytarilgan qiymat: pul + qaytarilgan bonus
+  const returned = ret.reduce((s, r) => s + r.amount + r.bonus, 0);
   const refunded = ret.reduce((s, r) => s + r.refund, 0);
-  const subtotal = total + returned - rounding + discount;
+  const subtotal = total + bonusNow + returned - rounding + discount;
   const sameType = sales.every((x) => x.paymentType === first.paymentType);
   // Nasiya jadvali faqat bitta sotuvli chekda (kassa cheki — doim naqd)
   const plan = sales.length === 1 && first.paymentType === 'installment' ? computeInstallmentPlan(first) : null;
@@ -234,10 +243,12 @@ export function buildReceiptView(input: ReceiptViewInput): ReceiptView {
     label: k.itemsCount,
     value: fractional ? tr(d.common.nPcs, { n: itemsCount }) : qtyWithUnit(itemsCount, null, d.stock.fields.units),
   }];
-  if (discount > 0 || rounding !== 0 || returned > 0) summary.push({ key: 'subtotal', label: k.subtotal, value: money(subtotal, d), amount: subtotal });
-  if (discount > 0) summary.push({ key: 'discount', label: k.discount, value: `− ${money(discount, d)}`, amount: -discount });
+  if (discount > 0 || rounding !== 0 || returned > 0 || bonusNow > 0) summary.push({ key: 'subtotal', label: k.subtotal, value: money(subtotal, d), amount: subtotal });
+  if (promo > 0) summary.push({ key: 'promo', label: d.loyalty.receipt.promo, value: `− ${money(promo, d)}`, amount: -promo });
+  if (discount - promo > 0) summary.push({ key: 'discount', label: k.discount, value: `− ${money(discount - promo, d)}`, amount: -(discount - promo) });
   if (rounding !== 0) summary.push({ key: 'rounding', label: d.sales.rules.rounding, value: signed(rounding, d), amount: rounding });
   if (returned > 0) summary.push({ key: 'return', label: k.returned, value: `− ${money(returned, d)}`, amount: -returned });
+  if (bonusNow > 0) summary.push({ key: 'bonus', label: d.loyalty.receipt.bonusPaid, value: `− ${money(bonusNow, d)}`, amount: -bonusNow });
 
   /* ── to'lov ── */
   const byMethod = new Map<string, number>();
@@ -308,6 +319,7 @@ export function buildReceiptView(input: ReceiptViewInput): ReceiptView {
       discount,
       rounding,
       returned,
+      bonus: bonusNow,
       total,
       tendered,
       refunded,
