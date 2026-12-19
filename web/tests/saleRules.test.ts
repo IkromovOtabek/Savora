@@ -216,6 +216,8 @@ describe.skipIf(!URI)('sotuv qoidalari — baza bilan', () => {
     expect(sum((s) => s.totalAmount)).toBe(19_500);
     expect(sum((s) => s.paidAmount)).toBe(19_500);
     expect(sum((s) => s.roundingAdjustment ?? 0)).toBe(-245);
+    // Yaxlitlash chegirma emas: asl narx (listTotal) yozilmaydi — chekda «−X%» chiqmasin
+    expect(sales.every((s: { listTotal?: number }) => s.listTotal === undefined)).toBe(true);
   });
 
   it('POS yaxlitlash (1000 eng yaqini) + qarz: qoldiq yaxlitlangan jamidan', async () => {

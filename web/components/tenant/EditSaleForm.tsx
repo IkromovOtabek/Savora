@@ -1,5 +1,6 @@
 'use client';
 
+import { matchesWords, searchWords } from '@/lib/textSearch';
 import { useActionState, useCallback, useEffect, useMemo, useState } from 'react';
 import { useToastOnState } from '@/lib/useToastOnState';
 import { editSaleAction } from '@/app/actions/sales';
@@ -142,8 +143,9 @@ export default function EditSaleForm(p: Props) {
   // Tovar qidiruvi: nom, IMEI, shtrix-kod (bo'sh — filialdagi barcha tovarlar)
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const words = searchWords(q);
     const all = q
-      ? p.swapProducts.filter((x) => x.name.toLowerCase().includes(q) || (x.imei ?? '').toLowerCase().includes(q) || (x.barcode ?? '') === q)
+      ? p.swapProducts.filter((x) => matchesWords([x.name], words) || (!/\s/.test(q) && (x.imei ?? '').toLowerCase().includes(q)) || (x.barcode ?? '') === q)
       : p.swapProducts;
     return { items: all };
   }, [p.swapProducts, query]);
@@ -180,9 +182,8 @@ export default function EditSaleForm(p: Props) {
   // Yangi turda nasiya jadvali (oddiy nasiya yoki bank + oylik mijoz qismi)
   const typeInstallment = typeOn && (kind === 'installment' || (bankSplitPart > 0 && unit === 'months'));
   const pickKind = (k: SaleKind) => {
+    // Tovar tanlovi saqlanadi — tur bilan birga almashtiriladi (server: avval tovar, keyin tur)
     setKind(k);
-    setSwapOn(false);
-    setPicked(null);
     setSettle('now');
     if (k === 'bank_credit' && bankRows.length === 0) {
       setBankRows([{ bank: p.typeChange?.banks.length === 1 ? p.typeChange.banks[0] : '', amount: String(Math.max(0, (Number(price) || p.totalAmount) - p.paidAmount)) }]);
@@ -271,9 +272,7 @@ export default function EditSaleForm(p: Props) {
           {/* Tovar */}
           <div className="auth-field">
             <span className="sl-pm-l">{t.product}</span>
-            {typeOn ? (
-              <small className="sl-edit-hint">{t.typeNoSwap}</small>
-            ) : p.swapBlocked ? (
+            {p.swapBlocked ? (
               <small className="sl-edit-hint">{t.productMarked}</small>
             ) : !swapOn ? (
               <button type="button" className="btn btn-tinted btn-sm btn-with-icon sl-edit-cust-x" onClick={() => setSwapOn(true)} disabled={isPending}>
@@ -382,6 +381,7 @@ export default function EditSaleForm(p: Props) {
           ) : (
             <small className="sl-edit-hint">{t.settleBankOnly}</small>
           ))}
+          {calc && calc.delta > 0 && p.typeChange && <small className="sl-edit-hint">{t.settleTypeHint}</small>}
           {calc && calc.collectNow > 0 && <PayMethodPicker value={method} onChange={setMethod} disabled={isPending} name="method" />}
 
           {/* Tur almashtirish: bank ulushlari, pul oqibati, yangi turning muddatlari */}

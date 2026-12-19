@@ -1,12 +1,13 @@
 'use client';
 
+import { matchesWords, searchWords } from '@/lib/textSearch';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { posSaleAction, type PosDone } from '@/app/actions/pos';
 import { PosDoneModal, PosPayModal, type PosPayment } from './PosCheckout';
 import PosScanButton from './PosScanButton';
-import { DISCOUNT_PRESETS, POS_HANDOFF_KEY, allocateDiscount, discountAmount, unitPriceFor, type DiscountKind, type PosHandoff } from '@/lib/posCart';
+import { DISCOUNT_PRESETS, POS_HANDOFF_KEY, allocateDiscount, discountAmount, percentOff, priceAfterPercent, unitPriceFor, type DiscountKind, type PosHandoff } from '@/lib/posCart';
 import { fmtMoney } from '@/lib/format';
 import { toast } from '@/lib/toast';
 import Icon from '@/components/icons/Icon';
@@ -126,7 +127,7 @@ export default function PosScreen({
 }: {
   products: PosProduct[];
   /** Do'kon sotuv qoidalari: chek jamini yaxlitlash, minus qoldiq (server ham shu qoida bilan qayta hisoblaydi) */
-  rules: Pick<SaleRules, 'roundingStep' | 'roundingMode' | 'allowNegativeStock'>;
+  rules: Pick<SaleRules, 'roundingStep' | 'roundingMode' | 'allowNegativeStock' | 'allowPriceChange'>;
   /** Sotuvchini tanlash (kassirdan boshqa xodim) — 1 tadan ko'p bo'lsa ko'rinadi */
   sellers?: SellerOption[];
   /** Do'kon sozlamasi: warn — kodsiz ham sotiladi (ogohlantirish), require — kod skanerlanmaguncha to'lov yo'q */
@@ -228,10 +229,11 @@ export default function PosScreen({
   // Tovar to'ri: turkum / sevimlilar / qidiruv bo'yicha (sevimlilar oldinda)
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const words = searchWords(q);
     const list = products
       .filter((p) => cat !== '★' || favs.has(p.id))
       .filter((p) => !catIds || (p.categoryId && catIds.has(p.categoryId)))
-      .filter((p) => !q || p.name.toLowerCase().includes(q) || p.codes.some((c) => c.toLowerCase().includes(q)));
+      .filter((p) => !q || matchesWords([p.name], words) || (!/\s/.test(q) && p.codes.some((c) => c.toLowerCase().includes(q))));
     return favs.size && !q ? [...list.filter((p) => favs.has(p.id)), ...list.filter((p) => !favs.has(p.id))] : list;
   }, [query, products, catIds, cat, favs]);
   const grid = filtered.slice(0, limit);
@@ -254,15 +256,20 @@ export default function PosScreen({
     const base = unitPriceFor(p, wholesale);
     const custom = Number(line.price) || 0;
     const needsPrice = base <= 0;
-    const unit = needsPrice || (canEditPrice && custom > 0) ? custom : base;
+    // Qator narxi: arzonroq — «Chegirma» huquqi bilan, qimmatroq — «Narxni o'zgartirish» bilan
+    const canLower = canEditPrice || canDiscount;
+    // Do'kon qoidasi «narxni o'zgartirish» o'chiq — qimmatroq narx hech kimga ruxsat emas (server ham rad etadi)
+    const priceOver = !needsPrice && custom > base && (!canEditPrice || !rules.allowPriceChange);
+    const unit = needsPrice || (canLower && custom > 0 && !priceOver) ? custom : base;
+    const off = needsPrice ? 0 : percentOff(base, unit);
     const fractional = p.tracked && isFractionalUnit(p.unit);
     const badQty = fractional && line.qtyText !== undefined && parseQty(line.qtyText, p.unit) === null;
     // Markirovka: har donaga bitta kod (kasrli birlikda — qatorga bitta)
     const marks = line.marks ?? [];
     const need = p.marked ? markingNeed(line.qty, p.unit) : marks.length;
     const missing = p.marked ? markingShortfall(line.qty, p.unit, marks.length) : 0;
-    return [{ line, p, unit, needsPrice, fractional, badQty, marks, need, missing, isWholesale: wholesale && !!p.wholesalePrice, total: priceTimesQty(unit, line.qty) }];
-  }), [cart, byId, wholesale, canEditPrice]);
+    return [{ line, p, base, unit, off, priceOver, needsPrice, fractional, badQty, marks, need, missing, isWholesale: wholesale && !!p.wholesalePrice, total: priceTimesQty(unit, line.qty) }];
+  }), [cart, byId, wholesale, canEditPrice, canDiscount, rules.allowPriceChange]);
 
   const subtotal = rows.reduce((s, r) => s + r.total, 0);
   const discount = canDiscount ? discountAmount(subtotal, { kind: discountKind, value: Number(discountValue) || 0 }) : 0;
@@ -270,7 +277,7 @@ export default function PosScreen({
   const preRound = subtotal - discount;
   const rounded = roundTotal(preRound, rules);
   const total = rounded.total;
-  const missingPrice = rows.some((r) => r.unit <= 0 || r.badQty);
+  const missingPrice = rows.some((r) => r.unit <= 0 || r.badQty || r.priceOver);
   // Yetishmagan markirovka kodlari: majburiy rejimda to'lov yopiq, aks holda ogohlantirish
   const markMissing = rows.reduce((s, r) => s + r.missing, 0);
   const markBlocked = markingMode === 'require' && markMissing > 0;
@@ -452,7 +459,7 @@ export default function PosScreen({
         lines: rows.map((r) => ({
           productId: r.p.id,
           qty: r.line.qty,
-          price: r.needsPrice || (canEditPrice && Number(r.line.price) > 0) ? r.unit : undefined,
+          price: r.needsPrice || r.unit !== r.base ? r.unit : undefined,
           ...(r.marks.length ? { markingCodes: r.marks.map((m) => m.code) } : {}),
         })),
         wholesale,
@@ -575,12 +582,16 @@ export default function PosScreen({
   useEffect(() => {
     if (payMethod || done) return; // oyna ochiq — o'z tugmalari bor
     function onKey(e: KeyboardEvent) {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey) return;
+      // Alt + harf — matn katagida (masalan skanerdan keyin qidiruvda) ham ishlaydi; macOS'da Alt maxsus belgi
+      // beradi, shuning uchun harf e.code dan olinadi
+      const altLetter = e.altKey && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : null;
+      if (e.altKey && !altLetter) return;
       if (e.key === 'Escape') { (document.activeElement as HTMLElement | null)?.blur(); setPanel(null); return; }
-      if (isTyping(e.target)) return;
+      if (!altLetter && isTyping(e.target)) return;
       // Pistolet skaner: fokus boshqa joyda bo'lsa ham raqamlar qidiruv katagiga tushadi
-      if (gun && /^[0-9]$/.test(e.key)) { searchRef.current?.focus(); return; }
-      const key = e.key.toLowerCase();
+      if (!altLetter && gun && /^[0-9]$/.test(e.key)) { searchRef.current?.focus(); return; }
+      const key = altLetter ?? e.key.toLowerCase();
       if (key === '/') { e.preventDefault(); searchRef.current?.focus(); }
       else if (e.key === '?') { e.preventDefault(); setPanel((p) => (p === 'keys' ? null : 'keys')); }
       else if (key === 'j') { e.preventDefault(); openPanel('customer'); }
@@ -821,6 +832,7 @@ export default function PosScreen({
                 <dl className="pos-keys">
                   {KEYS.map(([key, label]) => (<div key={key}><dt>{kbd(key)}</dt><dd>{label}</dd></div>))}
                 </dl>
+                <p className="pos-hint">{rk.keysAltHint}</p>
               </>
             )}
             {panel === 'customer' && (
@@ -903,6 +915,7 @@ export default function PosScreen({
                       <small>
                         {r.p.codes[0]}
                         {r.isWholesale && <span className="pos-tag">{k.wholesaleTag}</span>}
+                        {r.off > 0 && <span className="pos-tag pos-off">−{r.off}%</span>}
                         {(r.p.marked || r.marks.length > 0) && (
                           <span
                             className={`pos-tag pos-mark${r.missing ? ' is-missing' : ''}`}
@@ -914,9 +927,12 @@ export default function PosScreen({
                       </small>
                     </span>
                     <span className="pos-line-sum">
-                      <small>{fmtQty(r.line.qty)} {unitLabel(r.p) || ''} × {r.unit > 0 ? fmtMoney(r.unit) : '—'}</small>
+                      <small>
+                        {fmtQty(r.line.qty)} {unitLabel(r.p) || ''} × {r.unit > 0 ? fmtMoney(r.unit) : '—'}
+                      </small>
                       <b>
-                        {lineDiscounts[i] > 0 && <s>{fmtMoney(r.total)}</s>}
+                        {/* Ustidan chizilgan — asl narx (qator narxi tushirilgan va/yoki kassa chegirmasi) */}
+                        {(lineDiscounts[i] > 0 || r.off > 0) && <s>{fmtMoney(r.off > 0 ? priceTimesQty(r.base, r.line.qty) : r.total)}</s>}
                         {money(r.total - (lineDiscounts[i] ?? 0))}
                       </b>
                     </span>
@@ -942,15 +958,35 @@ export default function PosScreen({
                         <button type="button" onClick={() => changeQty(i, 1)} aria-label={k.qtyInc} disabled={!r.p.tracked || r.line.qty >= maxQty(r.p)}>+</button>
                         {r.fractional && <small className="pos-qty-unit">{unitLabel(r.p)}</small>}
                       </div>
-                      {(r.needsPrice || canEditPrice) && (
+                      {(r.needsPrice || canEditPrice || canDiscount) && (
                         <input
-                          className="pos-price-input"
+                          className={`pos-price-input${r.priceOver ? ' is-bad' : ''}`}
                           inputMode="numeric"
                           value={r.line.price}
                           placeholder={r.needsPrice ? k.priceNeeded : fmtMoney(r.unit)}
                           aria-label={`${k.price}: ${r.p.name}`}
+                          aria-invalid={r.priceOver || undefined}
+                          title={r.priceOver ? k.priceOverHint : k.linePriceHint}
                           onChange={(e) => setCart((prev) => prev.map((l, idx) => idx === i ? { ...l, price: e.target.value.replace(/\D/g, '') } : l))}
                         />
+                      )}
+                      {/* Foiz bilan: 15 → narx 15% arzon (asl narxdan) */}
+                      {!r.needsPrice && (canEditPrice || canDiscount) && (
+                        <label className="pos-pct">
+                          <input
+                            inputMode="numeric"
+                            maxLength={3}
+                            value={r.off > 0 ? String(Math.round(r.off)) : ''}
+                            placeholder="0"
+                            aria-label={`${k.linePercent}: ${r.p.name}`}
+                            onChange={(e) => {
+                              const pct = Math.min(99, Number(e.target.value.replace(/\D/g, '')) || 0);
+                              const v = pct > 0 ? String(priceAfterPercent(r.base, pct)) : '';
+                              setCart((prev) => prev.map((l, idx) => idx === i ? { ...l, price: v } : l));
+                            }}
+                          />
+                          <span>%</span>
+                        </label>
                       )}
                       <button type="button" className="pos-del" onClick={() => removeLine(i)} aria-label={k.remove} title={k.remove}>
                         <Icon name="trash" size={16} />

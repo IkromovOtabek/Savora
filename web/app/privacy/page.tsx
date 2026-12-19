@@ -122,8 +122,32 @@ const SECTIONS: LegalSection[] = [
           <li>Fayl va rasm saqlash &mdash; <Ph>provayder</Ph>;</li>
           <li>SMS yuborish &mdash; SMS-shlyuz provayderi (masalan, Eskiz.uz): faqat telefon raqami va xabar matni;</li>
           <li>Telegram &mdash; bog&apos;langan hisobga bildirishnomalar;</li>
+          <li>Meta (Instagram) &mdash; do&apos;kon Instagram&apos;ni ulagan bo&apos;lsa: Direct xabarlariga javob va izohlarga javob yuborish uchun;</li>
           <li>Sun&apos;iy intellekt yordamchisi (yoqilgan bo&apos;lsa) &mdash; <Ph>AI provayder</Ph>: faqat so&apos;rovga javob berish uchun zarur ma&apos;lumot, provayderga modelni o&apos;qitish uchun berilmaydi;</li>
           <li>Davlat organlari &mdash; faqat qonunda belgilangan tartibda.</li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: 'instagram',
+    title: 'Instagram integratsiyasi',
+    body: (
+      <>
+        <p>
+          Do&apos;kon o&apos;z Instagram professional akkauntini Savora&apos;ga ulasa, Savora Meta ruxsati bilan quyidagilarni oladi:
+          akkaunt id, nomi va rasmi; do&apos;konga Direct&apos;da yozgan mijozlarning Instagram id, nomi, rasmi va xabarlari; narx
+          so&apos;ralgan izohlar. Bu ma&apos;lumotlar faqat shu do&apos;konning bazasida saqlanadi va faqat mijozga javob berish va
+          buyurtmani rasmiylashtirish uchun ishlatiladi. Reklama uchun ishlatilmaydi va boshqa do&apos;konlarga ko&apos;rinmaydi.
+        </p>
+        <p>
+          Do&apos;kon AI sotuvchini yoqsa, javob yozish uchun suhbat matni va do&apos;kon katalogi AI provayderiga yuboriladi
+          (modelni o&apos;qitish uchun emas). Instagram kirish kaliti shifrlangan holda saqlanadi.
+        </p>
+        <h3 id="ochirish">Ma&apos;lumotni o&apos;chirish</h3>
+        <ul>
+          <li>Do&apos;kon: Savora &rarr; E-commerce &rarr; Instagram &rarr; «Uzish» &mdash; Savora&apos;ning Instagram&apos;ga kirishi darhol to&apos;xtaydi. Ruxsatni Instagram sozlamalarida (Ilovalar va saytlar) ham bekor qilish mumkin.</li>
+          <li>Saqlangan Instagram suhbatlarini butunlay o&apos;chirish uchun do&apos;kon yoki mijoz «Aloqa» bo&apos;limidagi manzilga yozadi: Instagram nomini ko&apos;rsating. So&apos;rov 30 kun ichida bajariladi va natija javob xatida tasdiqlanadi.</li>
         </ul>
       </>
     ),

@@ -45,7 +45,7 @@ export const uz = {
     addBtn: 'Mijoz',
     addAria: "Yangi mijoz qo'shish",
     searchLabel: 'Mijozni qidirish',
-    searchPlaceholder: 'Ism yoki telefon raqami…',
+    searchPlaceholder: 'Ism, telefon, manzil, mahsulot yoki IMEI…',
     notFoundTitle: 'Mijoz topilmadi',
     /** {q} — qidiruv so'zi */
     notFoundText: '"{q}" bo‘yicha natija yo‘q. Boshqa ism yoki raqam bilan urinib ko‘ring.',
@@ -61,6 +61,7 @@ export const uz = {
     newTitle: 'Yangi mijoz',
     newSub: 'Ism va telefon majburiy, qolganlari ixtiyoriy',
     profileAria: 'Mijoz profili',
+    photosAria: 'Mijoz rasmlari',
     /** {date} — mijoz bo'lgan sana */
     since: 'Mijoz: {date} dan',
     call: "Qo'ng'iroq",
@@ -613,7 +614,7 @@ export const ru: typeof uz = {
     addBtn: 'Клиент',
     addAria: 'Добавить нового клиента',
     searchLabel: 'Поиск клиента',
-    searchPlaceholder: 'Имя или номер телефона…',
+    searchPlaceholder: 'Имя, телефон, адрес, товар или IMEI…',
     notFoundTitle: 'Клиент не найден',
     notFoundText: 'По запросу «{q}» ничего не найдено. Попробуйте другое имя или номер.',
     clearSearch: 'Сбросить поиск',
@@ -627,6 +628,7 @@ export const ru: typeof uz = {
     newTitle: 'Новый клиент',
     newSub: 'Имя и телефон обязательны, остальное — по желанию',
     profileAria: 'Профиль клиента',
+    photosAria: 'Фото клиента',
     since: 'Клиент с {date}',
     call: 'Позвонить',
     sms: 'SMS',

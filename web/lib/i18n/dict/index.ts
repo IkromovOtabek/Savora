@@ -27,6 +27,7 @@ import * as loyalty from './loyalty';
 import * as promos from './promos';
 import * as customerCrm from './customerCrm';
 import * as loyaltyCard from './loyaltyCard';
+import * as instagram from './instagram';
 
 /**
  * Barcha bo'lim lug'atlari. Yangi bo'lim qo'shish: dict/<nom>.ts yarating (uz + ru: typeof uz),
@@ -62,6 +63,7 @@ export const dictionaries = {
     promos: promos.uz,
     customerCrm: customerCrm.uz,
     loyaltyCard: loyaltyCard.uz,
+    instagram: instagram.uz,
   },
   ru: {
     common: common.ru,
@@ -92,6 +94,7 @@ export const dictionaries = {
     promos: promos.ru,
     customerCrm: customerCrm.ru,
     loyaltyCard: loyaltyCard.ru,
+    instagram: instagram.ru,
   },
 } satisfies Record<Locale, unknown>;
 

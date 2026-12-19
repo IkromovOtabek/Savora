@@ -169,8 +169,9 @@ export async function editSale(
         purchasePrice: product.purchasePrice, saleQuantity: qty, unit: product.unit,
         ...(product.ikpu ? { ikpu: product.ikpu } : {}),
       };
-      // Chegirma (aksiya, daraja ham) eski tovar narxidan edi
+      // Chegirma (aksiya, daraja ham) va asl narx eski tovarniki edi
       if (sale.discount) unset.discount = '';
+      if (sale.listTotal) unset.listTotal = '';
       if (sale.promoDiscount) { unset.promoDiscount = ''; unset.promos = ''; }
       if (sale.tierDiscount) { unset.tierDiscount = ''; unset.tierPercent = ''; }
       changes.push({ field: 'product', from: snap(sale.productSnapshot?.name ?? ''), to: snap(product.name) });

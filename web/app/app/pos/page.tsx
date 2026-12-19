@@ -75,7 +75,7 @@ export default async function PosPage() {
       shopName={org.name}
       canInstallment={!!(features.variant || features.nasiya)}
       markingMode={markingModeOf(settings.stock?.markingMode)}
-      rules={{ roundingStep: rules.roundingStep, roundingMode: rules.roundingMode, allowNegativeStock: rules.allowNegativeStock }}
+      rules={{ roundingStep: rules.roundingStep, roundingMode: rules.roundingMode, allowNegativeStock: rules.allowNegativeStock, allowPriceChange: rules.allowPriceChange }}
       sellers={sellers}
     />
   );

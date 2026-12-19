@@ -30,7 +30,7 @@ type SumRow = { n: number; sum: number };
 export default async function SalesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; type?: string; p?: string; q?: string }>;
+  searchParams: Promise<{ status?: string; type?: string; p?: string; q?: string; bank?: string }>;
 }) {
   const sp = await searchParams;
   await requirePermission('sales.view');
@@ -56,6 +56,10 @@ export default async function SalesPage({
   // «Bank krediti» — bank + nasiya / qarz sotuvlari ham (ularning bank ulushi Kredit kassada)
   if (typeParam === 'bank_credit') Object.assign(filter, bankFinancedFilter());
   else if (typeParam) filter.paymentType = typeParam;
+  // Kredit kassa kartasidan «Batafsil» — faqat shu bank ishtirok etgan sotuvlar
+  const bankParam = typeParam === 'bank_credit' ? (sp.bank ?? '').trim().slice(0, 80) : '';
+  const andParts: Record<string, unknown>[] = [];
+  if (bankParam) andParts.push({ $or: [{ bankName: bankParam }, { 'bankParts.bankName': bankParam }] });
   // Davr: Hammasi (sukut) · Kecha · Bugun · Hafta · Oy · Yil · aniq kun
   const period = parsePeriod(sp.p, 'all');
   const periodMatch: Record<string, unknown> = {};
@@ -67,7 +71,8 @@ export default async function SalesPage({
   // Qidiruv: mahsulot, mijoz (ism/telefon), sotuv raqami, IMEI — filtrlar bilan birga
   const q = normSaleQuery(sp.q);
   const qFilter = saleSearchFilter(q);
-  if (qFilter) filter.$and = [qFilter];
+  if (qFilter) andParts.push(qFilter);
+  if (andParts.length) filter.$and = andParts;
   const activeStatus = filter.status as SaleStatus | undefined;
   const activeType = typeParam;
 
@@ -164,16 +169,17 @@ export default async function SalesPage({
     return true;
   });
 
-  const href = (status?: string, type?: string, p: PeriodKey = period, search: string = q) => {
+  const href = (status?: string, type?: string, p: PeriodKey = period, search: string = q, bank: string = bankParam) => {
     const qs = new URLSearchParams();
     if (status) qs.set('status', status);
     if (type) qs.set('type', type);
+    if (type === 'bank_credit' && bank) qs.set('bank', bank);
     if (p !== 'all') qs.set('p', p);
     if (search) qs.set('q', search);
     const s = qs.toString();
     return s ? `/app/sales?${s}` : '/app/sales';
   };
-  const filtered = !!(activeStatus || activeType || period !== 'all' || q);
+  const filtered = !!(activeStatus || activeType || period !== 'all' || q || bankParam);
   const canExport = features.export && perms.has('export.data');
 
   return (
@@ -235,6 +241,7 @@ export default async function SalesPage({
       <form method="get" action="/app/sales" className="sl-search" role="search">
         {activeStatus && <input type="hidden" name="status" value={activeStatus} />}
         {activeType && <input type="hidden" name="type" value={activeType} />}
+        {bankParam && <input type="hidden" name="bank" value={bankParam} />}
         {period !== 'all' && <input type="hidden" name="p" value={period} />}
         <label htmlFor="sl-q" className="sl-search-field">
           <Icon name="search" size={17} />
@@ -272,6 +279,16 @@ export default async function SalesPage({
             </Link>
           ))}
         </nav>
+        {bankParam && (
+          <Link
+            href={href(activeStatus, activeType, period, q, '')}
+            className="sl-chip"
+            aria-current="page"
+            title={d.common.reset}
+          >
+            <Icon name="building" size={14} /> {bankParam} ×
+          </Link>
+        )}
         <PeriodSeg basePath={href(activeStatus, activeType, 'all')} current={period} defaultKey="all" />
       </div>
 

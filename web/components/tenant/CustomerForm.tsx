@@ -3,7 +3,8 @@
 import { useActionState } from 'react';
 import { useToastOnState } from '@/lib/useToastOnState';
 import { createCustomerAction, updateCustomerAction } from '@/app/actions/customers';
-import ImageUploadField from '@/components/ui/ImageUploadField';
+import MultiImageUploadField from '@/components/ui/MultiImageUploadField';
+import { CUSTOMER_PHOTOS_MAX } from '@/lib/customerPhotos';
 import Icon from '@/components/icons/Icon';
 import { useDict } from '@/lib/i18n/client';
 import SegmentFields from '@/components/tenant/customers/SegmentFields';
@@ -13,7 +14,7 @@ interface Props {
   mode: 'create' | 'edit';
   returnTo?: string;
   mediaEnabled?: boolean;
-  initial?: { id: string; fullName: string; phone: string; address: string; notes: string; photoUrl?: string };
+  initial?: { id: string; fullName: string; phone: string; address: string; notes: string; photoUrl?: string; photoUrls?: string[] };
   /** Guruh/teg tanlovi (faqat `loyalty.manage` huquqi bo'lsa beriladi; tahrirda — kartochkadagi alohida blok) */
   segments?: { groups: SegmentOption[]; tags: SegmentOption[] };
 }
@@ -74,7 +75,8 @@ export default function CustomerForm({ mode, initial, returnTo, mediaEnabled, se
         <fieldset className="cl-fsec" disabled={isPending}>
           <legend className="cl-fsec-h"><Icon name="camera" size={15} /> {f.photo}</legend>
           <div className="cl-fsec-body">
-            <ImageUploadField defaultValue={initial?.photoUrl} disabled={isPending} />
+            {/* 5 tagacha rasm: yuz, pasport, hujjatlar */}
+            <MultiImageUploadField defaultValue={initial?.photoUrls?.length ? initial.photoUrls : initial?.photoUrl ? [initial.photoUrl] : []} max={CUSTOMER_PHOTOS_MAX} disabled={isPending} />
           </div>
         </fieldset>
       )}

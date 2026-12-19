@@ -8,6 +8,7 @@ import { useDict } from '@/lib/i18n/client';
 import { tr } from '@/lib/i18n/fmt';
 import { PAY_METHODS, settlePayment, type PayMethod, type PayPart } from '@/lib/payMethods';
 import type { PosDone } from '@/app/actions/pos';
+import { POS_AUTOPRINT_KEY } from '@/lib/escpos/config';
 
 export interface PosPayment { mode: 'full' | 'debt' | 'installment'; parts: PayPart[]; dueDate?: string; months?: number }
 
@@ -16,7 +17,7 @@ type Tile = PayMethod | 'debt';
 const TILES: Tile[] = [...PAY_METHODS, 'debt'];
 /** Naqd: tez tanlov — summani shu kupyuraga yaxlitlash */
 const NOTES = [1000, 5000, 10000, 50000, 100000, 200000];
-const AUTO_PRINT_KEY = 'savora_pos_autoprint';
+const AUTO_PRINT_KEY = POS_AUTOPRINT_KEY;
 /** Naqd yetmaganda: qoldiqni qaytarish muddati (kun) yoki nasiya oylari */
 const REST_DUE: { key: 'week1' | 'week2' | 'month1' | 'month3'; days: number }[] = [
   { key: 'week1', days: 7 }, { key: 'week2', days: 14 }, { key: 'month1', days: 30 }, { key: 'month3', days: 90 },

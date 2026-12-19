@@ -312,6 +312,7 @@ export async function writeSales(
         remainingAmount: remaining,
         installmentMonths: terms.months,
         payDay: terms.payDay,
+        ...(terms.installmentStartAt ? { installmentStartAt: terms.installmentStartAt } : {}),
         // Nasiya boshlang'ich to'lovi = sotuv paytidagi to'langan (oy jadvali shu asosda)
         downPayment: terms.paymentType === 'installment' ? paid : undefined,
         dueDate: remaining > 0 ? terms.dueDate : undefined,
@@ -326,6 +327,9 @@ export async function writeSales(
         ...(line.bonusRedeemed ? { bonusRedeemed: line.bonusRedeemed } : {}),
         ...(seller ? { seller } : {}),
         ...(checked.flags[idx] ? { ruleFlags: checked.flags[idx] } : {}),
+        // Asl narx — berilgan narxdan yuqori bo'lsa (qator narxi tushirilgan yoki chegirma). Yaxlitlash farqi
+        // chegirma emas — solishtirish yaxlitlashdan oldingi summa bilan (aks holda chekda «−0%» chiqardi)
+        ...(line.listTotal > line.total - (line.roundingAdjustment ?? 0) ? { listTotal: line.listTotal } : {}),
         // Kalit faqat birinchi qatorda (unikal indeks); savatning qolgani — checkoutId orqali
         ...(input.clientSaleId && idx === 0 ? { clientSaleId: input.clientSaleId } : {}),
         soldBy: user.username,

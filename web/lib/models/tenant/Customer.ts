@@ -5,6 +5,7 @@ export interface ICustomer {
   phone: string;
   address?: string;
   notes?: string;
+  /** Asosiy rasm (avatar) — `photoUrls[0]` bilan bir xil; eski yozuvlarda faqat shu */
   photoUrl?: string;
   /** Mijoz guruhi (CustomerSegment kind 'group') — bittadan ko'p emas */
   groupId?: Types.ObjectId;
@@ -17,6 +18,8 @@ export interface ICustomer {
   bonusBalance?: number;
   /** Sodiqlik kartasi raqami (LC + 10 raqam) — kassada skanerlanadi (Telegram karta QR/shtrix-kodi) */
   cardNo?: string;
+  /** Mijoz rasmlari (yuz, pasport, hujjat…) — ko'pi bilan CUSTOMER_PHOTOS_MAX (lib/customerPhotos) */
+  photoUrls?: string[];
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -32,6 +35,7 @@ export const customerSchema = new Schema<ICustomer>(
     tagIds: { type: [{ type: Schema.Types.ObjectId, ref: 'CustomerSegment' }], default: undefined },
     bonusBalance: { type: Number },
     cardNo: { type: String, trim: true, maxlength: 20 },
+    photoUrls: { type: [String], default: undefined },
   },
   { timestamps: true, collection: 'customers' }
 );

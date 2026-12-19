@@ -1,5 +1,6 @@
 'use client';
 
+import { matchesWords, searchWords } from '@/lib/textSearch';
 import Link from 'next/link';
 import { useActionState, useEffect, useMemo, useState, useTransition } from 'react';
 import { useToastOnState } from '@/lib/useToastOnState';
@@ -7,10 +8,10 @@ import { createSaleAction, lookupProductByImei } from '@/app/actions/sales';
 import { PaymentType } from '@/lib/models/tenant/Sale';
 import { OrgFeatures } from '@/lib/features';
 import { MAX_BANK_DEBT_DAYS, MAX_BANK_PARTS } from '@/lib/bankCredit';
-import { POS_HANDOFF_KEY, POS_HANDOFF_TTL_MS, type PosHandoff } from '@/lib/posCart';
+import { POS_HANDOFF_KEY, POS_HANDOFF_TTL_MS, percentOff, priceAfterPercent, type PosHandoff } from '@/lib/posCart';
 import { fmtDate, fmtMoney } from '@/lib/format';
 import { addMonthsClamped } from '@/lib/dates';
-import { installmentDueDate } from '@/lib/installment';
+import { FIRST_PAY_MAX_MONTHS, installmentDueDate } from '@/lib/installment';
 import BackLink from '@/components/ui/BackLink';
 import ImageUploadField from '@/components/ui/ImageUploadField';
 import PriceInput from '@/components/ui/PriceInput';
@@ -35,8 +36,8 @@ interface ProductOption {
   unit?: ProductUnit | null;
 }
 
-/** Savatcha qatori: qty — kiritilayotgan matn ("2", "1,5") */
-interface CartItem extends ProductOption { qty: string }
+/** Savatcha qatori: qty — kiritilayotgan matn ("2", "1,5"); price — shu tovar uchun birlik narx (bo'sh — ro'yxat narxi) */
+interface CartItem extends ProductOption { qty: string; price?: string }
 
 /** To'lov turlari tartibi (yorliqlar lug'atdan: d.sales.paymentTypes) */
 const PAYMENT_ORDER: PaymentType[] = ['cash', 'debt', 'installment', 'bank_credit'];
@@ -86,11 +87,25 @@ function isoDay(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/** YYYY-MM-DD → mahalliy sana (noto'g'ri — null) */
+function parseIsoDay(s: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getDate() === Number(m[3]) ? d : null;
+}
+
 /** Yangi qator: miqdor 1 (kasrli birlikda qoldiq 1 dan kam bo'lsa — boricha) */
 function toItem(p: ProductOption, qty?: number): CartItem {
   const max = p.trackQuantity && p.available != null ? p.available : Infinity;
   const q = Math.min(max, qty && qty > 0 ? qty : 1);
-  return { ...p, imei: p.imei ?? '', qty: fmtQty(q) };
+  return { ...p, imei: p.imei ?? '', qty: fmtQty(q), price: '' };
+}
+
+/** Qatorning birlik narxi: kiritilgan (bo'lsa) yoki ro'yxat narxi */
+function itemUnit(it: CartItem): number {
+  const v = Number(it.price);
+  return v > 0 ? v : it.salePrice;
 }
 
 /** Qator miqdori (kiritilgan matndan); hisoblanmaydigan tovarda — 1 */
@@ -98,9 +113,9 @@ function itemQty(it: CartItem): number | null {
   return it.trackQuantity ? parseQty(it.qty, it.unit) : 1;
 }
 
-/** Ro'yxat narxi bo'yicha savatcha jami (server ham shunday hisoblaydi) */
+/** Savatcha jami — har qator o'z narxida (kiritilmagan bo'lsa ro'yxat narxi; server ham shunday hisoblaydi) */
 function cartTotal(items: CartItem[]): number {
-  return items.reduce((s, it) => s + priceTimesQty(it.salePrice, itemQty(it) ?? 1), 0);
+  return items.reduce((s, it) => s + priceTimesQty(itemUnit(it), itemQty(it) ?? 1), 0);
 }
 
 interface Props {
@@ -141,8 +156,8 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
   const [months, setMonths] = useState('12');
   const [query, setQuery] = useState('');
   const [dueDate, setDueDate] = useState('');
-  // Nasiya: har oyning qaysi kuni to'laydi (standart — bugungi kun, brauzerda qo'yiladi)
-  const [payDay, setPayDay] = useState('');
+  // Nasiya: birinchi to'lov sanasi (kalendar) — to'lov kuni shu sananing kuni, jadval shu sanadan (standart — bir oydan keyin)
+  const [firstPay, setFirstPay] = useState('');
   // Mijoz — har qanday to'lov turida majburiy (naqd ham); F.I.O katagida mavjud mijozlardan tanlanadi
   const [customer, setCustomer] = useState<PickedCustomer>(preselectCustomer ?? EMPTY_CUSTOMER);
   const [notes, setNotes] = useState('');
@@ -159,7 +174,7 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
   useEffect(() => {
     const n = new Date();
     setNow(n);
-    setPayDay((v) => v || String(n.getDate()));
+    setFirstPay((v) => v || isoDay(addMonthsClamped(n, 1)));
   }, []);
 
   // Kassadan (POS) «Nasiya / bank krediti» orqali kelinsa — savatcha va mijoz shu yerga o'tadi (IMEI qayta so'ralmaydi)
@@ -217,15 +232,19 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
     const q = parseQty(it.qty, it.unit);
     return q === null || (it.available != null && q > it.available);
   });
-  const itemsJson = JSON.stringify(items.map((it) => ({ productId: it.id, ...(it.trackQuantity ? { qty: itemQty(it) ?? undefined } : {}) })));
+  const itemsJson = JSON.stringify(items.map((it) => ({
+    productId: it.id,
+    ...(it.trackQuantity ? { qty: itemQty(it) ?? undefined } : {}),
+    ...(Number(it.price) > 0 && Number(it.price) !== it.salePrice ? { price: Number(it.price) } : {}),
+  })));
 
   const visibleProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const words = searchWords(q);
     const list = q
       ? products.filter((p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.branchName.toLowerCase().includes(q) ||
-          (p.imei ?? '').toLowerCase().includes(q))
+          matchesWords([p.name, p.branchName], words) ||
+          (!/\s/.test(q) && (p.imei ?? '').toLowerCase().includes(q)))
       : products;
     return { items: list.slice(0, PICK_LIMIT), more: Math.max(0, list.length - PICK_LIMIT) };
   }, [products, query]);
@@ -270,6 +289,11 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
 
   function setItemQty(id: string, v: string) {
     applyItems(items.map((it) => (it.id === id ? { ...it, qty: v } : it)));
+  }
+
+  /** Qator narxi (arzonroq — chegirma); jami summa qayta hisoblanadi */
+  function setItemPrice(id: string, v: string) {
+    applyItems(items.map((it) => (it.id === id ? { ...it, price: v } : it)));
   }
 
   function stepItemQty(it: CartItem, delta: number) {
@@ -322,7 +346,10 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
   const monthsN = Math.min(60, Math.max(0, Math.floor(Number(months) || 0)));
   const monthly = monthsN > 0 ? Math.floor(rest / monthsN) : 0;
   const lastMonth = monthsN > 0 ? rest - monthly * (monthsN - 1) : 0;
-  const payDayN = Number(payDay) || undefined;
+  const firstPayAt = parseIsoDay(firstPay);
+  const payDayN = firstPayAt?.getDate();
+  // Jadval boshi: birinchi to'lov − 1 oy (server bilan bir xil — lib/sales/terms)
+  const schedStart = firstPayAt ? addMonthsClamped(firstPayAt, -1) : now;
   const overpaid = paymentType !== 'cash' && paid > total && total > 0;
   const fieldsOff = isPending || !hasItems;
 
@@ -418,7 +445,7 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                           <div className="sl-picked-meta">
                             {isPhoneShop && it.imei && <code>{it.imei}</code>}
                             <span>{d.common.branch}: {it.branchName}</span>
-                            <span>{d.common.price}: {fmtMoney(it.salePrice)} {d.common.sum}</span>
+                            <span>{d.common.price}: {Number(it.price) > 0 && Number(it.price) !== it.salePrice ? <><s>{fmtMoney(it.salePrice)}</s> {fmtMoney(Number(it.price))}</> : fmtMoney(it.salePrice)} {d.common.sum}</span>
                             {it.trackQuantity && it.available != null && <span>{d.common.remaining}: {qtyWithUnit(it.available, it.unit, d.stock.fields.units)}</span>}
                           </div>
                           {it.trackQuantity && (
@@ -458,6 +485,36 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                               </div>
                             </div>
                           )}
+                          {/* Shu tovar narxi: arzonroq berilsa — asl narx va chegirma foizi ko'rinadi (chekda ham) */}
+                          <div className="sl-item-price">
+                            <PriceInput
+                              value={it.price ?? ''}
+                              onValueChange={(v) => setItemPrice(it.id, v)}
+                              placeholder={it.salePrice > 0 ? fmtMoney(it.salePrice) : k.linePricePh}
+                              disabled={isPending}
+                              ariaLabel={`${k.linePrice}: ${it.name}`}
+                            />
+                            {it.salePrice > 0 && (
+                              <label className="sl-item-pct">
+                                <input
+                                  inputMode="numeric"
+                                  maxLength={2}
+                                  value={percentOff(it.salePrice, itemUnit(it)) > 0 ? String(Math.round(percentOff(it.salePrice, itemUnit(it)))) : ''}
+                                  placeholder="0"
+                                  onChange={(e) => {
+                                    const pct = Math.min(99, Number(e.target.value.replace(/\D/g, '')) || 0);
+                                    setItemPrice(it.id, pct > 0 ? String(priceAfterPercent(it.salePrice, pct)) : '');
+                                  }}
+                                  disabled={isPending}
+                                  aria-label={`${k.linePercent}: ${it.name}`}
+                                />
+                                <span>%</span>
+                              </label>
+                            )}
+                            {percentOff(it.salePrice, itemUnit(it)) > 0 && (
+                              <span className="sl-item-off">−{percentOff(it.salePrice, itemUnit(it))}%</span>
+                            )}
+                          </div>
                         </div>
                         <button
                           type="button"
@@ -845,19 +902,19 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                   {bankDebtMode && bankDue && <input type="hidden" name="dueDate" value={isoDay(bankDue)} />}
                   {bankInstallment && (
                     <div className="auth-field">
-                      <label htmlFor="payDay">{k.payDayLabel}</label>
-                      <select
+                      <label htmlFor="payDay">{k.firstPayDate}</label>
+                      <input
                         id="payDay"
-                        name="payDay"
-                        value={payDay}
-                        onChange={(e) => setPayDay(e.target.value)}
-                        disabled={fieldsOff || !payDay}
+                        name="firstPayAt"
+                        type="date"
+                        value={firstPay}
+                        min={now ? isoDay(now) : undefined}
+                        max={now ? isoDay(addMonthsClamped(now, FIRST_PAY_MAX_MONTHS)) : undefined}
+                        onChange={(e) => setFirstPay(e.target.value)}
+                        disabled={fieldsOff || !now}
                         required
-                      >
-                        {Array.from({ length: 31 }, (_, i) => String(i + 1)).map((v) => (
-                          <option key={v} value={v}>{tr(k.payDayOption, { n: v })}</option>
-                        ))}
-                      </select>
+                      />
+                      {payDayN && <input type="hidden" name="payDay" value={payDayN} />}
                     </div>
                   )}
                 </div>
@@ -865,20 +922,22 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
 
               {paymentType === 'installment' && (
                 <div className="auth-field">
-                  <label htmlFor="payDay">{k.payDay}</label>
-                  <select
+                  <label htmlFor="payDay">{k.firstPayDate}</label>
+                  <input
                     id="payDay"
-                    name="payDay"
-                    value={payDay}
-                    onChange={(e) => setPayDay(e.target.value)}
-                    disabled={fieldsOff || !payDay}
+                    name="firstPayAt"
+                    type="date"
+                    value={firstPay}
+                    min={now ? isoDay(now) : undefined}
+                    max={now ? isoDay(addMonthsClamped(now, FIRST_PAY_MAX_MONTHS)) : undefined}
+                    onChange={(e) => setFirstPay(e.target.value)}
+                    disabled={fieldsOff || !now}
                     required
-                  >
-                    {Array.from({ length: 31 }, (_, i) => String(i + 1)).map((v) => (
-                      <option key={v} value={v}>{tr(k.payDayOption, { n: v })}</option>
-                    ))}
-                  </select>
-                  <small className="field-hint">{k.payDayHint}{(payDayN ?? 0) >= 29 ? ` ${k.payDayEndHint}` : ''}</small>
+                  />
+                  {payDayN && <input type="hidden" name="payDay" value={payDayN} />}
+                  <small className="field-hint">
+                    {payDayN ? `${k.payDayLabel}: ${tr(k.payDayEvery, { n: payDayN })}. ` : ''}{k.firstPayHint}{(payDayN ?? 0) >= 29 ? ` ${k.payDayEndHint}` : ''}
+                  </small>
                 </div>
               )}
 
@@ -926,16 +985,16 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                   {monthsN > 1 && lastMonth !== monthly && (
                     <div className="sl-preview-row"><span>{tr(k.lastMonth, { n: monthsN })}</span><strong>{fmtMoney(lastMonth)} {d.common.sum}</strong></div>
                   )}
-                  {monthsN > 0 && now && (
+                  {monthsN > 0 && schedStart && (
                     <div className="sl-preview-row">
                       <span>{k.firstPayment}</span>
-                      <strong>{fmtDate(installmentDueDate(now, 1, payDayN))}</strong>
+                      <strong>{fmtDate(installmentDueDate(schedStart, 1, payDayN))}</strong>
                     </div>
                   )}
-                  {monthsN > 1 && now && (
+                  {monthsN > 1 && schedStart && (
                     <div className="sl-preview-row">
                       <span>{k.lastPayment}</span>
-                      <strong>{fmtDate(installmentDueDate(now, monthsN, payDayN))}</strong>
+                      <strong>{fmtDate(installmentDueDate(schedStart, monthsN, payDayN))}</strong>
                     </div>
                   )}
                   {overpaid && <div className="sl-preview-warn">{k.overpaidDown}</div>}
@@ -971,10 +1030,10 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                       {monthsN > 1 && nasiyaN > 0 && nasiyaLastMonth !== nasiyaMonthly && (
                         <div className="sl-preview-row"><span>{tr(k.lastMonth, { n: monthsN })}</span><strong>{fmtMoney(nasiyaLastMonth)} {d.common.sum}</strong></div>
                       )}
-                      {monthsN > 0 && now && (
+                      {monthsN > 0 && schedStart && (
                         <div className="sl-preview-row">
                           <span>{k.firstPayment}</span>
-                          <strong>{fmtDate(installmentDueDate(now, 1, payDayN))}</strong>
+                          <strong>{fmtDate(installmentDueDate(schedStart, 1, payDayN))}</strong>
                         </div>
                       )}
                     </>

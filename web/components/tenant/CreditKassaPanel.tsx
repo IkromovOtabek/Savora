@@ -154,7 +154,7 @@ export default function CreditKassaPanel({
                     <button type="submit" className="fn-bank-btn">{k.enable}</button>
                   </form>
                 )}
-                <Link href="/app/sales?type=bank_credit" className="fn-bank-btn">{d.common.details}</Link>
+                <Link href={`/app/sales?type=bank_credit&bank=${encodeURIComponent(b.name)}`} className="fn-bank-btn">{d.common.details}</Link>
               </div>
             </Tilt>
           ))}

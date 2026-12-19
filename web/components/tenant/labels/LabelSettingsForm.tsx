@@ -12,6 +12,9 @@ import { useToastOnState } from '@/lib/useToastOnState';
 import { useDict } from '@/lib/i18n/client';
 import Icon from '@/components/icons/Icon';
 import LabelPreview from './LabelPreview';
+import PrinterSetup from '../printer/PrinterSetup';
+import { labelTspl } from '@/lib/labels/tspl';
+import '../styles/printer.css';
 import '../styles/labels.css';
 
 const isPreset = (w: number, h: number) => LABEL_PRESETS.some((p) => p.w === w && p.h === h);
@@ -165,6 +168,8 @@ export default function LabelSettingsForm({ initial, shopName, phoneShop }: {
             <Icon name="barcode" size={17} /> {k.testPrint}
           </button>
         </div>
+        {/* Yorliq printeri to'g'ridan (TSPL): USB / COM / tarmoq — chek printeri bilan bir xil transport */}
+        <PrinterSetup branch={{}} shopWidth={80} profile="label" testBytes={() => labelTspl([sample], v, ctx)} />
         <div className="ss-card">
           <h3 className="ss-h" style={{ fontSize: 15, marginBottom: 8 }}>{k.printerTitle}</h3>
           <ol className="lb-steps">

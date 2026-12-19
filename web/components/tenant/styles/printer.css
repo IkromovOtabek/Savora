@@ -1,0 +1,43 @@
+/* Chek printeri sozlamasi — prefiks pr- (PrinterSetup, BranchPrinterForm, chek sahifasidagi oyna) */
+.pr-setup { max-width: 640px; }
+.pr-transports { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.pr-tp { position: relative; display: grid; gap: 4px; padding: 12px; border-radius: 12px; background: var(--fill); cursor: pointer; box-shadow: inset 0 0 0 1.5px transparent; }
+.pr-tp b { font-size: 14px; }
+.pr-tp small { font-size: 12px; color: var(--ink-3); line-height: 1.4; }
+.pr-tp input { position: absolute; opacity: 0; pointer-events: none; }
+.pr-tp.is-on { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--brand-fill, var(--brand)); }
+.pr-tp.is-off { opacity: .55; cursor: not-allowed; }
+.pr-tp:has(input:focus-visible) { outline: 3px solid var(--brand-ring); }
+.pr-reset { justify-self: start; }
+.pr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.pr-row .input { flex: 1 1 200px; }
+.pr-inline { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.pr-inline .input { width: auto; flex: 0 0 auto; }
+.pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.pr-net { display: grid; gap: 12px; }
+.pr-ok { color: var(--accent, #1a7f37); font-size: 13px; font-weight: 600; }
+.pr-bad { color: var(--danger, #c62828); font-size: 13px; font-weight: 600; }
+.pr-muted { color: var(--ink-3); font-size: 13px; }
+.pr-modal { max-height: calc(100dvh - 32px); overflow: auto; padding: 16px; }
+.pr-modal .pr-setup { box-shadow: none; padding: 4px 0 0; max-width: none; }
+.pr-modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pr-modal-head h3 { margin: 0; font-size: 17px; }
+
+/* Sozlamalar → Printer */
+.pr-page { display: grid; gap: 16px; }
+
+/* Filiallar bo'yicha sukut */
+.pr-branches { display: grid; gap: 12px; max-width: 980px; }
+.pr-branch { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(130px, 1fr) minmax(140px, 1.2fr) 90px 80px auto auto; gap: 8px; align-items: end; padding: 12px; border-radius: 12px; background: var(--fill); }
+.pr-branch b { align-self: center; font-size: 14px; overflow-wrap: anywhere; }
+.pr-branch .ss-check { align-self: center; font-size: 13px; }
+@media (max-width: 760px) {
+  .pr-branch { grid-template-columns: 1fr 1fr; }
+  .pr-branch b { grid-column: 1 / -1; }
+}
+
+/* Sozlamalardagi termal printer ko'rinishi (monoshrift) */
+.pr-mono {
+  margin: 0; padding: 14px 12px; border-radius: 4px; background: #fff; color: #111; overflow-x: auto;
+  font: 11px/1.35 var(--font-mono, ui-monospace, monospace); white-space: pre; box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .35);
+}

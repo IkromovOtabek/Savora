@@ -15,6 +15,30 @@ export function unitPriceFor(p: { salePrice: number; wholesalePrice?: number | n
   return wholesale && p.wholesalePrice && p.wholesalePrice > 0 ? p.wholesalePrice : p.salePrice;
 }
 
+/**
+ * Qator chegirmasi foizi: asl (ro'yxat) narxdan qancha arzon berilgani, 0.1 aniqlikda.
+ * 0 — chegirma yo'q (yoki asl narx noma'lum / yuqoriroq narx).
+ */
+export function percentOff(list: number, price: number): number {
+  if (!(list > 0) || !(price >= 0) || price >= list) return 0;
+  return Math.round(((list - price) / list) * 1000) / 10;
+}
+
+/**
+ * Sotuvning asl narxi (chegirmagacha): saqlangan `listTotal` yoki (eski yozuv) summa + kassa chegirmasi.
+ * Sotuv summasidan kichik bo'lmaydi.
+ */
+export function saleListPrice(s: { totalAmount: number; discount?: number | null; listTotal?: number | null }): number {
+  return Math.max(s.listTotal ?? 0, s.totalAmount + (s.discount ?? 0));
+}
+
+/** Foizdan narx: 1 000 000, 15% → 850 000 (butun so'm) */
+export function priceAfterPercent(list: number, pct: number): number {
+  if (!(list > 0)) return 0;
+  const p = Math.min(Math.max(pct, 0), 100);
+  return Math.round((list * (100 - p)) / 100);
+}
+
 /** Chegirma summasi (butun so'm). Foiz 0–100 oralig'ida, summa oraliq jamidan oshmaydi. */
 export function discountAmount(subtotal: number, d: CartDiscount | null | undefined): number {
   if (!d || !(d.value > 0) || subtotal <= 0) return 0;

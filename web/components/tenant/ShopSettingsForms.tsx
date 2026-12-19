@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState, useTransition } from 'react';
+import { useActionState, useMemo, useState, useTransition, type CSSProperties } from 'react';
 import { saveReceiptSettingsAction, saveCurrencySettingsAction, refreshCbuRateAction, saveNotifySettingsAction, saveMarkingSettingsAction, saveSaleRulesAction } from '@/app/actions/shopSettings';
 import type { MarkingMode } from '@/lib/marking';
 import { ROUNDING_STEPS, type SaleRules } from '@/lib/sales/saleRules';
@@ -12,16 +12,54 @@ import type { ShopSettings } from '@/lib/shopSettings';
 import { useToastOnState } from '@/lib/useToastOnState';
 import { fmtMoney } from '@/lib/format';
 import { useDict } from '@/lib/i18n/client';
+import { RECEIPT_CODE_TYPES, RECEIPT_FONT_SIZES, buildReceiptView, receiptTemplate, type ReceiptSale } from '@/lib/receipt/view';
+import { blocksToText, receiptBlocks } from '@/lib/escpos/receipt';
+import { resolvePublicFileUrl } from '@/lib/fileUrl';
+import ReceiptPaper from '@/components/tenant/ReceiptPaper';
+import BrandImageField from '@/components/restaurant/settings/BrandImageField';
 
-/** Chek sozlamalari + jonli ko'rinish */
-export function ReceiptSettingsForm({ initial, shop }: { initial: ShopSettings['receipt']; shop: { name: string; phone?: string } }) {
+/** Namuna chek (jonli ko'rinish): ikki mahsulot, chegirma, naqd + karta, mijoz */
+function sampleSales(d: ReturnType<typeof useDict>): ReceiptSale[] {
+  // Qat'iy sana (mahalliy vaqt qismlaridan) — server va brauzer bir xil chizadi (hydration)
+  const at = new Date(2026, 11, 1, 12, 0);
+  const base = { paymentType: 'cash', remainingAmount: 0, soldBy: 'demo', createdAt: at } as const;
+  return [
+    {
+      ...base, saleNo: 'S-0001', productSnapshot: { name: d.shell.shopSettings.sampleItem, imei: '', purchasePrice: 0, saleQuantity: 2 },
+      totalAmount: 140000, paidAmount: 140000, discount: 10000, customerSnapshot: { fullName: 'Aziz', phone: '+998 90 000 00 00' },
+      payments: [{ amount: 100000, method: 'cash', paidAt: at }, { amount: 40000, method: 'uzcard', paidAt: at }],
+    },
+    {
+      ...base, saleNo: 'S-0002', productSnapshot: { name: "Oʻzbekiston choyi 100 g", imei: '', purchasePrice: 0, saleQuantity: 1 },
+      totalAmount: 25000, paidAmount: 25000, payments: [{ amount: 25000, method: 'cash', paidAt: at }],
+    },
+  ] as unknown as ReceiptSale[];
+}
+
+/** Chek sozlamalari va shablon (BILLZ: «Chek shablonlari») + jonli ko'rinish: brauzer cheki va termal printer matni */
+export function ReceiptSettingsForm({ initial, shop, branch, fallbackLogo }: {
+  initial: ShopSettings['receipt'];
+  shop: { name: string; phone?: string };
+  /** Namuna uchun asosiy filial manzili */
+  branch?: { address?: string; phone?: string } | null;
+  /** Chek logosi bo'lmasa — restoran logosi */
+  fallbackLogo?: string | null;
+}) {
   const d = useDict();
   const k = d.shell.shopSettings;
-  const r = d.sales.receipt;
   const [state, action, pending] = useActionState(saveReceiptSettingsAction, null);
   useToastOnState(state);
   const [v, setV] = useState(initial);
   const set = <K extends keyof typeof v>(key: K, val: (typeof v)[K]) => setV((p) => ({ ...p, [key]: val }));
+  const tpl = receiptTemplate(v);
+  const [previewMode, setPreviewMode] = useState<'paper' | 'printer'>('paper');
+
+  const logo = v.logoUrl ? resolvePublicFileUrl(v.logoUrl) : fallbackLogo ?? null;
+  const view = useMemo(
+    () => buildReceiptView({ sales: sampleSales(d), org: shop, branch, receipt: v, d, logoUrl: logo }),
+    [d, shop, branch, v, logo],
+  );
+  const mono = useMemo(() => blocksToText(receiptBlocks(view, { width: v.paperWidth }), v.paperWidth), [view, v.paperWidth]);
 
   return (
     <div className="ss-split">
@@ -33,6 +71,11 @@ export function ReceiptSettingsForm({ initial, shop }: { initial: ShopSettings['
         <div className="auth-field">
           <label htmlFor="ss-header">{k.headerNote}</label>
           <input id="ss-header" name="headerNote" maxLength={120} value={v.headerNote ?? ''} onChange={(e) => set('headerNote', e.target.value)} placeholder={k.headerNotePh} autoComplete="off" />
+        </div>
+        <div className="auth-field">
+          <label htmlFor="ss-phone">{k.receiptPhone}</label>
+          <input id="ss-phone" name="receiptPhone" type="tel" inputMode="tel" data-no-prefix maxLength={60} value={v.phone ?? ''} onChange={(e) => set('phone', e.target.value)} placeholder={shop.phone || '+998 99 000 00 00'} autoComplete="off" />
+          <small className="field-hint">{k.receiptPhoneHint}</small>
         </div>
         <div className="auth-field">
           <label htmlFor="ss-hours">{k.workHours}</label>
@@ -53,36 +96,76 @@ export function ReceiptSettingsForm({ initial, shop }: { initial: ShopSettings['
             ))}
           </div>
         </fieldset>
+
+        <div>
+          <h2 className="ss-h">{k.tplTitle}</h2>
+          <p className="ss-hint">{k.tplHint}</p>
+        </div>
         <label className="ss-check">
-          <input type="checkbox" name="showSeller" value="1" checked={v.showSeller} onChange={(e) => set('showSeller', e.target.checked)} />
+          <input type="checkbox" name="showLogo" value="1" checked={tpl.showLogo} onChange={(e) => set('showLogo', e.target.checked)} />
+          {k.showLogo}
+        </label>
+        {tpl.showLogo && (
+          <BrandImageField label={k.logo} hint={k.logoHint} value={v.logoUrl ? resolvePublicFileUrl(v.logoUrl) : ''} onChange={(url) => set('logoUrl', url || undefined)} shape="square" disabled={pending} />
+        )}
+        <input type="hidden" name="logoUrl" value={v.logoUrl ?? ''} />
+        <label className="ss-check">
+          <input type="checkbox" name="showAddress" value="1" checked={tpl.showAddress} onChange={(e) => set('showAddress', e.target.checked)} />
+          {k.showAddress}
+        </label>
+        <label className="ss-check">
+          <input type="checkbox" name="showPhone" value="1" checked={tpl.showPhone} onChange={(e) => set('showPhone', e.target.checked)} />
+          {k.showPhone}
+        </label>
+        <label className="ss-check">
+          <input type="checkbox" name="showSeller" value="1" checked={tpl.showSeller} onChange={(e) => set('showSeller', e.target.checked)} />
           {k.showSeller}
         </label>
         <label className="ss-check">
-          <input type="checkbox" name="showCustomer" value="1" checked={v.showCustomer} onChange={(e) => set('showCustomer', e.target.checked)} />
+          <input type="checkbox" name="showCustomer" value="1" checked={tpl.showCustomer} onChange={(e) => set('showCustomer', e.target.checked)} />
           {k.showCustomer}
         </label>
+        <fieldset className="ss-field">
+          <legend>{k.codeType}</legend>
+          <div className="ss-seg">
+            {RECEIPT_CODE_TYPES.map((c) => (
+              <label key={c} className={tpl.codeType === c ? 'is-on' : ''}>
+                <input type="radio" name="codeType" value={c} checked={tpl.codeType === c} onChange={() => set('codeType', c)} />
+                {c === 'none' ? k.codeNone : c === 'barcode' ? k.codeBarcode : k.codeQr}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset className="ss-field">
+          <legend>{k.fontSize}</legend>
+          <div className="ss-seg">
+            {RECEIPT_FONT_SIZES.map((f) => (
+              <label key={f} className={tpl.fontSize === f ? 'is-on' : ''}>
+                <input type="radio" name="fontSize" value={f} checked={tpl.fontSize === f} onChange={() => set('fontSize', f)} />
+                {f === 'large' ? k.fontLarge : k.fontNormal}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <button type="submit" className="btn btn-primary" disabled={pending}>{k.save}</button>
       </form>
 
       <aside className="ss-preview" aria-label={k.preview}>
-        <span className="ss-preview-l">{k.preview}</span>
-        <div className={`ss-paper${v.paperWidth === 58 ? ' ss-paper--58' : ''}`}>
-          <b className="ss-p-name">{shop.name}</b>
-          {v.headerNote && <span className="ss-p-mut">{v.headerNote}</span>}
-          {shop.phone && <span className="ss-p-mut">Tel: {shop.phone}</span>}
-          {v.workHours && <span className="ss-p-mut">{r.workHours}: {v.workHours}</span>}
-          <span className="ss-p-title">{r.title}</span>
-          <hr />
-          <div className="ss-p-row"><span>{r.no}</span><span>S-0001</span></div>
-          {v.showSeller && <div className="ss-p-row"><span>{r.seller}</span><span>demo</span></div>}
-          {v.showCustomer && <div className="ss-p-row"><span>{d.common.customer}</span><span>Aziz</span></div>}
-          <hr />
-          <div className="ss-p-row"><b>{k.sampleItem}</b><b>{fmtMoney(150000)}</b></div>
-          <hr />
-          <div className="ss-p-row ss-p-total"><span>{r.total}</span><b>{fmtMoney(150000)} {d.common.sum}</b></div>
-          <hr />
-          <b className="ss-p-foot">{v.footer || r.thanks}</b>
+        <div className="ss-seg" role="group" aria-label={k.preview}>
+          {(['paper', 'printer'] as const).map((m) => (
+            <label key={m} className={previewMode === m ? 'is-on' : ''}>
+              <input type="radio" name="ss-preview-mode" checked={previewMode === m} onChange={() => setPreviewMode(m)} />
+              {m === 'paper' ? k.preview : tr(k.previewPrinter, { cols: v.paperWidth === 58 ? 32 : 48 })}
+            </label>
+          ))}
         </div>
+        {previewMode === 'paper' ? (
+          <div className="sl-receipt-wrap" style={{ '--sl-rw': `${v.paperWidth}mm` } as CSSProperties}>
+            <ReceiptPaper view={view} />
+          </div>
+        ) : (
+          <pre className="pr-mono" aria-label={tr(k.previewPrinter, { cols: v.paperWidth === 58 ? 32 : 48 })}>{mono}</pre>
+        )}
       </aside>
     </div>
   );

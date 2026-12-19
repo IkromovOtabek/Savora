@@ -17,9 +17,23 @@ export interface IShopSettings {
     footer?: string;
     /** Ish vaqti (chekda): "09:00 – 18:00" */
     workHours?: string;
+    /** Chekdagi telefon (bo'sh — do'kon telefoni, Organization.phone) */
+    phone?: string;
     paperWidth: 58 | 80;
     showSeller: boolean;
     showCustomer: boolean;
+    /** Chek shabloni (lib/receipt/view → receiptTemplate): yo'q — sukut */
+    showLogo?: boolean;
+    /** Chek logosi (yuklangan fayl); bo'sh — restoran brendi logosi */
+    logoUrl?: string;
+    /** Filial manzili (sukut: yoqiq) */
+    showAddress?: boolean;
+    /** Telefon (sukut: yoqiq) */
+    showPhone?: boolean;
+    /** Pastda chek raqami: yo'q / shtrix-kod / QR */
+    codeType?: 'none' | 'barcode' | 'qr';
+    /** Shrift: oddiy yoki yirik (termal printerda — ikki karra balandlik) */
+    fontSize?: 'normal' | 'large';
   };
   currency: {
     /** cbu — Markaziy bank kursi; manual — egasi kiritgan kurs */
@@ -88,9 +102,16 @@ export const shopSettingsSchema = new Schema<IShopSettings>(
       headerNote: { type: String, trim: true, maxlength: 120 },
       footer: { type: String, trim: true, maxlength: 160 },
       workHours: { type: String, trim: true, maxlength: 40 },
+      phone: { type: String, trim: true, maxlength: 60 },
       paperWidth: { type: Number, enum: [58, 80], default: 80 },
       showSeller: { type: Boolean, default: true },
       showCustomer: { type: Boolean, default: true },
+      showLogo: { type: Boolean },
+      logoUrl: { type: String, trim: true, maxlength: 500 },
+      showAddress: { type: Boolean },
+      showPhone: { type: Boolean },
+      codeType: { type: String, enum: ['none', 'barcode', 'qr'] },
+      fontSize: { type: String, enum: ['normal', 'large'] },
     },
     currency: {
       rateMode: { type: String, enum: ['cbu', 'manual'], default: 'cbu' },

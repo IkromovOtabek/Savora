@@ -71,6 +71,7 @@ export const NAV_ICONS: Record<string, IconName> = {
   '/app/piecework': 'wrench',
   '/app/ecom': 'globe',
   '/app/ecom/orders': 'basket',
+  '/app/ecom/instagram': 'camera',
 };
 
 /** Tor (ikonli) menyuda har bir bo'lim bitta ikonka bilan ko'rinadi */
@@ -179,6 +180,8 @@ export const NAV_GROUPS: NavGroup[] = [
     links: [
       { href: '/app/ecom', label: "Onlayn do'kon", adminOnly: true },
       { href: '/app/ecom/orders', label: 'Onlayn buyurtmalar', adminOnly: true },
+      // Instagram Direct + AI sotuvchi — lib/instagram
+      { href: '/app/ecom/instagram', label: 'Instagram', adminOnly: true },
     ],
   },
   {

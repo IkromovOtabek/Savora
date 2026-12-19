@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Types } from 'mongoose';
 import { getTenantSession } from '@/lib/tenantSession';
 import { userCan } from '@/lib/permissionGuard';
-import { searchPattern } from '@/lib/security';
+import { customerSearchFilter } from '@/lib/customerSearch';
 import { SEGMENT_COLLATION } from '@/app/app/customers/segments/segmentRefs';
 import { fmtDate, fmtMoney } from '@/lib/format';
 import { getDict } from '@/lib/i18n/server';
@@ -28,7 +28,7 @@ export default async function CustomersPage({
   searchParams: Promise<{ q?: string; page?: string; created?: string; group?: string; tag?: string }>;
 }) {
   const sp = await searchParams;
-  const { Customer, CustomerSegment, user } = await getTenantSession();
+  const { Customer, Sale, CustomerSegment, user } = await getTenantSession();
   const [canManage, canSegments] = await Promise.all([userCan(user, 'customers.manage'), userCan(user, 'loyalty.manage')]);
   const d = await getDict();
   const cs = d.crm.customers;
@@ -47,15 +47,8 @@ export default async function CustomersPage({
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1);
   const skip = (page - 1) * PAGE_SIZE;
 
-  const filter: Record<string, unknown> = {};
-  if (q) {
-    // Regex injection/ReDoS himoyasi: ekranlangan, 50 belgigacha
-    const pattern = searchPattern(q);
-    filter.$or = [
-      { fullName: { $regex: pattern, $options: 'i' } },
-      { phone: { $regex: pattern, $options: 'i' } },
-    ];
-  }
+  // Qidiruv: ism, telefon (istalgan qismi), manzil, izoh va xaridlari (mahsulot, IMEI, sotuv raqami)
+  const filter: Record<string, unknown> = (await customerSearchFilter({ Customer, Sale }, q)) ?? {};
   if (group === 'none') filter.groupId = null; // yo'q yoki null
   else if (group) filter.groupId = new Types.ObjectId(group);
   if (tag) filter.tagIds = new Types.ObjectId(tag);

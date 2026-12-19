@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { formToObject, parseInput, zId, zText } from '@/lib/validation';
 import { canonicalPhone } from '@/lib/phone';
 import { readSegmentForm, segmentUpdate } from '@/app/app/customers/segments/segmentRefs';
+import { cleanCustomerPhotos } from '@/lib/customerPhotos';
 
 /** Mijoz maydonlari — majburiylik xabarlari action ichida (eski tartib saqlanadi) */
 const customerFields = (tooLong: string) => z.object({
@@ -24,6 +25,12 @@ const customerFields = (tooLong: string) => z.object({
 });
 
 type State = { error?: string; success?: string } | null;
+
+/** Formadagi rasmlar: yangi forma — `photoUrls` (bir nechta), eski — bitta `photoUrl`; yaroqsiz — null */
+function readPhotos(formData: FormData, single: string): string[] | null {
+  const many = formData.getAll('photoUrls');
+  return cleanCustomerPhotos(many.length ? many : [single], isOwnUploadUrl);
+}
 
 export async function createCustomerAction(_prev: State, formData: FormData): Promise<State> {
   const { user, features, Customer, CustomerSegment } = await getTenantSession();
@@ -41,12 +48,11 @@ export async function createCustomerAction(_prev: State, formData: FormData): Pr
     if (!segments) return { error: d.customerCrm.assign.errBadSegment };
   }
   if (!parsed.ok) return { error: parsed.error };
-  const { fullName, phone, address, notes, photoUrl, returnTo } = parsed.data;
-  if (photoUrl) {
-    // Tashqi/`javascript:` havola saqlanmasin; rasm — faqat mediaUpload modulida
-    if (!features.mediaUpload) return { error: tr(d.crm.featureDisabled, { label: d.catalog.features.mediaUpload.label }) };
-    if (!isOwnUploadUrl(photoUrl)) return { error: d.crm.customers.errPhotoUrl };
-  }
+  const { fullName, phone, address, notes, returnTo } = parsed.data;
+  // Rasmlar (5 tagacha): tashqi/`javascript:` havola saqlanmasin; rasm — faqat mediaUpload modulida
+  const photos = readPhotos(formData, parsed.data.photoUrl);
+  if (photos === null) return { error: d.crm.customers.errPhotoUrl };
+  if (photos.length && !features.mediaUpload) return { error: tr(d.crm.featureDisabled, { label: d.catalog.features.mediaUpload.label }) };
 
   if (!fullName) return { error: d.crm.customers.errName };
   if (!phone) return { error: d.crm.customers.errPhone };
@@ -57,7 +63,8 @@ export async function createCustomerAction(_prev: State, formData: FormData): Pr
       phone: canonicalPhone(phone),
       address: address || undefined,
       notes: notes || undefined,
-      photoUrl: photoUrl || undefined,
+      photoUrl: photos[0],
+      photoUrls: photos.length ? photos : undefined,
       ...(segments?.$set ?? {}),
     });
     revalidatePath('/app/customers');
@@ -83,12 +90,10 @@ export async function updateCustomerAction(_prev: State, formData: FormData): Pr
     d.common.invalidInput,
   );
   if (!parsed.ok) return { error: parsed.error };
-  const { customerId, fullName, phone, address, notes, photoUrl } = parsed.data;
-  if (photoUrl) {
-    // Tashqi/`javascript:` havola saqlanmasin; rasm — faqat mediaUpload modulida
-    if (!features.mediaUpload) return { error: tr(d.crm.featureDisabled, { label: d.catalog.features.mediaUpload.label }) };
-    if (!isOwnUploadUrl(photoUrl)) return { error: d.crm.customers.errPhotoUrl };
-  }
+  const { customerId, fullName, phone, address, notes } = parsed.data;
+  const photos = readPhotos(formData, parsed.data.photoUrl);
+  if (photos === null) return { error: d.crm.customers.errPhotoUrl };
+  if (photos.length && !features.mediaUpload) return { error: tr(d.crm.featureDisabled, { label: d.catalog.features.mediaUpload.label }) };
 
   if (!customerId || !fullName || !phone) return { error: d.crm.customers.errNameAndPhone };
 
@@ -99,7 +104,11 @@ export async function updateCustomerAction(_prev: State, formData: FormData): Pr
   customer.phone = canonicalPhone(phone);
   customer.address = address || undefined;
   customer.notes = notes || undefined;
-  customer.photoUrl = photoUrl || undefined;
+  // Rasm maydoni formada bo'lmasa (modul o'chiq) — rasmlar o'zgarmaydi
+  if (formData.has('photoUrlsOn') || formData.has('photoUrl')) {
+    customer.photoUrl = photos[0];
+    customer.photoUrls = photos.length ? photos : undefined;
+  }
   await customer.save();
 
   revalidatePath('/app/customers');

@@ -10,6 +10,10 @@ import { formToObject, parseInput, zText } from '@/lib/validation';
 import { getDict } from '@/lib/i18n/server';
 import { markingModeOf } from '@/lib/marking';
 import { isRoundingStep } from '@/lib/sales/saleRules';
+import { isTenantUploadUrl } from '@/lib/fileUrl';
+import { RECEIPT_CODE_TYPES } from '@/lib/receipt/view';
+import { MAX_COPIES, PRINTER_TRANSPORTS, isPrinterHost, type BranchPrinterDefaults } from '@/lib/escpos/config';
+import { Types } from 'mongoose';
 
 type State = { error?: string; success?: string } | null;
 
@@ -22,19 +26,32 @@ export async function saveReceiptSettingsAction(_prev: State, formData: FormData
     headerNote: zText(120),
     footer: zText(160),
     workHours: zText(40),
+    receiptPhone: zText(60),
     paperWidth: z.enum(['58', '80']),
   }), formToObject(formData), k.failed);
   if (!parsed.ok) return { error: parsed.error };
-  const { headerNote, footer, workHours, paperWidth } = parsed.data;
+  const { headerNote, footer, workHours, receiptPhone, paperWidth } = parsed.data;
+  // Chek logosi — faqat shu do'konga yuklangan rasm (tashqi manzil emas)
+  const logoUrl = String(formData.get('logoUrl') ?? '').trim();
+  if (logoUrl && (logoUrl.length > 500 || !isTenantUploadUrl(logoUrl, user.dbName ?? ''))) return { error: k.badLogo };
+  const codeRaw = String(formData.get('codeType') ?? 'none');
+  const codeType = (RECEIPT_CODE_TYPES as readonly string[]).includes(codeRaw) ? (codeRaw as (typeof RECEIPT_CODE_TYPES)[number]) : 'none';
 
   try {
     await saveShopSettingsPart(ShopSettings, 'receipt', {
       headerNote: headerNote || undefined,
       footer: footer || undefined,
       workHours: workHours || undefined,
+      phone: receiptPhone.trim() || undefined,
       paperWidth: paperWidth === '58' ? 58 : 80,
       showSeller: formData.get('showSeller') === '1',
       showCustomer: formData.get('showCustomer') === '1',
+      showLogo: formData.get('showLogo') === '1',
+      logoUrl: logoUrl || undefined,
+      showAddress: formData.get('showAddress') === '1',
+      showPhone: formData.get('showPhone') === '1',
+      codeType,
+      fontSize: formData.get('fontSize') === 'large' ? 'large' : 'normal',
     }, user.username);
   } catch {
     return { error: k.failed };
@@ -152,5 +169,38 @@ export async function saveSaleRulesAction(_prev: State, formData: FormData): Pro
   });
   revalidatePath('/app/settings');
   revalidatePath('/app/pos');
+  return { success: t.saved };
+}
+
+/**
+ * Filialning chek printeri sukuti (Branch.printer): ulanish turi, tarmoq printeri IP:port, nusxa, pul qutisi.
+ * Qurilmalar o'zida ustidan yozishi mumkin (localStorage). Faqat do'kon egasi.
+ */
+export async function saveBranchPrinterAction(input: { branchId: string } & BranchPrinterDefaults): Promise<State> {
+  const { user, Branch } = await getTenantAdminSession();
+  const t = (await getDict()).sales.printer;
+  if (!input || typeof input.branchId !== 'string' || !Types.ObjectId.isValid(input.branchId)) return { error: t.saveFailed };
+  const transport = input.transport && (PRINTER_TRANSPORTS as readonly string[]).includes(input.transport) ? input.transport : undefined;
+  const host = typeof input.host === 'string' ? input.host.trim() : '';
+  if (host && !isPrinterHost(host)) return { error: t.badHost };
+  if (transport === 'network' && !host) return { error: t.badHost };
+  const port = input.port === undefined || input.port === null ? undefined : Number(input.port);
+  if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) return { error: t.badPort };
+  const copies = input.copies === undefined ? undefined : Number(input.copies);
+  if (copies !== undefined && (!Number.isInteger(copies) || copies < 1 || copies > MAX_COPIES)) return { error: t.saveFailed };
+  const printer = {
+    ...(transport ? { transport } : {}),
+    ...(host ? { host } : {}),
+    ...(port ? { port } : {}),
+    ...(copies ? { copies } : {}),
+    drawerKick: input.drawerKick === true,
+  };
+  const r = await Branch.updateOne({ _id: input.branchId }, { $set: { printer } });
+  if (!r.matchedCount) return { error: t.saveFailed };
+  await recordAudit(user, {
+    action: 'settings.printer', entity: 'branch', entityId: input.branchId,
+    summary: `Chek printeri: ${transport ?? 'brauzer'}${host ? ` ${host}:${port ?? 9100}` : ''}, ${copies ?? 1} nusxa, pul qutisi ${printer.drawerKick ? 'yoqiq' : "o'chiq"}`,
+  });
+  revalidatePath('/app/settings');
   return { success: t.saved };
 }
