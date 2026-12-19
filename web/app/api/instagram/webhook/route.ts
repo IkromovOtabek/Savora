@@ -23,9 +23,11 @@ export async function GET(req: NextRequest) {
  * qayta ishlash fonda (Meta sekin javobda qayta yuboradi, takrorlar mid bo'yicha tashlanadi).
  */
 export async function POST(req: NextRequest) {
-  const secret = process.env.INSTAGRAM_APP_SECRET || '';
+  // Imzo Instagram ilova secret'i bilan; ba'zi sozlamalarda Meta ilovaning asosiy secret'i (App settings → Basic) — ikkalasi ham qabul
+  const secrets = [process.env.INSTAGRAM_APP_SECRET, process.env.META_APP_SECRET].filter((x): x is string => !!x);
   const raw = await req.text();
-  if (!verifyMetaSignature(raw, req.headers.get('x-hub-signature-256'), secret)) {
+  const sig = req.headers.get('x-hub-signature-256');
+  if (!secrets.some((s) => verifyMetaSignature(raw, sig, s))) {
     recordSecurityEvent('telegram_forbidden', { ...requestMeta(req.headers), zone: 'api', path: '/api/instagram/webhook' });
     return NextResponse.json({ ok: false }, { status: 401 });
   }

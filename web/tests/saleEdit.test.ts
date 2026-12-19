@@ -123,7 +123,20 @@ describe('saleSearchFilter', () => {
   it("matn — har so'z biror maydonda, regex ekranlangan", () => {
     const f = saleSearchFilter('iphone (ali') as { $and: { $or: Record<string, { $regex: string }>[] }[] };
     expect(f.$and).toHaveLength(2);
-    expect(f.$and[1].$or[0]['productSnapshot.name'].$regex).toBe('\\(ali');
+    // So'zlar so'z boshidan: «(» ajratuvchi — regexga xom holda tushmaydi
+    const re = f.$and[1].$or[0]['productSnapshot.name'].$regex;
+    expect(re).toContain('ali');
+    expect(re).not.toContain('(ali');
+    expect(() => new RegExp(re)).not.toThrow();
+  });
+
+  it("bir necha so'z: «15» sotuv raqami ichidagi «…1115» ga mos kelmaydi", () => {
+    const f = saleSearchFilter('iphone 15') as { $and: { $or: Record<string, { $regex: string; $options: string }>[] }[] };
+    const re = f.$and[0].$or.find((o) => 'saleNo' in o)!.saleNo;
+    expect(new RegExp(re.$regex, re.$options).test('iphone')).toBe(true);
+    const re2 = f.$and[1].$or.find((o) => 'saleNo' in o)!.saleNo;
+    expect(new RegExp(re2.$regex, re2.$options).test('S20261115-0003')).toBe(false);
+    expect(new RegExp(re2.$regex, re2.$options).test('iPhone 15 Pro')).toBe(true);
   });
 });
 

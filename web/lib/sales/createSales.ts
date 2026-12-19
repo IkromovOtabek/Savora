@@ -306,6 +306,9 @@ export async function writeSales(
         ...(line.roundingAdjustment ? { roundingAdjustment: line.roundingAdjustment } : {}),
         ...(seller ? { seller } : {}),
         ...(checked.flags[idx] ? { ruleFlags: checked.flags[idx] } : {}),
+        // Asl narx — berilgan narxdan yuqori bo'lsa (qator narxi tushirilgan yoki chegirma). Yaxlitlash farqi
+        // chegirma emas — solishtirish yaxlitlashdan oldingi summa bilan (aks holda chekda «−0%» chiqardi)
+        ...(line.listTotal > line.total - (line.roundingAdjustment ?? 0) ? { listTotal: line.listTotal } : {}),
         // Kalit faqat birinchi qatorda (unikal indeks); savatning qolgani — checkoutId orqali
         ...(input.clientSaleId && idx === 0 ? { clientSaleId: input.clientSaleId } : {}),
         soldBy: user.username,

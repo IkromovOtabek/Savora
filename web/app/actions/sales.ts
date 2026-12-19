@@ -290,7 +290,7 @@ export async function createSaleAction(_prev: State, formData: FormData): Promis
     rawLines = [{ productId: parsed.data.productId, qty: parsed.data.saleQty }];
   }
   const linesParsed = parseInput(
-    z.array(z.object({ productId: zId(m.productRequired), qty: zOptQty(m.badQty) }))
+    z.array(z.object({ productId: zId(m.productRequired), qty: zOptQty(m.badQty), price: zMoney(m.badTotal, { optional: true }) }))
       .min(1, m.productRequired)
       .max(SALE_MAX_LINES, tr(m.tooManyItems, { n: SALE_MAX_LINES })),
     rawLines,
@@ -312,18 +312,31 @@ export async function createSaleAction(_prev: State, formData: FormData): Promis
   const loaded = await loadSaleLines({ Product }, user, lines, rules);
   if (!loaded.ok) return { error: saleCoreErrorText(loaded.error, d) };
   const prepared = loaded.lines;
+  // Qator narxi (forma: «Shu tovar narxi») — bo'lmasa ro'yxat narxi; jami shu narxlarga mutanosib bo'linadi
+  const lineTargets = prepared.map((p, i) => {
+    const price = lines[i].price ?? 0;
+    return price > 0 ? priceTimesQty(price, p.qty) : p.listTotal;
+  });
   // Ko'p tovarda jami narxlarga mutanosib bo'linadi — har birining narxi bo'lishi kerak
   if (multi) {
-    const noPrice = prepared.find((p) => !(p.product.salePrice > 0));
-    if (noPrice) return { error: tr(m.enterPriceFor, { name: noPrice.product.name }) };
+    const noPrice = prepared.findIndex((_, i) => !(lineTargets[i] > 0));
+    if (noPrice >= 0) return { error: tr(m.enterPriceFor, { name: prepared[noPrice].product.name }) };
   }
   const listTotal = prepared.reduce((s, p) => s + p.listTotal, 0);
   const priced = prepared.every((p) => p.product.salePrice > 0);
-  // Ro'yxat narxidan arzon — sale.discount, qimmat — sale.editPrice (lib/sales/terms — mobil bilan bir qoida)
-  // Do'kon qoidasi: narxni o'zgartirish o'chiq — jami ro'yxat narxidan oshmaydi (arzonroq — chegirma huquqi bilan)
-  if (!rules.allowPriceChange && priced && totalAmount > listTotal) return { error: saleCoreErrorText({ code: 'priceChangeOff' }, d) };
+  // Ro'yxat narxidan arzon — sale.discount, qimmat — sale.editPrice (lib/sales/terms — mobil bilan bir qoida);
+  // qatorlar alohida ham: bitta qator qimmat, boshqasi arzon bo'lsa ham huquq tekshiriladi.
+  // Do'kon qoidasi: narxni o'zgartirish o'chiq — jami ham, birorta qator ham ro'yxat narxidan oshmaydi
+  if (!rules.allowPriceChange && priced && (totalAmount > listTotal || prepared.some((p, i) => p.listTotal > 0 && lineTargets[i] > p.listTotal))) {
+    return { error: saleCoreErrorText({ code: 'priceChangeOff' }, d) };
+  }
   const right = await missingPriceRight(listTotal, totalAmount, priced, (k) => userCan(user, k));
   if (right) return permissionDeniedError(right);
+  for (const [i, p] of prepared.entries()) {
+    if (!(p.listTotal > 0) || lineTargets[i] === p.listTotal) continue;
+    const r = await missingPriceRight(p.listTotal, lineTargets[i], true, (k) => userCan(user, k));
+    if (r) return permissionDeniedError(r);
+  }
 
   // To'lov shartlari: nasiya, bank krediti (+ mijoz qismi), muddat — lib/sales/terms (mobil bilan bir qoida)
   const t = await resolveSaleTerms({
@@ -346,7 +359,7 @@ export async function createSaleAction(_prev: State, formData: FormData): Promis
   // Qatorlar: jami, bosh to'lov va bank ulushlari aniq taqsimlanadi (lib/saleSplit.ts).
   // Har qator — alohida sotuv, bitta xarid (checkoutId) bilan bog'langan (POS'dagi kabi).
   const split = multi
-    ? splitSale({ listTotals: prepared.map((p) => p.listTotal), total: totalAmount, paid: paidAmount, bankParts })
+    ? splitSale({ listTotals: lineTargets, total: totalAmount, paid: paidAmount, bankParts })
     : [{ total: totalAmount, paid: paidAmount, bankParts }];
   const checkoutId = multi ? newCheckoutId() : undefined;
   const written = await writeSales({ Product, Sale }, user, {

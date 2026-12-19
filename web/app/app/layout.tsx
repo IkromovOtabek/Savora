@@ -21,6 +21,7 @@ import { getDict } from '@/lib/i18n/server';
 import { tr } from '@/lib/i18n/fmt';
 import { countNewShopOrders } from '@/lib/ecom/orders';
 import NotifyBell from '@/components/notify/NotifyBell';
+import GlobalSearch from '@/components/tenant/GlobalSearch';
 import './tenant.css';
 import '@/components/ui/ux.css';
 
@@ -112,19 +113,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <BrandMark size={24} />
           </Link>
           <ToolbarTitle orgName={org.name} />
-          {features.products && (
-            <form action="/app/products" method="get" role="search" className="t-search">
-              <Icon name="search" size={16} />
-              <input
-                type="search"
-                name="q"
-                placeholder={d.shell.layout.searchStock}
-                aria-label={d.shell.layout.searchStock}
-                autoComplete="off"
-              />
-              <kbd aria-hidden="true">⌘K</kbd>
-            </form>
-          )}
+          {/* Umumiy qidiruv: tovar, mijoz, sotuv (Enter — ombor ro'yxati) */}
+          {(features.products || features.sales) && <GlobalSearch fallbackAction={features.products ? '/app/products' : '/app/sales'} />}
           <div className="t-toolbar-actions">
             {canSell && (
               <Link href="/app/pos" className="t-btn t-btn--filled t-toolbar-sale ux-hide-mobile">

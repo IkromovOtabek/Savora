@@ -29,6 +29,7 @@ export const uz = {
   /** ImageUploadField */
   upload: {
     uploadedAlt: 'Yuklangan rasm',
+    multiCount: '{n} / {max} ta rasm',
     empty: 'Rasm yuklanmagan',
     camera: 'Kamera',
     gallery: 'Rasm',
@@ -95,6 +96,7 @@ export const ru: typeof uz = {
   },
   upload: {
     uploadedAlt: 'Загруженное фото',
+    multiCount: '{n} / {max} фото',
     empty: 'Фото не загружено',
     camera: 'Камера',
     gallery: 'Фото',

@@ -141,6 +141,11 @@ export interface ISale {
    * belowCost — tannarxdan arzon (taqiq yoqiq). Egasi ko'rib chiqadi (audit ham yoziladi).
    */
   ruleFlags?: SaleRuleFlag[];
+  /**
+   * Asl narx (ro'yxat narxi × miqdor) — sotuv summasidan yuqori bo'lsa (qator narxi tushirilgan / chegirma)
+   * saqlanadi: chek va sotuvda «asl narx → berilgan, −X%». Yo'q — chegirma yo'q.
+   */
+  listTotal?: number;
   /** Oflayn POS: qurilma bergan noyob kalit — bir sotuv ikki marta yozilmasin (idempotentlik) */
   clientSaleId?: string;
   /** Oflayn qilingan va keyin sinxronlangan sotuv */
@@ -256,6 +261,7 @@ export const saleSchema = new Schema<ISale>(
     roundingAdjustment: { type: Number },
     seller: { type: String, trim: true, maxlength: 60 },
     ruleFlags: { type: [{ type: String, enum: SALE_RULE_FLAGS }], default: undefined },
+    listTotal: { type: Number, min: 0 },
     clientSaleId: { type: String, trim: true, maxlength: 64 },
     offline: { type: Boolean },
     syncedAt: { type: Date },

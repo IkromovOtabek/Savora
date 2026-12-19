@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { customerPhotos } from '@/lib/customerPhotos';
 import { notFound } from 'next/navigation';
 import { Types } from 'mongoose';
 import CustomerForm from '@/components/tenant/CustomerForm';
@@ -77,6 +78,7 @@ export default async function CustomerDetailPage({
       }).sort({ status: 1, dueDate: 1 }).limit(20).lean()
     : [];
   const k = d.sales.daftar;
+  const photos = customerPhotos(customer);
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
 
   return (
@@ -107,6 +109,19 @@ export default async function CustomerDetailPage({
             <div className={(stats?.remaining ?? 0) > 0 ? 'cl-ptotals--gold' : ''}><span>{c.remainingDebt}</span><b className="t-num">{fmtMoney(stats?.remaining ?? 0)}</b></div>
           </div>
           {stats?.last && <small className="cl-pcard-since">{tr(c.lastPurchase, { date: fmtDate(stats.last) })}</small>}
+          {/* Mijoz rasmlari (yuz, pasport, hujjat) — bosilsa to'liq ochiladi */}
+          {photos.length > 1 && (
+            <ul className="cl-pphotos" aria-label={c.photosAria}>
+              {photos.map((u, i) => (
+                <li key={u}>
+                  <a href={u} target="_blank" rel="noreferrer">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={u} alt={`${customer.fullName} — ${i + 1}`} loading="lazy" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
         </aside>
 
         {canManage && <CustomerForm
@@ -119,6 +134,7 @@ export default async function CustomerDetailPage({
             address: customer.address ?? '',
             notes: customer.notes ?? '',
             photoUrl: customer.photoUrl,
+            photoUrls: customerPhotos(customer),
           }}
         />}
       </div>

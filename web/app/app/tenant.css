@@ -273,6 +273,22 @@
 .t-search input::-webkit-search-cancel-button { display: none; }
 .t-search:focus-within { box-shadow: 0 0 0 3px var(--brand-soft); }
 .t-search kbd { font: inherit; font-size: 12px; color: var(--ink-3); }
+/* Umumiy qidiruv natijalari: karta (tafsilot) + o'ngda strelka (bo'lim) */
+.t-search { position: relative; }
+.t-gs { position: absolute; top: calc(100% + 6px); left: 0; width: min(440px, 92vw); max-height: min(70vh, 520px); overflow-y: auto; z-index: 60; padding: 6px; border-radius: 14px; background: var(--surface); box-shadow: 0 12px 40px rgba(0,0,0,.18), 0 0 0 1px var(--sep); }
+.t-gs ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.t-gs-empty { margin: 0; padding: 14px; text-align: center; font-size: 13.5px; color: var(--ink-3); }
+.t-gs-item { display: flex; align-items: stretch; gap: 4px; }
+.t-gs-card { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-1); text-align: left; font: inherit; cursor: pointer; }
+.t-gs-card:hover, .t-gs-card:focus-visible, .t-gs-go:hover, .t-gs-go:focus-visible { background: var(--t-fill); outline: none; }
+.t-gs-ic { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; background: var(--brand-soft); color: var(--brand); }
+.t-gs-ic--customer { background: var(--accent-soft); color: var(--accent); }
+.t-gs-ic--sale { background: var(--gold-soft); color: var(--warn); }
+.t-gs-text { min-width: 0; display: grid; gap: 2px; padding-right: 64px; }
+.t-gs-text b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-gs-text small { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.t-gs-src { position: absolute; top: 6px; right: 8px; padding: 1px 7px; border-radius: 999px; background: var(--t-fill); color: var(--ink-3); font-size: 10.5px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
+.t-gs-go { flex: none; width: 36px; display: grid; place-items: center; border-radius: 10px; color: var(--ink-3); }
 .t-toolbar-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .t-search + .t-toolbar-actions { margin-left: 0; }
 .t-desktop-only { display: inline-flex; }
