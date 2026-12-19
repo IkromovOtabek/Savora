@@ -63,6 +63,8 @@ export interface IMarketOrder {
    * Toza tugaganda olib tashlanadi; qolgan bo'lsa — jarayon o'rtada uzilgan (eskirgach qulf o'z-o'zidan ochiladi).
    */
   completingAt?: Date;
+  /** Qayerdan keldi: yo'q — Savora Market; instagram — Instagram Direct'dagi AI sotuvchi (lib/instagram/aiSeller.ts) */
+  channel?: 'instagram';
   /** Xaridor ilovasining buyurtma urinishi kaliti — sekin tarmoqda qayta yuborilsa ikkinchi buyurtma ochilmaydi */
   clientId?: string;
   createdAt?: Date;
@@ -97,6 +99,7 @@ export const marketOrderSchema = new Schema<IMarketOrder>(
     delivery: { type: String, enum: MARKET_DELIVERY, required: true },
     address: { type: String, trim: true, maxlength: 300 },
     note: { type: String, trim: true, maxlength: 500 },
+    channel: { type: String, enum: ['instagram'] },
     status: { type: String, enum: MARKET_ORDER_STATUSES, default: 'new' },
     history: {
       type: [{

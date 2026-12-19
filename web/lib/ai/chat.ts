@@ -23,7 +23,7 @@ export const CHAT_QUESTION_MAX = 500;
 const MAX_STEPS = 6;
 const TIMEOUT_MS = 45_000;
 const API_URL = 'https://api.anthropic.com/v1/messages';
-const FALLBACK_MODELS = new Set(['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-opus-5', 'claude-fable-5-1', 'claude-fable-5-2']);
+export const FALLBACK_MODELS = new Set(['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-opus-5', 'claude-fable-5-1', 'claude-fable-5-2']);
 
 /* ───────────────────────────── yorliqlar (maxfiylik) ───────────────────────────── */
 
@@ -175,15 +175,16 @@ Nomlar (taom, xodim, stansiya, kategoriya) x1, x2 kabi yorliqlarda keladi — ja
 Summalar so'mda. Javob qisqa: 2–6 gap yoki qisqa ro'yxat, kerak bo'lsa bitta amaliy tavsiya. Javob tili — savol tili (o'zbek yoki rus).${canCost ? '' : '\nfood_cost asbobi bu foydalanuvchiga yopiq — tannarx so\'ralsa, huquq yo\'qligini ayting.'}`;
 }
 
-type Block = { type: string; [k: string]: unknown };
-interface ApiResponse { model?: string; stop_reason?: string; content?: Block[]; error?: { type?: string; message?: string } }
+export type Block = { type: string; [k: string]: unknown };
+export interface ApiResponse { model?: string; stop_reason?: string; content?: Block[]; error?: { type?: string; message?: string } }
 
 export type ChatFailReason = 'no_key' | 'refusal' | 'max_tokens' | 'timeout' | 'network' | 'too_many_steps' | `http_${string}`;
 export type ChatOutcome =
   | { ok: true; answer: string; steps: ChatStep[]; model: string }
   | { ok: false; reason: ChatFailReason };
 
-async function callApi(body: Record<string, unknown>, key: string, withFallback: boolean): Promise<ApiResponse | { failed: string }> {
+/** Anthropic Messages API chaqiruvi (lib/instagram/aiSeller.ts ham ishlatadi) */
+export async function callApi(body: Record<string, unknown>, key: string, withFallback: boolean): Promise<ApiResponse | { failed: string }> {
   const headers: Record<string, string> = { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' };
   if (withFallback) headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
   const ctrl = new AbortController();

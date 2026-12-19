@@ -35,8 +35,10 @@ import { pieceworkEntrySchema, IPieceworkEntry } from './models/tenant/Piecework
 import { notificationSchema, INotification } from './models/tenant/Notification';
 import { reservationSchema, IReservation } from './models/tenant/Reservation';
 import { salesTargetSchema, ISalesTarget } from './models/tenant/SalesTarget';
+import { igConversationSchema, IIgConversation } from './models/tenant/IgConversation';
+import { igMessageSchema, IIgMessage } from './models/tenant/IgMessage';
 
-const TENANT_MODELS_VERSION = 28;
+const TENANT_MODELS_VERSION = 29;
 
 type TenantModelsMap = Map<string, ReturnType<typeof registerModels>>;
 const globalForTenant = global as unknown as { _savdoproTenantCache?: TenantModelsMap };
@@ -112,7 +114,11 @@ function registerModels(conn: import('mongoose').Connection) {
   // Sotuv targetlari (lib/reports/targets.ts)
   const SalesTarget =
     (conn.models.SalesTarget as Model<ISalesTarget>) || conn.model<ISalesTarget>('SalesTarget', salesTargetSchema);
-  return { conn, User, Branch, Product, Customer, Sale, CreditBank, BankReceipt, CashFlow, Transfer, AuditLog, LedgerEntry, Task, AiReport, Supplier, SupplierEntry, CashShift, StockAdjustment, FinanceCategory, Role, ShopSettings, ProductCategory, Brand, Hall, Table, KitchenStation, Order, PrintJob, Reservation, Recipe, ProductionOrder, GoodsReceipt, PurchaseOrder, PieceworkEntry, Notification, MoneyAccount, SalesTarget };
+  // Instagram Direct (lib/instagram/inbox.ts)
+  const IgConversation =
+    (conn.models.IgConversation as Model<IIgConversation>) || conn.model<IIgConversation>('IgConversation', igConversationSchema);
+  const IgMessage = (conn.models.IgMessage as Model<IIgMessage>) || conn.model<IIgMessage>('IgMessage', igMessageSchema);
+  return { conn, User, Branch, Product, Customer, Sale, CreditBank, BankReceipt, CashFlow, Transfer, AuditLog, LedgerEntry, Task, AiReport, Supplier, SupplierEntry, CashShift, StockAdjustment, FinanceCategory, Role, ShopSettings, ProductCategory, Brand, Hall, Table, KitchenStation, Order, PrintJob, Reservation, Recipe, ProductionOrder, GoodsReceipt, PurchaseOrder, PieceworkEntry, Notification, MoneyAccount, SalesTarget, IgConversation, IgMessage };
 }
 
 /**

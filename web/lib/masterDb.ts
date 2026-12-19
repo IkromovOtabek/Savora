@@ -19,6 +19,7 @@ import { buyerSchema, IBuyer } from './models/master/Buyer';
 import { tgSignupSchema, ITgSignup } from './models/master/TgSignup';
 import { demoRequestSchema, IDemoRequest } from './models/master/DemoRequest';
 import { marketOrderSchema, IMarketOrder } from './models/master/MarketOrder';
+import { instagramAccountSchema, IInstagramAccount } from './models/master/InstagramAccount';
 
 /** Master DB modellari (Organization, SuperAdmin, Review) */
 export async function getMasterModels() {
@@ -85,8 +86,12 @@ export async function getMasterModels() {
   const DemoRequest =
     (conn.models.DemoRequest as Model<IDemoRequest>) ||
     conn.model<IDemoRequest>('DemoRequest', demoRequestSchema);
+  // Instagram ulanishlari (lib/instagram) — webhook akkaunt id bo'yicha do'konni topadi
+  const InstagramAccount =
+    (conn.models.InstagramAccount as Model<IInstagramAccount>) ||
+    conn.model<IInstagramAccount>('InstagramAccount', instagramAccountSchema);
   return {
     conn, Organization, SuperAdmin, PlatformSettings, Review, PaymentRequest, SiteVisit, ImeiBlacklist, BarcodeCatalog,
-    TelegramAccount, UserDirectory, SecurityEvent, SystemLog, CronRun, PushDevice, MarketListing, Buyer, MarketOrder, TgSignup, DemoRequest,
+    TelegramAccount, UserDirectory, SecurityEvent, SystemLog, CronRun, PushDevice, MarketListing, Buyer, MarketOrder, TgSignup, DemoRequest, InstagramAccount,
   };
 }
