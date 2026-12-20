@@ -7,7 +7,7 @@ import { createBrandAction, createCategoryAction, createProductAction, lookupBar
 import { createSupplierQuickAction } from '@/app/actions/suppliers';
 import type { BarcodeLookupResult } from '@/lib/barcodeLookup';
 import type { Gs1Code } from '@/lib/gs1';
-import { ProductStatus, SoldPaymentType, type ProductKind } from '@/lib/models/tenant/Product';
+import { ProductStatus, SoldPaymentType, type ItemType, type ProductKind } from '@/lib/models/tenant/Product';
 import BackLink from '@/components/ui/BackLink';
 import BarcodeInputField from '@/components/ui/BarcodeInputField';
 import BundleComposer, { type BundleCandidate } from '@/components/tenant/BundleComposer';
@@ -47,6 +47,8 @@ interface Props {
   isAdmin: boolean;
   currentBranchId?: string;
   showImei: boolean;
+  /** Telefon do'koni, yangi mahsulot: boshlang'ich tur (?type=accessory) */
+  defaultItemType?: ItemType;
   /** Yangi mahsulot sarlavhasi yo'nalish atamasi bilan («Mebel qo'shish») — bo'lmasa umumiy matn */
   createTitle?: string;
   mediaEnabled?: boolean;
@@ -69,6 +71,8 @@ interface Props {
   initial?: {
     id: string;
     kind?: ProductKind;
+    /** Telefon do'koni: telefon yoki aksessuar */
+    itemType?: ItemType;
     bundleItems?: { productId: string; qty: number }[];
     name: string;
     imei: string;
@@ -125,6 +129,7 @@ export default function ProductForm({
   isAdmin,
   currentBranchId,
   showImei,
+  defaultItemType,
   createTitle,
   mediaEnabled,
   creditKassaEnabled = false,
@@ -167,7 +172,10 @@ export default function ProductForm({
   // Tur: tovar / xizmat / to'plam — faqat yaratishda tanlanadi (keyin o'zgarmaydi)
   const [kind, setKind] = useState<ProductKind>(initial?.kind ?? 'goods');
   const isGoods = kind === 'goods';
-  const [trackQuantity, setTrackQuantity] = useState(initial?.trackQuantity ?? false);
+  // Telefon do'koni: telefon (IMEI) yoki aksessuar (shtrix-kod, soni) — yaratishda ham, tahrirda ham o'zgaradi
+  const [itemType, setItemType] = useState<ItemType>(initial?.itemType ?? defaultItemType ?? 'phone');
+  const phoneItem = showImei && isGoods && itemType === 'phone';
+  const [trackQuantity, setTrackQuantity] = useState(initial?.trackQuantity ?? (showImei && defaultItemType === 'accessory'));
   const [qtyRaw, setQtyRaw] = useState(fmtQty(initial?.quantity ?? 1));
   // O'lchov birligi: kg/m… — miqdor kasr (1,5), aks holda butun
   const [unit, setUnit] = useState(initial?.extra?.unit || 'dona');
@@ -311,6 +319,32 @@ export default function ProductForm({
             <p className="st-kind-fixed"><Icon name={kind === 'service' ? 'wrench' : 'grid'} size={15} /> {t.kinds[kind]}</p>
           ) : null}
 
+          {showImei && isGoods && (
+            <>
+              <input type="hidden" name="itemType" value={itemType} />
+              <div className="st-kind st-kind--2" role="radiogroup" aria-label={t.itemTypes.label}>
+                {(['phone', 'accessory'] as const).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={itemType === k}
+                    className="st-kind-opt"
+                    onClick={() => {
+                      setItemType(k);
+                      // Aksessuar odatda dona bilan sotiladi — yangi mahsulotda soni yoqiladi
+                      if (isCreate && k === 'accessory') setTrackQuantity(true);
+                    }}
+                    disabled={isPending}
+                  >
+                    <Icon name={k === 'phone' ? 'phone' : 'barcode'} size={20} />
+                    <span><b>{t.itemTypes[k]}</b><small>{t.itemTypes[`${k}Hint`]}</small></span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
           {/* Filial tanlovi YO'Q — mahsulot joriy profilga qo'shiladi (admin → asosiy ombor,
               filial → o'z filiali). Boshqa filialga "Filialga berish" orqali o'tkaziladi. */}
 
@@ -332,7 +366,7 @@ export default function ProductForm({
                   <input ref={nameRef} id="name" name="name" type="text" required defaultValue={initial?.name} disabled={isPending} placeholder={t.namePlaceholder} />
                 </div>
 
-                {showImei && isGoods ? (
+                {phoneItem ? (
                   <div className="form-row">
                     <div className="auth-field">
                       <label htmlFor="imei">{t.imeiLabel}</label>

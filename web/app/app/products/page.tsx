@@ -9,7 +9,7 @@ import { getTenantSession } from '@/lib/tenantSession';
 import { branchFilter, isBranchScoped } from '@/lib/branchScope';
 import { escapeRegExp, searchPattern } from '@/lib/security';
 import { categorySubtreeIds, flattenCategories } from '@/lib/productCatalog';
-import { sellableInfo } from '@/lib/productKinds';
+import { sellableInfo, itemTypeFilter } from '@/lib/productKinds';
 import { isImeiEnabled } from '@/lib/features';
 import { parseBusinessType } from '@/lib/businessTypes';
 import { resolveOrgPlan } from '@/lib/plans';
@@ -52,7 +52,7 @@ function fmtDate(d?: Date | string | null) {
 export default async function ProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; branch?: string; status?: string; cat?: string; brand?: string; page?: string; ps?: string; created?: string; deleted?: string; imei?: string; low?: string; exp?: string; mxik?: string }>;
+  searchParams: Promise<{ q?: string; type?: string; branch?: string; status?: string; cat?: string; brand?: string; page?: string; ps?: string; created?: string; deleted?: string; imei?: string; low?: string; exp?: string; mxik?: string }>;
 }) {
   const sp = await searchParams;
   await requirePermission('products.view');
@@ -130,6 +130,9 @@ export default async function ProductsPage({
   } else {
     filter.status = { $ne: 'sold' };
   }
+  // Telefon do'koni: «Telefon» / «Aksessuar» (?type=) — alohida ro'yxat va qoldiq
+  const activeType = showImei && (sp.type === 'phone' || sp.type === 'accessory') ? sp.type : '';
+  if (activeType) Object.assign(filter, itemTypeFilter(activeType));
   // «IMEI kiriting» — Excel'dan IMEI'siz qo'shilgan telefonlar
   const imeiFilter = showImei && sp.imei === 'pending';
   if (imeiFilter) filter.imeiPending = true;
@@ -192,6 +195,7 @@ export default async function ProductsPage({
     if (lowFilter) params.set('low', '1');
     if (expFilter) params.set('exp', '1');
     if (mxikFilter) params.set('mxik', 'none');
+    if (activeType) params.set('type', activeType);
     if (p > 1) params.set('page', String(p));
     if (ps !== DEFAULT_PAGE_SIZE) params.set('ps', String(ps));
     const s = params.toString();
@@ -199,7 +203,7 @@ export default async function ProductsPage({
   }
 
   // Holat chiplari — qidiruv va filial saqlanadi, sahifa 1 ga qaytadi
-  function statusUrl(status: string, mxik = mxikFilter) {
+  function statusUrl(status: string, mxik = mxikFilter, type: string = activeType) {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (sp.branch) params.set('branch', sp.branch);
@@ -210,6 +214,7 @@ export default async function ProductsPage({
     if (expFilter) params.set('exp', '1');
     if (mxik) params.set('mxik', 'none');
     if (status) params.set('status', status);
+    if (type) params.set('type', type);
     if (PAGE_SIZE !== DEFAULT_PAGE_SIZE) params.set('ps', String(PAGE_SIZE));
     const s = params.toString();
     return `/app/products${s ? `?${s}` : ''}`;
@@ -230,7 +235,7 @@ export default async function ProductsPage({
   const scoped = isBranchScoped(user);
   const canCreate = perms.has('product.create');
   const canExport = !!features.export && perms.has('export.data');
-  const hasFilter = !!(q || activeStatus || sp.branch || activeCat || activeBrand || imeiFilter || lowFilter || mxikFilter);
+  const hasFilter = !!(q || activeType || activeStatus || sp.branch || activeCat || activeBrand || imeiFilter || lowFilter || mxikFilter);
   // Belgilash ustuni: ommaviy amallar (qayta baholash/hisobdan chiqarish) va barkod yorlig'i (restorandan boshqa hammaga)
   const labelPrint = !restaurant;
   const canBulk = perms.has('stock.adjust') || perms.has('stock.writeOff') || labelPrint;
@@ -259,6 +264,11 @@ export default async function ProductsPage({
           {restaurant && (
             <Link href="/app/menu" className="btn btn-tinted btn-with-icon ux-hide-mobile">
               <Icon name="clipboard" size={18} /> {d.menu.stock.toMenu}
+            </Link>
+          )}
+          {canCreate && showImei && (
+            <Link href="/app/products/new?type=accessory" className="btn btn-tinted btn-with-icon ux-hide-mobile">
+              <Icon name="plus" size={18} /> {d.stock.form.itemTypes.addAccessory}
             </Link>
           )}
           {canCreate && (
@@ -369,6 +379,21 @@ export default async function ProductsPage({
             {d.stock.status[s]}
           </Link>
         ))}
+        {showImei && (
+          <>
+            <span className="st-filterbar-sep" aria-hidden="true" />
+            {(['phone', 'accessory'] as const).map((k) => (
+              <Link
+                key={k}
+                href={statusUrl(activeStatus, mxikFilter, activeType === k ? '' : k)}
+                className="st-chip"
+                aria-current={activeType === k ? 'page' : undefined}
+              >
+                {d.stock.form.itemTypes[k]}
+              </Link>
+            ))}
+          </>
+        )}
         {/* Soliq: MXIK kiritilmagan mahsulotlar (fiskal chekda MXIK majburiy) */}
         {(noMxikCount > 0 || mxikFilter) && (
           <>

@@ -1,6 +1,6 @@
 import { Types, type Model } from 'mongoose';
-import type { IProduct, ProductKind } from '@/lib/models/tenant/Product';
-import { PRODUCT_KINDS } from '@/lib/models/tenant/Product';
+import type { IProduct, ItemType, ProductKind } from '@/lib/models/tenant/Product';
+import { ITEM_TYPES, PRODUCT_KINDS } from '@/lib/models/tenant/Product';
 import { getStockQty, isStockless } from '@/lib/productQuantity';
 import { parseQty, roundQty } from '@/lib/qty';
 
@@ -15,6 +15,21 @@ export const BUNDLE_MAX_ITEMS = 30;
 
 export function parseProductKind(raw: unknown): ProductKind {
   return (PRODUCT_KINDS as readonly string[]).includes(String(raw)) ? (raw as ProductKind) : 'goods';
+}
+
+/** Telefon do'koni: formadagi tur (noma'lum — telefon) */
+export function parseItemType(raw: unknown): ItemType {
+  return (ITEM_TYPES as readonly string[]).includes(String(raw)) ? (raw as ItemType) : 'phone';
+}
+
+/** Mahsulot turi: yozilmagan (eski) — telefon */
+export function itemTypeOf(p: { itemType?: string | null }): ItemType {
+  return p.itemType === 'accessory' ? 'accessory' : 'phone';
+}
+
+/** Mongo filtri: shu turdagi mahsulotlar (telefon — maydoni yo'qlar ham) */
+export function itemTypeFilter(type: ItemType): Record<string, unknown> {
+  return type === 'accessory' ? { itemType: 'accessory' } : { itemType: { $ne: 'accessory' } };
 }
 
 type SellableSource = Pick<IProduct, 'trackQuantity' | 'quantity' | 'soldQuantity' | 'status'> & {

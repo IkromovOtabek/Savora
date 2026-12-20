@@ -345,6 +345,16 @@ export const uz = {
     newCategoryParent: 'Qaysi turkum ichida',
     newCategoryRoot: 'Yuqori daraja',
     /** Mahsulot turi (yaratishda tanlanadi) */
+    itemTypes: {
+      label: 'Telefon yoki aksessuar',
+      phone: 'Telefon',
+      phoneHint: 'IMEI bilan, har biri alohida',
+      accessory: 'Aksessuar',
+      accessoryHint: "Chexol, quloqchin, quvvatlagich — shtrix-kod va soni bilan",
+      all: 'Hammasi',
+      filterAria: 'Mahsulot turi bo\'yicha',
+      addAccessory: 'Aksessuar qo\'shish',
+    },
     kinds: {
       label: 'Mahsulot turi',
       goods: 'Tovar',
@@ -1076,6 +1086,16 @@ export const ru: typeof uz = {
     newCategoryPlaceholder: 'Название категории',
     newCategoryParent: 'Внутри категории',
     newCategoryRoot: 'Верхний уровень',
+    itemTypes: {
+      label: 'Телефон или аксессуар',
+      phone: 'Телефон',
+      phoneHint: 'С IMEI, каждый отдельно',
+      accessory: 'Аксессуар',
+      accessoryHint: 'Чехол, наушники, зарядка — со штрих-кодом и количеством',
+      all: 'Все',
+      filterAria: 'По типу товара',
+      addAccessory: 'Добавить аксессуар',
+    },
     kinds: {
       label: 'Тип товара',
       goods: 'Товар',

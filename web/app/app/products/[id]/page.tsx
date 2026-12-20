@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { fmtQty } from '@/lib/qty';
 import { getStockQty } from '@/lib/productQuantity';
-import { loadBundleCandidates, sellableInfo } from '@/lib/productKinds';
+import { loadBundleCandidates, sellableInfo, itemTypeOf } from '@/lib/productKinds';
 import { Types } from 'mongoose';
 import { getTenantSession } from '@/lib/tenantSession';
 import { isImeiEnabled } from '@/lib/features';
@@ -91,7 +91,9 @@ export default async function ProductDetailPage({
   const salePrice = product.salePrice ?? 0;
   const profit = salePrice - (product.purchasePrice ?? 0);
   const showImei = isImeiEnabled(org);
-  const imeiPending = showImei && !!product.imeiPending && kind === 'goods';
+  // Telefon do'konida aksessuar — IMEI'siz (shtrix-kod/SKU), telefon — IMEI bilan
+  const phoneItem = showImei && kind === 'goods' && itemTypeOf(product) === 'phone';
+  const imeiPending = phoneItem && !!product.imeiPending;
   const canSell = features.sales && perms.has('sale.create');
   const canTransfer = perms.has('transfer.create') && !stockless;
   const canDelete = perms.has('product.delete');
@@ -212,8 +214,9 @@ export default async function ProductDetailPage({
             {product.productId && <span>ID <code className="st-mono">{product.productId}</code></span>}
             {imeiPending
               ? <span>IMEI <span className="st-pill st-pill--transferred st-pill--plain">{t.imeiMissing}</span></span>
-              : showImei && product.imei && <span>IMEI <code className="st-mono">{product.imei}</code></span>}
-            {!showImei && product.barcode && <span>{t.code} <code className="st-mono">{product.barcode}</code></span>}
+              : phoneItem && product.imei && <span>IMEI <code className="st-mono">{product.imei}</code></span>}
+            {showImei && kind === 'goods' && !phoneItem && <span className="st-pill st-pill--plain">{d.stock.form.itemTypes.accessory}</span>}
+            {!phoneItem && product.barcode && <span>{t.code} <code className="st-mono">{product.barcode}</code></span>}
             {(product.barcodes?.length ?? 0) > 0 && <span>{t.barcodes} <code className="st-mono">{product.barcodes!.join(', ')}</code></span>}
           </div>
           <div className="st-hero-price ux-z">
@@ -327,6 +330,7 @@ export default async function ProductDetailPage({
           initial={{
             id: String(product._id),
             kind: product.kind ?? 'goods',
+            itemType: showImei ? itemTypeOf(product) : undefined,
             bundleItems: (product.bundleItems ?? []).map((i) => ({ productId: String(i.productId), qty: i.qty })),
             name: product.name,
             imei: product.imei,

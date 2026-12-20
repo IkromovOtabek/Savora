@@ -1,6 +1,8 @@
 import { getTenantSession } from '@/lib/tenantSession';
 import { userCan } from '@/lib/permissionGuard';
 import { branchFilter, isBranchScoped } from '@/lib/branchScope';
+import { isImeiEnabled } from '@/lib/features';
+import { Types } from 'mongoose';
 import { monthRange, opexFromFlows } from '@/lib/monitoring';
 import { saleProfitRevenue, splitBankReceipts } from '@/lib/bankCredit';
 import { earlierNasiyaFilter, loadCostFallback, profitBetween, saleCost, saleProfitParts } from '@/lib/saleProfit';
@@ -21,6 +23,9 @@ export async function generateMetadata() {
 
 /** Filial qatori: shu oy sotuvi, sotuvlar soni va foydasi (nasiya va bank qoidalari bilan) */
 type BranchRow = { id: string; name: string; revenue: number; count: number; profit: number };
+/** Telefon do'koni: tur qatori (telefon / aksessuar / xizmat va to'plam) */
+type TypeKey = 'phone' | 'accessory' | 'other';
+type TypeRow = { revenue: number; count: number; cost: number; profit: number; stockQty: number; stockCost: number };
 
 /**
  * Umumiy hisobot — oy natijasi oddiy savollar bilan: qancha sotildi, qancha pul olindi, qancha qarzda qoldi,
@@ -37,7 +42,7 @@ export default async function MonitoringPage({
   const [y, m] = (sp.month ?? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`).split('-').map(Number);
   const { start, end } = monthRange(y, m);
 
-  const { user, Sale, Branch, Product, CashFlow, FinanceCategory, BankReceipt, features } = await getTenantSession();
+  const { user, org, Sale, Branch, Product, CashFlow, FinanceCategory, BankReceipt, features } = await getTenantSession();
   const { locale, d } = await getI18n();
   const t = d.shell.monitoring;
   const canExport = features.export && (await userCan(user, 'export.data'));
@@ -79,6 +84,44 @@ export default async function MonitoringPage({
     incomingCost += (p.purchasePrice ?? 0) * qty;
   }
 
+  // Telefon do'koni: sotuvlar mahsulot turi bo'yicha (aksessuar / xizmat-to'plam; qolgani — telefon).
+  // O'chirilgan mahsulot ham sanalsin — xom kolleksiya (soft-delete filtri yo'q)
+  const showTypes = isImeiEnabled(org);
+  const typeRows: Record<TypeKey, TypeRow> = {
+    phone: { revenue: 0, count: 0, cost: 0, profit: 0, stockQty: 0, stockCost: 0 },
+    accessory: { revenue: 0, count: 0, cost: 0, profit: 0, stockQty: 0, stockCost: 0 },
+    other: { revenue: 0, count: 0, cost: 0, profit: 0, stockQty: 0, stockCost: 0 },
+  };
+  const typeById = new Map<string, TypeKey>();
+  if (showTypes) {
+    const ids = [...new Set([...sales, ...earlierNasiya].map((s) => String(s.productId)).filter((id) => Types.ObjectId.isValid(id)))]
+      .map((id) => new Types.ObjectId(id));
+    const [marked, stock] = await Promise.all([
+      ids.length
+        ? Product.collection.find(
+            { _id: { $in: ids }, $or: [{ itemType: 'accessory' }, { kind: { $in: ['service', 'bundle'] } }] },
+            { projection: { itemType: 1, kind: 1 } },
+          ).toArray()
+        : Promise.resolve([]),
+      // Ombordagi qoldiq (tannarxda) — turlar bo'yicha
+      Product.aggregate<{ _id: TypeKey; qty: number; cost: number }>([
+        { $match: { ...(isBranchScoped(user) && user.branchId ? { branchId: new Types.ObjectId(user.branchId) } : {}), status: { $ne: 'sold' }, deletedAt: null, kind: { $in: [null, 'goods'] } } },
+        { $project: {
+          t: { $cond: [{ $eq: ['$itemType', 'accessory'] }, 'accessory', 'phone'] },
+          q: { $cond: ['$trackQuantity', { $max: [0, { $subtract: [{ $ifNull: ['$quantity', 0] }, { $ifNull: ['$soldQuantity', 0] }] }] }, 1] },
+          p: { $ifNull: ['$purchasePrice', 0] },
+        } },
+        { $group: { _id: '$t', qty: { $sum: '$q' }, cost: { $sum: { $multiply: ['$q', '$p'] } } } },
+      ]),
+    ]);
+    for (const p of marked) typeById.set(String(p._id), p.kind === 'service' || p.kind === 'bundle' ? 'other' : 'accessory');
+    for (const s of stock) {
+      typeRows[s._id].stockQty += s.qty;
+      typeRows[s._id].stockCost += s.cost;
+    }
+  }
+  const typeOf = (sale: { productId?: unknown }): TypeKey => typeById.get(String(sale.productId)) ?? 'phone';
+
   const rows = new Map<string, BranchRow>(branches.map((b) => [String(b._id), { id: String(b._id), name: b.name, revenue: 0, count: 0, profit: 0 }]));
   let revenue = 0;
   let cost = 0;
@@ -98,6 +141,13 @@ export default async function MonitoringPage({
     row.revenue += sale.totalAmount;
     row.count += 1;
     row.profit += profitBetween(parts, start, end);
+    if (showTypes) {
+      const tr_ = typeRows[typeOf(sale)];
+      tr_.revenue += sale.totalAmount;
+      tr_.count += 1;
+      tr_.cost += c;
+      tr_.profit += profitBetween(parts, start, end);
+    }
     revenue += sale.totalAmount;
     cost += c;
     bankShare += sale.totalAmount - own;
@@ -113,6 +163,7 @@ export default async function MonitoringPage({
     if (!row) continue;
     const amount = profitBetween(saleProfitParts(sale, costOf(sale)), start, end);
     row.profit += amount;
+    if (showTypes) typeRows[typeOf(sale)].profit += amount;
     nasiyaRecognized += amount;
   }
 
@@ -278,6 +329,41 @@ export default async function MonitoringPage({
           )}
         </div>
       </div>
+
+      {showTypes && (
+        <section className="fn-panel" aria-labelledby="mon-types">
+          <div className="fn-panel-head">
+            <h2 id="mon-types">{t.typesTitle}</h2>
+            <small>{t.colProfit}</small>
+          </div>
+          <p className="fn-pl-note" style={{ margin: 0, padding: '10px 16px 0' }}>{t.typesHint}</p>
+          <ul className="fx-list mon-branches">
+            {(['phone', 'accessory', 'other'] as const)
+              .filter((k) => k !== 'other' || typeRows.other.count > 0)
+              .map((k) => {
+                const r = typeRows[k];
+                return (
+                  <li key={k} className="fx-row fx-row--ro">
+                    <span className="fn-avatar" aria-hidden="true"><Icon name={k === 'phone' ? 'phone' : k === 'accessory' ? 'barcode' : 'wrench'} size={16} /></span>
+                    <span className="fx-main">
+                      <b>{t.types[k]}</b>
+                      <small>{tr(t.typeMeta, { sum: fmtMoney(r.revenue), n: r.count, cost: fmtMoney(r.cost) })}</small>
+                      {k !== 'other' && <small>{tr(t.typeStock, { n: fmtMoney(r.stockQty), sum: fmtMoney(r.stockCost) })}</small>}
+                    </span>
+                    <b className={`fx-amt t-num ${amtTone(r.profit)}`}>{fmtMoney(r.profit)}</b>
+                  </li>
+                );
+              })}
+            {bank.total !== 0 && (
+              <li className="fx-row fx-row--ro">
+                <span className="fn-avatar" aria-hidden="true">·</span>
+                <span className="fx-main"><b>{t.typeBank}</b></span>
+                <b className={`fx-amt t-num ${amtTone(bank.total)}`}>{fmtMoney(bank.total)}</b>
+              </li>
+            )}
+          </ul>
+        </section>
+      )}
 
       {showBranches && (
         <section className="fn-panel" aria-labelledby="mon-branches">

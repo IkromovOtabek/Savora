@@ -592,6 +592,14 @@ export const uz = {
     /** {sum} — sotuv summasi, {n} — sotuvlar soni */
     branchMeta: 'Sotuv {sum} so\'m · {n} ta sotuv',
     unbranched: 'Filialga bog\'lanmagan',
+    typesTitle: 'Telefon va aksessuar',
+    typesHint: 'Har biri alohida: shu oy sotuvi, tannarxi, foydasi va ombordagi qoldig\'i',
+    types: { phone: 'Telefonlar', accessory: 'Aksessuarlar', other: 'Xizmat va to\'plamlar' },
+    /** {sum} — sotuv, {n} — soni, {cost} — tannarx */
+    typeMeta: 'Sotuv {sum} · {n} ta · tannarx {cost}',
+    /** {n} — dona, {sum} — tannarx */
+    typeStock: 'Omborda {n} dona · {sum} so\'m',
+    typeBank: 'Bankdan olingan (kredit ulushi) — turga bo\'linmaydi',
     /** {n} — mahsulot soni, {sum} — tannarx */
     incomingNote: 'Shu oyda omborga {n} ta yangi mahsulot qo\'shildi (tannarxi {sum} so\'m). Bu xarajat emas — mahsulot sotilganda tannarxi foydadan ayriladi.',
   },
@@ -1009,6 +1017,12 @@ export const ru: typeof uz = {
     colProfit: 'Прибыль',
     branchMeta: 'Продажи {sum} сум · {n} продаж',
     unbranched: 'Без филиала',
+    typesTitle: 'Телефоны и аксессуары',
+    typesHint: 'Отдельно: продажи за месяц, себестоимость, прибыль и остаток на складе',
+    types: { phone: 'Телефоны', accessory: 'Аксессуары', other: 'Услуги и комплекты' },
+    typeMeta: 'Продажи {sum} · {n} шт · себестоимость {cost}',
+    typeStock: 'На складе {n} шт · {sum} сум',
+    typeBank: 'Получено от банка (доля кредита) — не делится по типам',
     incomingNote: 'В этом месяце на склад добавлено {n} новых товаров (себестоимость {sum} сум). Это не расход — себестоимость вычитается из прибыли, когда товар продан.',
   },
   actions: {

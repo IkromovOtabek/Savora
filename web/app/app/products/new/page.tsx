@@ -16,7 +16,8 @@ export async function generateMetadata() {
   return { title: d.stock.newPage.metaTitle };
 }
 
-export default async function NewProductPage() {
+export default async function NewProductPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
+  const sp = await searchParams;
   await requirePermission('product.create');
   const d = await getDict();
   const { user, Branch, org, features, Supplier, ShopSettings, ProductCategory, Brand, Product } = await getTenantSession();
@@ -49,6 +50,7 @@ export default async function NewProductPage() {
     <ProductForm
       mode="create"
       showImei={showImei}
+      defaultItemType={showImei && sp?.type === 'accessory' ? 'accessory' : undefined}
       barcodeChoice={showImei || !features.barMenu ? undefined : { defaultOn: barcodeDefault }}
       createTitle={d.catalog.terms[parseBusinessType(org.businessType || 'general')].addItem}
       mediaEnabled={features.mediaUpload}

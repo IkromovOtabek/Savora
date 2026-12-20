@@ -39,6 +39,9 @@ export interface IProductHistory {
  */
 export const PRODUCT_KINDS = ['goods', 'service', 'bundle'] as const;
 export type ProductKind = (typeof PRODUCT_KINDS)[number];
+/** Telefon do'koni: telefon (IMEI bilan) yoki aksessuar (shtrix-kod/SKU, soni bilan) — moliya alohida ko'rinadi */
+export const ITEM_TYPES = ['phone', 'accessory'] as const;
+export type ItemType = (typeof ITEM_TYPES)[number];
 
 /** To'plam tarkibi: shu filialdagi sanaladigan tovar va 1 to'plamdagi miqdori */
 export interface IBundleItem {
@@ -71,6 +74,8 @@ export interface IProduct {
   productId?: string;
   /** Yo'q bo'lsa — 'goods' (eski yozuvlar) */
   kind?: ProductKind;
+  /** Faqat telefon do'konida; yo'q bo'lsa — telefon (eski yozuvlar) — lib/productKinds.ts → itemTypeOf */
+  itemType?: ItemType;
   bundleItems?: IBundleItem[];
   name: string;
   brand?: string;
@@ -194,6 +199,7 @@ export const productSchema = new Schema<IProduct>(
     oldPrice: { type: Number, min: 0 },
     wholesalePrice: { type: Number, min: 0 },
     kind: { type: String, enum: PRODUCT_KINDS, default: 'goods' },
+    itemType: { type: String, enum: ITEM_TYPES },
     bundleItems: {
       type: [{
         _id: false,
@@ -303,6 +309,7 @@ productSchema.index({ barcode: 1 }, { sparse: true });
 productSchema.index({ barcodes: 1 }, { sparse: true });
 // «IMEI kiriting» bildirishnomasi — IMEI'siz tovarlar soni (faqat belgilanganlari indeksda)
 productSchema.index({ imeiPending: 1 }, { sparse: true });
+productSchema.index({ itemType: 1 }, { sparse: true });
 productSchema.index({ category: 1 }, { sparse: true });
 productSchema.index({ categoryId: 1 }, { sparse: true });
 productSchema.index({ variantGroupId: 1 }, { sparse: true });

@@ -14,7 +14,7 @@ import { ProductStatus } from '@/lib/models/tenant/Product';
 import { generateProductCode, generateSku } from '@/lib/productId';
 import { uniqueInternalBarcode } from '@/lib/labels/internalBarcode';
 import { checkSaleQty, clampQtyToStock, isStockless, parseQtyField } from '@/lib/productQuantity';
-import { parseBundleItems, parseProductKind } from '@/lib/productKinds';
+import { itemTypeOf, parseBundleItems, parseItemType, parseProductKind } from '@/lib/productKinds';
 import { isFractionalUnit, parseQty, priceTimesQty, qtyLabel, roundQty } from '@/lib/qty';
 import { parseProductFields, productFieldErrorText, type ProductFieldsResult } from '@/lib/productFields';
 import { recordAudit } from '@/lib/audit';
@@ -275,6 +275,9 @@ export async function createProductAction(_prev: State, formData: FormData): Pro
   // Tur: tovar / xizmat / to'plam. Xizmat va to'plamning qoldig'i, IMEI'si va yetkazib beruvchi qarzi yo'q
   const kind = parseProductKind(formData.get('kind'));
   const stockless = kind !== 'goods';
+  // Telefon do'koni: aksessuar — IMEI'siz (shtrix-kod yoki ichki SKU), telefon — IMEI majburiy
+  const itemType = phoneShop && !stockless ? parseItemType(formData.get('itemType')) : undefined;
+  const needImei = itemType === 'phone';
   const trackQuantity = !stockless && formData.get('trackQuantity') === 'on';
   const quantityRaw = String(formData.get('quantity') || '1');
 
@@ -288,7 +291,7 @@ export async function createProductAction(_prev: State, formData: FormData): Pro
     barcode = await uniqueInternalBarcode(Product);
     barcodeCreated = true;
   }
-  if (phoneShop && !stockless) {
+  if (needImei) {
     if (!imei || imei.length < 10) return { error: m.imeiMin };
   } else {
     if (barcode) imei = normalizeImei(barcode);
@@ -356,6 +359,7 @@ export async function createProductAction(_prev: State, formData: FormData): Pro
     const product = await Product.create({
       productId: generateProductCode(),
       kind,
+      ...(itemType === 'accessory' ? { itemType } : {}),
       ...(bundle ? { bundleItems: bundle.items } : {}),
       name,
       imei,
@@ -450,8 +454,10 @@ export async function updateProductAction(_prev: State, formData: FormData): Pro
 
   if (!productId) return { error: m.notFound };
   if (!name) return { error: m.nameRequired };
+  // Telefon do'koni: forma turi (telefon/aksessuar) yuborgan bo'lsa — shu, aks holda mahsulotning joriy turi (pastda)
+  const itemTypeRaw = phoneShop && formData.has('itemType') ? parseItemType(formData.get('itemType')) : null;
   // IMEI'siz (Excel importi) tovarda IMEI bo'sh qolishi mumkin — pastda, mahsulot o'qilgach tekshiriladi
-  if (phoneShop && imeiRaw && imeiRaw.length < 10) return { error: m.imeiInvalid };
+  if (phoneShop && itemTypeRaw !== 'accessory' && imeiRaw && imeiRaw.length < 10) return { error: m.imeiInvalid };
   if (purchasePrice === null) return { error: m.purchaseInvalid };
   if (salePrice === null) return { error: m.saleInvalid };
   if (wholesalePrice === null) return { error: m.wholesaleInvalid };
@@ -474,7 +480,10 @@ export async function updateProductAction(_prev: State, formData: FormData): Pro
   // Filial login faqat o'z filiali mahsulotini tahrirlaydi (IDOR himoyasi)
   const product = await Product.findOne({ _id: productId, ...branchFilter(user) });
   if (!product) return { error: m.notFound };
-  if (phoneShop && !imeiRaw && !product.imeiPending) return { error: m.imeiInvalid };
+  const itemType = phoneShop && (product.kind ?? 'goods') === 'goods' ? (itemTypeRaw ?? itemTypeOf(product)) : null;
+  // Aksessuarda IMEI yo'q — `imei` (ichki SKU/shtrix-kod) o'zgarmaydi; telefonga o'tkazilsa IMEI majburiy
+  const needImei = itemType === 'phone';
+  if (needImei && !imeiRaw && !product.imeiPending) return { error: m.imeiInvalid };
 
   // Tahrir formasi orqali sotish — taqiqlangan (Sale yozuvi va kassa chetlab o'tilardi)
   if (locationStatus === 'sold' && product.status !== 'sold') {
@@ -499,7 +508,7 @@ export async function updateProductAction(_prev: State, formData: FormData): Pro
     if (!bank) return { error: m.bankNotFound };
   }
 
-  if (phoneShop && imeiRaw) {
+  if (needImei && imeiRaw) {
     const dup = await Product.findOne({ imei: imeiRaw, _id: { $ne: productId } }).lean();
     if (dup) return { error: m.imeiDupOther };
   }
@@ -522,9 +531,14 @@ export async function updateProductAction(_prev: State, formData: FormData): Pro
 
   product.name = name;
   // IMEI kiritildi — «IMEI kiriting» bildirishnomasi shu tovar uchun yo'qoladi
-  if (phoneShop && imeiRaw) {
+  if (needImei && imeiRaw) {
     product.imei = imeiRaw;
     product.imeiPending = undefined;
+  }
+  if (itemType) {
+    product.itemType = itemType === 'accessory' ? 'accessory' : undefined;
+    // Aksessuarga «IMEI kiriting» eslatmasi kerak emas
+    if (itemType === 'accessory') product.imeiPending = undefined;
   }
   product.barcode = barcode || undefined;
   if (extraCodes?.ok) product.barcodes = extraCodes.codes.length ? extraCodes.codes : undefined;
