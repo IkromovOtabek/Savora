@@ -94,7 +94,8 @@ export function apiRoute(
   scope: ApiScope | ApiScope[],
   fn: (ctx: ApiContext, req: Request, params: Record<string, string>) => Promise<NextResponse>,
 ) {
-  return async (req: Request, routeCtx?: { params?: Promise<Record<string, string>> }): Promise<NextResponse> => {
+  // Ikkinchi argument majburiy shaklda — Next.js build RouteContext bilan mosligini tekshiradi (ixtiyoriy tur rad etiladi)
+  return async (req: Request, routeCtx: { params: Promise<Record<string, string>> }): Promise<NextResponse> => {
     const ctx = await authenticateApiKey(req, scope);
     if (!('keyId' in ctx)) return ctx;
     let res: NextResponse;
