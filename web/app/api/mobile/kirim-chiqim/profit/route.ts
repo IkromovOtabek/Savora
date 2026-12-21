@@ -8,7 +8,7 @@ import { loadPeriodProfit } from '@/lib/moneyState';
 /**
  * Oylik foyda hisobi — web «Hisobot → Foyda hisobi» bilan bir formula:
  * sof foyda = (sotuv − tannarx) + boshqa kirimlar − xarajatlar (faqat foydaga kiruvchi toifalar).
- * Bank krediti: bank ulushi sotuvda foydaga kirmaydi — bankdan pul olingan kuni (BankReceipt.receivedAt) kiradi.
+ * Bank krediti: bank ulushi sotuv kuni foydaga kiradi; bankdan pul olinishi foydani o'zgartirmaydi.
  * Nasiya: tannarx to'lanmaguncha foyda yo'q, undan oshgan to'lovlar to'lov kuni (lib/saleProfit.ts).
  * `?month=YYYY-MM` (standart — joriy oy). Faqat biznes egasi.
  */

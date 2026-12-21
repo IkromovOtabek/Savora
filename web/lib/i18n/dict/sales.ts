@@ -112,7 +112,7 @@ export const uz = {
     creditKassa: 'Kredit kassa',
     selectPlaceholder: 'Tanlang...',
     downPayment: "Boshlang'ich to'lov",
-    /** Bank krediti: mijoz hozir bergan pul — foydaga darhol kiradi (bank ulushi — bankdan pul olinganda) */
+    /** Bank krediti: mijoz hozir bergan pul (bank ulushi bilan birga sotuv kuni foydaga kiradi) */
     bankCash: 'Naqd',
     paidNow: "Hozir to'langan",
     months: 'Muddat (oy)',

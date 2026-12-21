@@ -11,18 +11,17 @@ const PROFIT_SALE_FIELDS = 'branchId productId totalAmount paidAmount remainingA
 
 /**
  * Davr foydasi — web «Hisobot», mobil «Foyda hisobi» va bosh sahifa «Pul holati» uchun bitta formula (lib/monitoring.profitReport).
- * `branchIds` — filial login: faqat o'z filiali sotuvi, bank puli va kirim-chiqimi.
+ * `branchIds` — filial login: faqat o'z filiali sotuvi va kirim-chiqimi.
  */
 export async function loadPeriodProfit(m: M, start: Date, end: Date, branchIds?: string[]): Promise<ProfitReport> {
   const range = { createdAt: { $gte: start, $lt: end } };
   const bMatch = branchIds ? { branchId: { $in: branchIds.map((id) => new Types.ObjectId(id)) } } : {};
-  const [branches, sales, flows, categories, receipts] = await Promise.all([
+  const [branches, sales, flows, categories] = await Promise.all([
     m.Branch.find({ active: true, ...(branchIds ? { _id: { $in: branchIds } } : {}) }).select('name').sort({ createdAt: 1 }).lean(),
     // Shu davr sotuvlari + oldin sotilgan nasiyalarning shu davrdagi to'lovlari
     m.Sale.find({ ...bMatch, $or: [{ ...range, status: { $ne: 'cancelled' } }, earlierNasiyaFilter(start, end)] }).select(PROFIT_SALE_FIELDS).lean(),
     m.CashFlow.find({ ...bMatch, ...range, category: { $nin: [null, ''] } }).select('type amount category branchId createdAt').lean(),
     m.FinanceCategory.find().select('name type system inProfit').lean(),
-    m.BankReceipt.find({ ...bMatch, receivedAt: { $gte: start, $lt: end } }).select('amount branchId receivedAt').lean(),
   ]);
   // Tannarx — sotuv vaqtidagi snapshot; eski sotuvlarda yo'q bo'lsa mahsulotning joriy xarid narxi
   const fallback = await loadCostFallback(m.Product, sales);
@@ -35,7 +34,6 @@ export async function loadPeriodProfit(m: M, start: Date, end: Date, branchIds?:
     flows,
     categories,
     branches: branches.map((b) => ({ id: String(b._id), name: b.name })),
-    receipts: receipts.map((r) => ({ amount: r.amount, branchId: r.branchId, at: r.receivedAt })),
     start,
     end,
   });

@@ -1012,7 +1012,7 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                   {multiBank && bankRows.filter((r) => r.bank).map((r) => (
                     <div key={r.bank} className="sl-preview-row"><span>{r.bank}</span><strong>{fmtMoney(bankAmount(r))} {d.common.sum}</strong></div>
                   ))}
-                  {/* Sotuv bo'laklari to'liq ko'rinsin: naqd (darhol foydada) + bank (bankdan pul olinganda) + nasiya / qarz */}
+                  {/* Sotuv bo'laklari to'liq ko'rinsin: naqd + bank (Kredit kassada) + nasiya / qarz */}
                   <div className="sl-preview-row"><span>{k.bankCash}</span><strong>{fmtMoney(Math.min(paid, total))} {d.common.sum}</strong></div>
                   {bankDebtMode && (
                     <>

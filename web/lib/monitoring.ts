@@ -1,7 +1,6 @@
 import { ISale } from './models/tenant/Sale';
 import type { CashFlowType } from './models/tenant/CashFlow';
 import { categoryInProfit, type IFinanceCategory } from './models/tenant/FinanceCategory';
-import { splitBankReceipts } from './bankCredit';
 import type { ProfitPart } from './saleProfit';
 
 export interface PeriodStats {
@@ -106,7 +105,7 @@ export function monthRange(year: number, month: number): { start: Date; end: Dat
   return { start, end };
 }
 
-/** Foyda hisobi uchun sotuv qatori: tushum (bank ulushisiz — saleProfitRevenue) va tannarx (dona × xarid narxi) */
+/** Foyda hisobi uchun sotuv qatori: tushum (bank ulushi bilan — saleProfitRevenue) va tannarx (dona × xarid narxi) */
 export interface ProfitSaleLine {
   branchId: string;
   revenue: number;
@@ -147,24 +146,17 @@ export interface ProfitDay {
   top: ProfitReason | null;
 }
 
-/** Bankdan olingan pul (BankReceipt) — olingan kuni to'liq foydaga kiradi */
-export interface ProfitBankReceipt {
-  amount: number;
-  branchId?: { toString(): string } | string | null;
-  at: Date;
-}
-
 export interface ProfitReport {
-  /** Sotuv tushumi, bank ulushisiz (bank ulushi pul olinganda foydaga kiradi) */
+  /** Sotuv tushumi (bank ulushi bilan — u sotuv kuni foydaga kiradi) */
   revenue: number;
   cost: number;
-  /** Davrda bankdan olingan pul */
+  /** Doim 0: bank ulushi sotuv kuni foydada. Eski mobil ilova shu maydonni o'qiydi (0 — qator yashirin) */
   bankReceived: number;
   /** Shu davr nasiya sotuvlarining hali foydaga kirmagan foydasi (tannarx to'lanmaguncha kutiladi) */
   nasiyaDeferred: number;
   /** Davrdagi nasiya to'lovlaridan foyda (tannarx qoplangach; oldingi oylar sotuvlari ham) */
   nasiyaRecognized: number;
-  /** Yalpi foyda = tushum − tannarx − nasiya kutilayotgan + nasiya to'lovlaridan + bankdan olingan */
+  /** Yalpi foyda = tushum − tannarx − nasiya kutilayotgan + nasiya to'lovlaridan */
   gross: number;
   /** Boshqa kirimlar (foydaga kiruvchi toifalar) */
   otherIncome: number;
@@ -201,11 +193,10 @@ export function profitReport(input: {
   flows: ProfitFlowLike[];
   categories: CategoryLike[];
   branches: { id: string; name: string }[];
-  receipts?: ProfitBankReceipt[];
   start: Date;
   end: Date;
 }): ProfitReport {
-  const { lines, flows, categories, branches, receipts = [], start, end } = input;
+  const { lines, flows, categories, branches, start, end } = input;
   const listed = new Map(branches.map((b) => [b.id, b.name]));
 
   const days = new Map<string, ProfitDay>();
@@ -237,14 +228,8 @@ export function profitReport(input: {
     }
   }
   const nasiyaDeferred = revenue - cost - saleProfit;
-  // Bank puli: filialga web Hisobot qoidasi bilan (splitBankReceipts), filialsiz qoldiq — «Umumiy» qatorida
-  const bank = splitBankReceipts(receipts, branches.map((b) => b.id));
-  for (const [bid, amount] of bank.byBranch) grossBy.set(bid, (grossBy.get(bid) ?? 0) + amount);
-  for (const r of receipts) {
-    const day = dayOf(r.at);
-    if (day && Number.isFinite(r.amount)) day.gross += r.amount;
-  }
-  const gross = saleProfit + nasiyaRecognized + bank.total;
+  // Bankdan olingan pul foydaga kirmaydi — bank ulushi sotuv kuni foydada (lib/bankCredit.saleProfitRevenue)
+  const gross = saleProfit + nasiyaRecognized;
 
   const opex = opexFromFlows(flows, categories);
   // Xarajat sababi: filial va kun bo'yicha toifa summalari (faqat foydaga kiruvchi toifalar)
@@ -273,10 +258,10 @@ export function profitReport(input: {
     return { id: b.id, name: b.name, gross: g, income: o.income, expense: o.expense, net: g + o.income - o.expense, top: topOf(catByBranch.get(b.id)) };
   });
   const rest = { income: opex.income - byBranch.reduce((s, r) => s + r.income, 0), expense: opex.expense - byBranch.reduce((s, r) => s + r.expense, 0) };
-  if (rest.income || rest.expense || bank.rest) {
+  if (rest.income || rest.expense) {
     byBranch.push({
-      id: null, name: '', gross: bank.rest, income: rest.income, expense: rest.expense,
-      net: bank.rest + rest.income - rest.expense, top: topOf(catByBranch.get('')),
+      id: null, name: '', gross: 0, income: rest.income, expense: rest.expense,
+      net: rest.income - rest.expense, top: topOf(catByBranch.get('')),
     });
   }
   byBranch.sort((a, b) => b.net - a.net);
@@ -284,7 +269,7 @@ export function profitReport(input: {
   const daily = [...days.values()].map((d) => ({ ...d, net: d.gross + d.income - d.expense, top: topOf(catByDay.get(d.day)) }));
 
   return {
-    revenue, cost, bankReceived: bank.total, nasiyaDeferred, nasiyaRecognized, gross,
+    revenue, cost, bankReceived: 0, nasiyaDeferred, nasiyaRecognized, gross,
     otherIncome: opex.income, expense: opex.expense, net: gross + opex.income - opex.expense,
     byCategory: opex.byCategory, byBranch, daily,
   };

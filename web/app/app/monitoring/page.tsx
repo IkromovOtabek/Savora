@@ -4,7 +4,6 @@ import { branchFilter, isBranchScoped } from '@/lib/branchScope';
 import { isImeiEnabled } from '@/lib/features';
 import { Types } from 'mongoose';
 import { monthRange, opexFromFlows } from '@/lib/monitoring';
-import { saleProfitRevenue, splitBankReceipts } from '@/lib/bankCredit';
 import { earlierNasiyaFilter, loadCostFallback, profitBetween, saleCost, saleProfitParts } from '@/lib/saleProfit';
 import Link from 'next/link';
 import { PAYMENT_TYPE_LABELS, PaymentType } from '@/lib/models/tenant/Sale';
@@ -29,7 +28,7 @@ type TypeRow = { revenue: number; count: number; cost: number; profit: number; s
 
 /**
  * Umumiy hisobot — oy natijasi oddiy savollar bilan: qancha sotildi, qancha pul olindi, qancha qarzda qoldi,
- * qancha foyda qoldi va u qanday hisoblandi. Foyda qoidalari: bank krediti ulushi bankdan pul olinganda,
+ * qancha foyda qoldi va u qanday hisoblandi. Foyda qoidalari: bank krediti ulushi sotuv kuni,
  * nasiya — tannarx to'langach (lib/saleProfit.ts). Xarajatlar (sof foyda) — faqat do'kon egasiga.
  */
 export default async function MonitoringPage({
@@ -42,7 +41,7 @@ export default async function MonitoringPage({
   const [y, m] = (sp.month ?? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`).split('-').map(Number);
   const { start, end } = monthRange(y, m);
 
-  const { user, org, Sale, Branch, Product, CashFlow, FinanceCategory, BankReceipt, features } = await getTenantSession();
+  const { user, org, Sale, Branch, Product, CashFlow, FinanceCategory, features } = await getTenantSession();
   const { locale, d } = await getI18n();
   const t = d.shell.monitoring;
   const canExport = features.export && (await userCan(user, 'export.data'));
@@ -51,15 +50,13 @@ export default async function MonitoringPage({
 
   // Filial login — faqat o'z filiali hisoboti; admin — barcha filiallar
   const scope = branchFilter(user);
-  const [sales, branchesAll, flows, financeCategories, bankReceipts, earlierNasiya] = await Promise.all([
+  const [sales, branchesAll, flows, financeCategories, earlierNasiya] = await Promise.all([
     Sale.find({ ...scope, status: { $ne: 'cancelled' }, createdAt: { $gte: start, $lt: end } }).lean(),
     Branch.find({ active: true }).lean(),
     showNet
       ? CashFlow.find({ createdAt: { $gte: start, $lt: end }, category: { $nin: [null, ''] } }).select('type amount category branchId').lean()
       : Promise.resolve([]),
     showNet ? FinanceCategory.find().select('name type system inProfit').lean() : Promise.resolve([]),
-    // Bankdan olingan pul — bank krediti ulushi foydaga shu kuni kiradi (pul tushgan filial kassasi bo'yicha)
-    BankReceipt.find({ ...scope, receivedAt: { $gte: start, $lt: end } }).select('amount branchId').lean(),
     // Oldin sotilgan nasiyalar — shu oydagi to'lovlari tannarxdan oshgan qismi bilan foydaga kiradi
     Sale.find({ ...scope, ...earlierNasiyaFilter(start, end) })
       .select('branchId productId totalAmount paidAmount remainingAmount paymentType bankName bankParts productSnapshot createdAt payments.amount payments.paidAt returns.refundAmount returns.returnedAt')
@@ -125,7 +122,6 @@ export default async function MonitoringPage({
   const rows = new Map<string, BranchRow>(branches.map((b) => [String(b._id), { id: String(b._id), name: b.name, revenue: 0, count: 0, profit: 0 }]));
   let revenue = 0;
   let cost = 0;
-  let bankShare = 0;
   let salesCount = 0;
   let paid = 0;
   let debt = 0;
@@ -136,7 +132,6 @@ export default async function MonitoringPage({
     const row = rows.get(String(sale.branchId));
     if (!row) continue;
     const c = costOf(sale);
-    const own = saleProfitRevenue(sale); // bank ulushisiz
     const parts = saleProfitParts(sale, c);
     row.revenue += sale.totalAmount;
     row.count += 1;
@@ -150,11 +145,10 @@ export default async function MonitoringPage({
     }
     revenue += sale.totalAmount;
     cost += c;
-    bankShare += sale.totalAmount - own;
     salesCount += 1;
     paid += sale.paidAmount;
     debt += sale.remainingAmount;
-    nasiyaDeferred += own - c - profitBetween(parts, start, end, 'sale');
+    nasiyaDeferred += sale.totalAmount - c - profitBetween(parts, start, end, 'sale');
     nasiyaRecognized += profitBetween(parts, start, end, 'nasiya');
     byPayment[sale.paymentType] = (byPayment[sale.paymentType] ?? 0) + sale.totalAmount;
   }
@@ -167,12 +161,7 @@ export default async function MonitoringPage({
     nasiyaRecognized += amount;
   }
 
-  // Bankdan olingan pul — pul tushgan filialga; filialsiz (eski) yoki nofaol filialniki — «filialga bog'lanmagan»
-  const bank = splitBankReceipts(bankReceipts, [...rows.keys()]);
-  for (const [branchId, amount] of bank.byBranch) {
-    const row = rows.get(branchId);
-    if (row) row.profit += amount;
-  }
+  // Bankdan olingan pul foydaga kirmaydi — bank krediti ulushi sotuv kuni foydada (lib/bankCredit.saleProfitRevenue)
 
   // Xarajatlar va boshqa kirimlar (faqat foydaga kiruvchi toifalar) — filial foydasiga ham
   const opex = opexFromFlows(flows, financeCategories);
@@ -184,9 +173,9 @@ export default async function MonitoringPage({
     .map((r) => ({ ...r, profit: r.profit + (showNet ? branchOpex(r.id) : 0) }))
     .sort((a, b) => b.revenue - a.revenue || b.profit - a.profit);
   const listedOpex = branchList.reduce((s, b) => s + branchOpex(b.id), 0);
-  const restProfit = bank.rest + (showNet ? opex.income - opex.expense - listedOpex : 0);
+  const restProfit = showNet ? opex.income - opex.expense - listedOpex : 0;
 
-  // Foyda = sotuv − tannarx − bank ulushi − nasiya kutilayotgan + nasiya to'lovlaridan + bankdan kelgan (+ kirim − xarajat)
+  // Foyda = sotuv − tannarx − nasiya kutilayotgan + nasiya to'lovlaridan (+ kirim − xarajat)
   const profit = branchList.reduce((s, b) => s + b.profit, 0) + restProfit;
   const loss = profit < 0;
 
@@ -263,10 +252,8 @@ export default async function MonitoringPage({
             <div className="fn-pass-rows fn-pl">
               {line(t.lSales, revenue, '')}
               {line(t.lCost, cost, '−', t.lCostHint)}
-              {bankShare > 0 && line(t.lBankShare, bankShare, '−', t.lBankShareHint)}
               {nasiyaDeferred > 0 && line(t.lNasiyaWait, nasiyaDeferred, '−', t.lNasiyaWaitHint)}
               {nasiyaRecognized !== 0 && line(t.lNasiyaIn, Math.abs(nasiyaRecognized), nasiyaRecognized > 0 ? '+' : '−', t.lNasiyaInHint)}
-              {bank.total > 0 && line(t.lBankIn, bank.total, '+')}
               {showNet && opex.income > 0 && line(t.lOtherIncome, opex.income, '+')}
               {showNet && line(t.lExpenses, opex.expense, '−', t.lExpensesHint)}
               <div className="fn-pass-row fn-pl-total">
@@ -354,13 +341,6 @@ export default async function MonitoringPage({
                   </li>
                 );
               })}
-            {bank.total !== 0 && (
-              <li className="fx-row fx-row--ro">
-                <span className="fn-avatar" aria-hidden="true">·</span>
-                <span className="fx-main"><b>{t.typeBank}</b></span>
-                <b className={`fx-amt t-num ${amtTone(bank.total)}`}>{fmtMoney(bank.total)}</b>
-              </li>
-            )}
           </ul>
         </section>
       )}

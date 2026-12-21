@@ -113,11 +113,6 @@ export function moneyRowsFromFlows(
   });
 }
 
-/** Davrda bankdan olingan pul — bank krediti ulushi foydaga shu summa bilan kiradi */
-export function bankInOf(money: MoneyRow[]): number {
-  return money.reduce((a, r) => a + (r.kind === 'bank' ? r.amountIn : 0), 0);
-}
-
 /** Bankdan olingan pul (bank krediti sotuvlari uchun) */
 export function moneyRowsFromReceipts(
   receipts: (Pick<IBankReceipt, 'bankName' | 'amount' | 'receivedAt' | 'note'> & { branchId?: unknown })[],
@@ -161,7 +156,7 @@ export function sumMoney(rows: MoneyRow[]): { in: number; out: number; net: numb
 
 /**
  * Davrda yaratilgan (bekor qilinmagan) sotuvlar: summa, tannarx va foyda — Hisobotdagi foyda bilan bir xil formula:
- * bank krediti ulushi sotuv foydasiga kirmaydi (u bankdan pul olinganda — `bankInOf`);
+ * bank krediti ulushi sotuv kuni foydaga kiradi (bankdan pul olinishi — faqat pul harakati);
  * nasiya foydasi — tannarx qoplangach davr oxirigacha kelgan to'lovlardan (lib/saleProfit.ts).
  */
 export function soldRows(sales: SaleLike[], start: Date, end: Date): SoldRow[] {

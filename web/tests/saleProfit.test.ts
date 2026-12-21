@@ -59,15 +59,28 @@ describe('nasiya foydasi — avval tannarx qoplanadi', () => {
     expect(parts).toEqual([{ at: day(9, 1), amount: -200_000, kind: 'sale' }]);
   });
 
-  it('bank + nasiya: tannarx faqat mijoz qismi to\'lovlari bilan solishtiriladi, bank ulushi alohida', () => {
-    // 10 mln, bank 3 mln, mijoz 7 mln; tannarx 6 mln — mijoz 7 mln to'lasa foyda 1 mln (+ bank pul olinganda 3 mln)
+  it('bank + nasiya: bank ulushi sotuv kuni to\'langan, tannarxni birinchi qoplaydi', () => {
+    // 10 mln, bank 3 mln, mijoz 7 mln; tannarx 6 mln — bank 3 mln + mijoz 6,5 mln = 9,5 → foyda 3,5 mln, keyin +0,5
     const parts = saleProfitParts({
       paymentType: 'installment', totalAmount: 10_000_000, bankParts: [{ bankName: 'Ishonch', amount: 3_000_000 }], createdAt: day(9, 1),
       payments: [{ amount: 6_500_000, paidAt: day(9, 1) }, { amount: 500_000, paidAt: day(10, 1) }],
     }, 6_000_000);
     expect(parts).toEqual([
-      { at: day(9, 1), amount: 500_000, kind: 'nasiya' },
+      { at: day(9, 1), amount: 3_500_000, kind: 'nasiya' },
       { at: day(10, 1), amount: 500_000, kind: 'nasiya' },
+    ]);
+    expect(profitToDate(parts)).toBe(4_000_000); // 10 − 6
+  });
+
+  it('bank + nasiya: bank ulushi tannarxdan katta — ortig\'i sotuv kuni foydada', () => {
+    // 10 mln, bank 8 mln, tannarx 7 mln, mijoz hali to'lamagan: sotuv kuni +1 mln, mijoz 2 mln to'lasa +2 mln
+    const parts = saleProfitParts({
+      paymentType: 'installment', totalAmount: 10_000_000, bankParts: [{ bankName: 'Alif', amount: 8_000_000 }], createdAt: day(9, 1),
+      payments: [{ amount: 2_000_000, paidAt: day(10, 1) }],
+    }, 7_000_000);
+    expect(parts).toEqual([
+      { at: day(9, 1), amount: 1_000_000, kind: 'sale' },
+      { at: day(10, 1), amount: 2_000_000, kind: 'nasiya' },
     ]);
   });
 

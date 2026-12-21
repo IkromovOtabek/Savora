@@ -112,36 +112,22 @@ describe('sof foyda — mobil hisobot (profitReport)', () => {
     expect(r.daily[2].net).toBe(1_600_000);
   });
 
-  it('bankdan olingan pul olingan kuni yalpi foydaga kiradi; filialsizi «Umumiy» qatorida', () => {
+  it('bank krediti sotuvi: foyda sotuv kuni, bankdan pul olinishi hisobotni o\'zgartirmaydi', () => {
     const r = profitReport({
-      // Bank krediti sotuvi: tushum bank ulushisiz keladi (saleProfitRevenue), tannarx to'liq
-      lines: [{ branchId: 'b1', revenue: 1_000_000, cost: 9_000_000, at: at(2) }],
+      // 10 mln sotuv, tannarx 9 mln — tushum bank ulushi bilan (saleProfitRevenue)
+      lines: [{ branchId: 'b1', revenue: 10_000_000, cost: 9_000_000, at: at(2) }],
       flows: [],
       categories: cats,
       branches,
-      receipts: [
-        { amount: 9_500_000, branchId: 'b1', at: at(10) },
-        { amount: 400_000, branchId: null, at: at(10) }, // filialsiz eski yozuv (2 filial) — rest
-      ],
       start,
       end,
     });
-    expect(r.bankReceived).toBe(9_900_000);
-    expect(r.gross).toBe(1_900_000);
-    expect(r.net).toBe(1_900_000);
-    expect(r.byBranch.find((b) => b.id === 'b1')!.gross).toBe(1_500_000);
-    expect(r.byBranch.find((b) => b.id === null)!.gross).toBe(400_000);
-    expect(r.byBranch.reduce((s, b) => s + b.net, 0)).toBe(r.net);
-    expect(r.daily[1].net).toBe(-8_000_000); // sotuv kuni: bank ulushi hali olinmagan
-    expect(r.daily[9].net).toBe(9_900_000); // pul olingan kun
-  });
-
-  it('filial bitta bo\'lsa filialsiz bank puli o\'sha filialga', () => {
-    const r = profitReport({
-      lines: [], flows: [], categories: cats, branches: [branches[0]], start, end,
-      receipts: [{ amount: 500_000, branchId: null, at: at(4) }],
-    });
-    expect(r.byBranch).toEqual([expect.objectContaining({ id: 'b1', gross: 500_000, net: 500_000 })]);
+    expect(r.bankReceived).toBe(0);
+    expect(r.gross).toBe(1_000_000);
+    expect(r.net).toBe(1_000_000);
+    expect(r.byBranch.find((b) => b.id === 'b1')!.gross).toBe(1_000_000);
+    expect(r.byBranch.find((b) => b.id === null)).toBeUndefined();
+    expect(r.daily[1].net).toBe(1_000_000); // sotuv kuni
   });
 
   it('xarajat yo\'q bo\'lsa filialsiz qator qo\'shilmaydi', () => {

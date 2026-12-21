@@ -78,7 +78,7 @@ interface SaleRow {
 
 /**
  * Chiqim qatori — haqiqiy sotuvdan (Sotildi bilan bir manba): tushum = totalAmount, tannarx = xarid narxi × miqdor.
- * Foyda: bank krediti ulushi kirmaydi — u bankdan pul olinganda jamiga qo'shiladi (`aggregateFlowTotals` bankIn);
+ * Foyda: bank krediti ulushi sotuv kuni kiradi (lib/bankCredit.saleProfitRevenue);
  * nasiyada — hozirgacha tannarxdan oshib to'langani (lib/saleProfit.ts).
  */
 export function lineFromSale(s: SaleRow, branchName: string): FlowLine {
@@ -101,8 +101,7 @@ export function lineFromSale(s: SaleRow, branchName: string): FlowLine {
   };
 }
 
-/** `bankIn` — shu filial(lar) kassasiga bankdan olingan pul: bank krediti ulushi foydaga shu bilan kiradi */
-export function aggregateFlowTotals(stockLines: FlowLine[], soldLines: FlowLine[], bankIn = 0): FlowTotals {
+export function aggregateFlowTotals(stockLines: FlowLine[], soldLines: FlowLine[]): FlowTotals {
   const stockQty: QtyByUnit = {};
   let stockCost = 0;
   for (const l of stockLines) {
@@ -117,5 +116,5 @@ export function aggregateFlowTotals(stockLines: FlowLine[], soldLines: FlowLine[
     soldRevenue += l.revenue;
     profit += l.profit;
   }
-  return { stockQty, soldQty, stockCost, soldRevenue, profit: profit + bankIn };
+  return { stockQty, soldQty, stockCost, soldRevenue, profit };
 }

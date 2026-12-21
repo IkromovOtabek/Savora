@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getTenantSession } from '@/lib/tenantSession';
 import { parsePeriod, periodRange } from '@/lib/period';
-import { bankInOf, loadRealization, sumMoney, type MoneyKind } from '@/lib/realization';
+import { loadRealization, sumMoney, type MoneyKind } from '@/lib/realization';
 import { amtTone, fmtDateTime, fmtMoney } from '@/lib/format';
 import { qtyWithUnit, tr } from '@/lib/i18n/fmt';
 import PeriodSeg from '@/components/tenant/PeriodSeg';
@@ -41,10 +41,9 @@ export default async function RealizationPage({ searchParams }: { searchParams: 
   const { money, sold, branchNames, nasiyaEarlier } = await loadRealization({ Sale, CashFlow, BankReceipt, SupplierEntry, Supplier, Branch }, start, end);
   const sums = sumMoney(money);
   const salesSum = sold.reduce((a, r) => ({ total: a.total + r.total, cost: a.cost + r.cost, profit: a.profit + r.profit }), { total: 0, cost: 0, profit: 0 });
-  // Foyda = sotuv foydasi (bank ulushisiz, nasiya — tannarx qoplangach) + oldingi nasiyalarning davrdagi
-  // to'lovlaridan foyda + davrda bankdan olingan pul (Hisobot bilan bir qoida)
-  const bankIn = bankInOf(money);
-  const profit = salesSum.profit + nasiyaEarlier + bankIn;
+  // Foyda = sotuv foydasi (bank ulushi sotuv kuni, nasiya — tannarx qoplangach) + oldingi nasiyalarning davrdagi
+  // to'lovlaridan foyda (Hisobot bilan bir qoida); bankdan olingan pul — faqat pul harakati
+  const profit = salesSum.profit + nasiyaEarlier;
 
   const qs = (v: string) => {
     const p = new URLSearchParams();

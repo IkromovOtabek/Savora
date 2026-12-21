@@ -1,16 +1,16 @@
 /**
  * Sotuv foydasi qachon foydaga kiradi (sof funksiyalar — test qilinadi).
  *
- * Oddiy sotuv (naqd, qarz, bank krediti): sotuv kuni to'liq — tushum (bank ulushisiz, `saleProfitRevenue`) − tannarx.
+ * Oddiy sotuv (naqd, qarz, bank krediti): sotuv kuni to'liq — tushum (bank ulushi bilan, `saleProfitRevenue`) − tannarx.
  *
  * Nasiya (installment, bank + nasiya ham): avval mahsulot tannarxi qoplanadi. Mijoz to'lovlari (boshlang'ich ham)
  * yig'indisi tannarxga yetguncha foyda 0; tannarxdan oshgan har to'lov — to'lov kuni foydaga kiradi.
  * Masalan: 10 mln telefon, tannarx 7 mln, boshlang'ich 2 mln, oyiga 1 mln — 5-oygacha foyda 0,
  * 6-oyda +1 mln, keyin har oy +1 mln; to'liq to'langach jami foyda = 10 − 7 = 3 mln.
  * Zararli nasiya (tushum < tannarx) — zarar sotuv kuni darhol. Mijozga naqd qaytarilgan pul to'lovni kamaytiradi.
- * Bank + nasiya: bank ulushi avvalgidek bankdan pul olinganda foydaga (BankReceipt) — bu yerda faqat mijoz qismi.
+ * Bank + nasiya: bank ulushi sotuv kuni to'langan hisoblanadi (tannarxni birinchi bo'lib qoplaydi), qolgani — mijoz to'lovlari.
  */
-import { saleProfitRevenue } from './bankCredit';
+import { bankPartsTotal, saleBankParts, saleProfitRevenue } from './bankCredit';
 import { QTY_DECIMALS, priceTimesQty } from './qty';
 
 type CostSale = { productId?: unknown; productSnapshot?: { purchasePrice?: number | null; saleQuantity?: number | null } | null };
@@ -87,8 +87,14 @@ export function saleProfitParts(sale: ProfitSale, cost: number): ProfitPart[] {
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
 
   const parts: ProfitPart[] = loss ? [{ at, amount: loss, kind: 'sale' }] : [];
-  let paid = 0;
   let prev = earned(0);
+  // Bank ulushi — sotuv kuni to'langan (bank do'konga qarzdor, Kredit kassada); undan foyda sotuv kuni
+  let paid = bankPartsTotal(saleBankParts(sale));
+  if (paid > 0) {
+    const cur = earned(paid);
+    if (cur !== prev) parts.push({ at, amount: cur - prev, kind: 'sale' });
+    prev = cur;
+  }
   for (const m of moves) {
     paid += m.amount;
     const cur = earned(paid);

@@ -116,7 +116,7 @@ describe('inventoryFlow', () => {
 });
 
 describe('kirim-chiqim — bank krediti foydasi', () => {
-  it('bank ulushi sotuv qatori foydasiga kirmaydi, bankdan olingan pul jamiga qo\'shiladi', () => {
+  it('bank ulushi sotuv kuni foydada: 10 − 7 = 3 mln', () => {
     const line = lineFromSale({
       _id: 's1', saleNo: 'S-1', totalAmount: 10_000_000, paymentType: 'bank_credit',
       paidAmount: 5_000_000, remainingAmount: 5_000_000, bankName: 'Ishonch',
@@ -124,9 +124,8 @@ describe('kirim-chiqim — bank krediti foydasi', () => {
       productSnapshot: { name: 'iPhone 14 Pro', saleQuantity: 1, purchasePrice: 7_000_000 },
     }, 'Chilonzor');
     expect(line.revenue).toBe(10_000_000);
-    expect(line.profit).toBe(-2_000_000);
-    expect(aggregateFlowTotals([], [line]).profit).toBe(-2_000_000);
-    expect(aggregateFlowTotals([], [line], 5_000_000).profit).toBe(3_000_000);
+    expect(line.profit).toBe(3_000_000);
+    expect(aggregateFlowTotals([], [line]).profit).toBe(3_000_000);
   });
 
   it('to\'lov turi yo\'q eski qator — avvalgidek sotuv − tannarx', () => {
