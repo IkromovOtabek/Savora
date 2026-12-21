@@ -113,8 +113,6 @@
 .t-side-lang { flex-basis: 100%; display: flex; padding: 0 8px 2px; }
 /* Ism ikki qatorgacha o'raladi (kesilmaydi) */
 .t-side-user-text b { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-/* Profil rasmi — do'kon logosi (Sozlamalar → Profil) */
-.t-avatar--logo { object-fit: contain; background: #fff; padding: 2px; box-shadow: 0 0 0 .5px var(--t-sep); }
 .t-side-user-link {
   flex: 1; min-width: 0;
   display: flex; align-items: center; gap: 10px;
@@ -133,6 +131,17 @@
   font-weight: 650;
   color: var(--t-on-brand);
   background: linear-gradient(180deg, #5b86d6, #1a5fe0);
+}
+/* Profil rasmi — do'kon logosi (Sozlamalar → Profil). Logolar ko'pincha keng (matnli), shuning uchun
+   doira emas — yumaloq burchakli kvadrat, rasm butunligicha va tanib olinadigan o'lchamda */
+.t-avatar--logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  object-fit: contain;
+  padding: 3px;
+  background: #fff;
+  box-shadow: 0 0 0 .5px var(--t-sep), 0 1px 3px rgba(0, 0, 0, .12);
 }
 
 /* Guruhlangan menyu */
@@ -1067,6 +1076,7 @@ a.t-cell:active { background: var(--t-fill); }
 .t-shell--rail .t-side-user { flex-direction: column; flex-wrap: nowrap; gap: 8px; padding-top: 12px; width: 100%; align-items: center; }
 .t-shell--rail .t-side-lang { flex-basis: auto; padding: 0; justify-content: center; }
 .t-shell--rail .t-side-user-link { flex: none; padding: 4px; }
+.t-shell--rail .t-avatar--logo { width: 40px; height: 40px; border-radius: 10px; padding: 2px; }
 
 .t-rail { list-style: none; margin: 0; padding: 4px 0; gap: 6px; justify-items: center; }
 .t-rail-item { position: relative; }
