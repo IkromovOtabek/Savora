@@ -97,6 +97,8 @@
   box-shadow: 0 0 0 .5px var(--t-sep);
   flex: none;
 }
+.t-org-mark .t-org-logo { width: 100%; height: 100%; object-fit: contain; border-radius: 9px; background: #fff; }
+.t-toolbar-brand .t-org-logo { width: 28px; height: 28px; object-fit: contain; border-radius: 7px; background: #fff; }
 .t-org-text, .t-side-user-text { display: grid; min-width: 0; line-height: 1.2; }
 .t-org-text b, .t-side-user-text b {
   font-size: 14px;

@@ -10,6 +10,7 @@ import ThemeToggle from '@/components/ThemeToggle';
 import SearchParamToast from '@/components/ui/SearchParamToast';
 import { Suspense } from 'react';
 import BrandMark from '@/components/BrandMark';
+import { resolvePublicFileUrl } from '@/lib/fileUrl';
 import { isOrganizationActive } from '@/lib/models/master/Organization';
 import { loadUserPermissions } from '@/lib/permissionGuard';
 import Icon from '@/components/icons/Icon';
@@ -26,14 +27,14 @@ import './tenant.css';
 import '@/components/ui/ux.css';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const { user, org, features, Sale, Task, User } = await getTenantSession({ allowExpired: true });
+  const { user, org, features, Sale, Task, User, ShopSettings } = await getTenantSession({ allowExpired: true });
   const d = await getDict();
   const showImei = isImeiEnabled(org);
   const permissions = [...(await loadUserPermissions(user))];
 
   // Sidebar badge'lar — faol qarzdor sotuvlar. Filial login faqat o'zinikini sanaydi.
   const scope = branchFilter(user);
-  const [debtCount, nasiyaCount, openTaskCount, navUser] = await Promise.all([
+  const [debtCount, nasiyaCount, openTaskCount, navUser, shopProfile] = await Promise.all([
     // Qarzdorlik — mijoz qarzi bor sotuvlar (bank krediti — bank qarzi, Kredit kassada)
     features.sales
       ? Sale.countDocuments({ ...scope, status: 'partial', remainingAmount: { $gt: 0 }, paymentType: { $ne: 'bank_credit' } })
@@ -48,7 +49,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       : Promise.resolve(0),
     // Shaxsiy menyu tartibi (Menyuni sozlash)
     User.findById(user.id).select('navLayout').lean().catch(() => null),
+    // Do'kon logosi (Sozlamalar → Profil) — sidebar va mobil sarlavhada Savora belgisi o'rnida
+    ShopSettings.findOne({ key: 'main' }).select('profile.logoUrl').lean().catch(() => null),
   ]);
+  const shopLogo = shopProfile?.profile?.logoUrl ? resolvePublicFileUrl(shopProfile.profile.logoUrl) : null;
+  // eslint-disable-next-line @next/next/no-img-element
+  const orgMark = (size: number) => (shopLogo ? <img src={shopLogo} alt="" className="t-org-logo" /> : <BrandMark size={size} />);
   // E-commerce: yangi (hali qabul qilinmagan) onlayn buyurtmalar — faqat do'kon egasi menyusida
   const ecomNew = user.role === 'admin' ? await countNewShopOrders(String(org._id)).catch(() => 0) : 0;
   const navBadges: Record<string, number> = { '/app/debts': debtCount, '/app/nasiya': nasiyaCount, '/app/tasks': openTaskCount, '/app/ecom/orders': ecomNew };
@@ -84,7 +90,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <aside className="t-side" aria-label={d.shell.layout.sidePanel}>
         <div className="t-side-head">
           <Link href="/app" className="t-org" aria-label={org.name}>
-            <span className="t-org-mark"><BrandMark size={26} /></span>
+            <span className="t-org-mark">{orgMark(26)}</span>
             <span className="t-org-text">
               <b>{org.name}</b>
               <small>Savora</small>
@@ -110,7 +116,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="t-body">
         <header className="t-toolbar">
           <Link href="/app" className="t-toolbar-brand" aria-label={d.common.home}>
-            <BrandMark size={24} />
+            {orgMark(24)}
           </Link>
           <ToolbarTitle orgName={org.name} />
           {/* Umumiy qidiruv: tovar, mijoz, sotuv (Enter — ombor ro'yxati) */}
