@@ -48,13 +48,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       ? Task.countDocuments(openTaskFilter(user)).catch(() => 0)
       : Promise.resolve(0),
     // Shaxsiy menyu tartibi (Menyuni sozlash)
-    User.findById(user.id).select('navLayout').lean().catch(() => null),
-    // Do'kon logosi (Sozlamalar → Profil) — sidebar va mobil sarlavhada Savora belgisi o'rnida
+    User.findById(user.id).select('navLayout fullName').lean().catch(() => null),
+    // Do'kon logosi (Sozlamalar → Profil) — sidebar pastidagi profil rasmi
     ShopSettings.findOne({ key: 'main' }).select('profile.logoUrl').lean().catch(() => null),
   ]);
   const shopLogo = shopProfile?.profile?.logoUrl ? resolvePublicFileUrl(shopProfile.profile.logoUrl) : null;
-  // eslint-disable-next-line @next/next/no-img-element
-  const orgMark = (size: number) => (shopLogo ? <img src={shopLogo} alt="" className="t-org-logo" /> : <BrandMark size={size} />);
+  const fullName = navUser?.fullName?.trim() || user.username;
   // E-commerce: yangi (hali qabul qilinmagan) onlayn buyurtmalar — faqat do'kon egasi menyusida
   const ecomNew = user.role === 'admin' ? await countNewShopOrders(String(org._id)).catch(() => 0) : 0;
   const navBadges: Record<string, number> = { '/app/debts': debtCount, '/app/nasiya': nasiyaCount, '/app/tasks': openTaskCount, '/app/ecom/orders': ecomNew };
@@ -90,7 +89,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <aside className="t-side" aria-label={d.shell.layout.sidePanel}>
         <div className="t-side-head">
           <Link href="/app" className="t-org" aria-label={org.name}>
-            <span className="t-org-mark">{orgMark(26)}</span>
+            <span className="t-org-mark"><BrandMark size={26} /></span>
             <span className="t-org-text">
               <b>{org.name}</b>
               <small>Savora</small>
@@ -102,21 +101,26 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <TenantNav {...navProps} />
         </div>
         <div className="t-side-user">
-          <Link href="/app/profile" className="t-side-user-link" title={d.common.profile}>
-            <span className="t-avatar" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span>
+          <div className="t-side-lang"><LangSwitch compact /></div>
+          <Link href="/app/profile" className="t-side-user-link" title={`${fullName} · ${d.common.profile}`}>
+            {shopLogo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={shopLogo} alt="" className="t-avatar t-avatar--logo" />
+            ) : (
+              <span className="t-avatar" aria-hidden="true">{fullName.slice(0, 1).toUpperCase()}</span>
+            )}
             <span className="t-side-user-text">
-              <b>{user.username}</b>
+              <b>{fullName}</b>
               <small>{d.catalog.roles[isAdmin ? 'admin' : 'user']}</small>
             </span>
           </Link>
-          <LangSwitch compact />
           <LogoutButton iconOnly />
         </div>
       </aside>
       <div className="t-body">
         <header className="t-toolbar">
           <Link href="/app" className="t-toolbar-brand" aria-label={d.common.home}>
-            {orgMark(24)}
+            <BrandMark size={24} />
           </Link>
           <ToolbarTitle orgName={org.name} />
           {/* Umumiy qidiruv: tovar, mijoz, sotuv (Enter — ombor ro'yxati) */}

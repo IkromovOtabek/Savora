@@ -16,6 +16,7 @@ import WeekChart from '@/components/tenant/WeekChart';
 import { isDayPeriod, parsePeriod, periodLabel, periodRange } from '@/lib/period';
 import PeriodSeg from '@/components/tenant/PeriodSeg';
 import DashFilter from '@/components/tenant/DashFilter';
+import DashBranchPicker from '@/components/tenant/DashBranchPicker';
 import Tilt from '@/components/ui/Tilt';
 import type { IconName } from '@/components/icons/Icon';
 import { loadUserPermissions } from '@/lib/permissionGuard';
@@ -286,7 +287,8 @@ export default async function TenantDashboard({
   // Sof foyda (xarajatlar bilan) — faqat egasiga va «Kirim-Chiqim» moduli bilan (Hisobot sahifasi qoidasi)
   const showNet = isAdmin && features.kirimChiqim;
 
-  const filterActive = period !== 'today' || branchSel !== '';
+  // Filial tanlovi sarlavhadagi ro'yxatda (DashBranchPicker) — filtr panelida faqat davr
+  const filterActive = period !== 'today';
   const dashHref = (p: string, b: string) => {
     const q = new URLSearchParams();
     if (p !== 'today') q.set('p', p);
@@ -294,8 +296,15 @@ export default async function TenantDashboard({
     const qs = q.toString();
     return `/app${qs ? `?${qs}` : ''}`;
   };
+  // Do'kon (filial) tanlash — faqat egasiga; havolalar joriy davrni saqlaydi
+  const showBranchPicker = isAdmin && features.sales && branchList.length > 0;
+  const branchItems = branchList.map((b) => ({ id: String(b._id), name: b.name }));
+  const branchHrefs = Object.fromEntries([['', dashHref(period, '')], ...branchItems.map((b) => [b.id, dashHref(period, b.id)])]);
   const head = (
     <div>
+      {showBranchPicker && (
+        <DashBranchPicker current={branchSel} allLabel={t.allShops} items={branchItems} hrefFor={branchHrefs} label={t.filterBranch} />
+      )}
       <h1 className="t-page-title">{tr(t.greeting, { name: user.username })}</h1>
       <p className="t-page-sub">{dateLabel} · {isAdmin ? (branchSel ? scopeName : t.scopeAll) : t.scopeBranch}</p>
     </div>
@@ -309,20 +318,7 @@ export default async function TenantDashboard({
             <span className="t-filter-l">{t.filterPeriod}</span>
             <PeriodSeg basePath={dashHref('today', branchSel)} current={period} />
           </div>
-          {isAdmin && branchList.length > 1 && (
-            <div className="t-filter-row">
-              <span className="t-filter-l">{t.filterBranch}</span>
-              <nav className="t-period-seg" aria-label={t.filterBranch}>
-                <Link href={dashHref(period, '')} scroll={false} aria-current={!branchSel ? 'page' : undefined}>{t.period.all}</Link>
-                {branchList.map((b) => (
-                  <Link key={String(b._id)} href={dashHref(period, String(b._id))} scroll={false} aria-current={branchSel === String(b._id) ? 'page' : undefined}>
-                    {b.name}
-                  </Link>
-                ))}
-              </nav>
-            </div>
-          )}
-          {filterActive && <Link href="/app" scroll={false} className="t-filter-reset">{t.filterReset}</Link>}
+          {filterActive && <Link href={dashHref('today', branchSel)} scroll={false} className="t-filter-reset">{t.filterReset}</Link>}
         </DashFilter>
       ) : (
         <div className="t-page-head">{head}</div>

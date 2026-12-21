@@ -293,6 +293,7 @@ export const uz = {
     filterBtn: 'Filtr',
     filterPeriod: 'Davr',
     filterBranch: 'Filial',
+    allShops: 'Barcha do\'konlar',
     filterReset: 'Filtrni tozalash',
     money: {
       title: 'Pul holati',
@@ -745,6 +746,7 @@ export const ru: typeof uz = {
     filterBtn: 'Фильтр',
     filterPeriod: 'Период',
     filterBranch: 'Филиал',
+    allShops: 'Все магазины',
     filterReset: 'Сбросить фильтр',
     money: {
       title: 'Денежное состояние',
