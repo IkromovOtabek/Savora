@@ -27,7 +27,7 @@ export default async function ReportsHub() {
     { key: 'targets', href: '/app/reports/targets', icon: 'trendingUp', show: features.sales },
     { key: 'overview', href: '/app/monitoring', icon: 'chart', show: true },
     // Sahifa guard'i bilan bir xil: faqat do'kon egasi + Kirim-chiqim moduli
-    { key: 'stockValue', href: '/app/kirim-chiqim', icon: 'wallet', show: user.role === 'admin' && features.kirimChiqim },
+    { key: 'stockValue', href: '/app/kirim-chiqim', icon: 'wallet', show: features.kirimChiqim && perms.has('kirimChiqim.manage') },
     { key: 'shifts', href: '/app/shifts', icon: 'clock', show: features.kassa && perms.has('kassa.view') },
     { key: 'debts', href: '/app/debts', icon: 'bell', show: features.sales && perms.has('debts.view') },
     { key: 'writeoff', href: '/app/write-off', icon: 'trash', show: features.products && perms.has('stock.writeOff') },

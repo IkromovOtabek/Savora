@@ -130,9 +130,12 @@ const permissionsUz: Record<PermissionKey, Text> = {
   'po.manage': { label: 'Yetkazib beruvchiga buyurtma', description: 'Xarid buyurtmasi yaratish, yuborish va bekor qilish' },
   'piecework.log': { label: 'Ishbay yozish', description: "Bajarilgan ishni yozish va o'z yozuvlarini ko'rish (ishchi)" },
   'piecework.approve': { label: "Ishbayni tasdiqlash va to'lash", description: "Barcha ishchilar yozuvlari, tasdiqlash/rad etish, to'lov (kassa chiqimi)" },
-  'kirimChiqim.manage': { label: 'Kirim-chiqim', description: "Kirim/chiqim jurnalini ko'rish va yozish (barcha filiallar)" },
-  'users.manage': { label: 'Filial va loginlar', description: 'Filial ochish, parol, rol va huquqlarni boshqarish' },
+  'kirimChiqim.manage': { label: 'Kirim-chiqim', description: "Moliya, kassa/bank va kirim/chiqim jurnalini ko'rish va yozish (barcha filiallar)" },
+  'creditKassa.manage': { label: 'Kredit kassa', description: 'Bank kreditlari: banklar, bankdan tushumlar va qoldiq' },
+  'users.manage': { label: 'Filial va loginlar', description: "Filial ochish, parol, rol va huquqlarni boshqarish (faqat o'zida bor huquqlarni bera oladi)" },
   'audit.view': { label: 'Amallar tarixi', description: 'Xodimlar amallari jurnali' },
+  'imei.manage': { label: 'IMEI qidirish', description: "IMEI bo'yicha qidirish va qora ro'yxat" },
+  'settings.manage': { label: "Do'kon sozlamalari", description: 'Chek, valyuta, bildirishnomalar, etiketka, sotuv qoidalari, API va webhooklar' },
 };
 
 const permissionsRu: Record<PermissionKey, Text> = {
@@ -198,9 +201,12 @@ const permissionsRu: Record<PermissionKey, Text> = {
   'po.manage': { label: 'Заказ поставщику', description: 'Создание, отправка и отмена заказа на закупку' },
   'piecework.log': { label: 'Записывать сдельную работу', description: 'Записать выполненную работу и видеть свои записи (работник)' },
   'piecework.approve': { label: 'Подтверждать и выплачивать сдельную оплату', description: 'Записи всех работников, подтверждение/отклонение, выплата (расход кассы)' },
-  'kirimChiqim.manage': { label: 'Приход-расход', description: 'Просмотр и записи в журнале приходов/расходов (все филиалы)' },
-  'users.manage': { label: 'Филиалы и логины', description: 'Создание филиалов, пароли, роли и права' },
+  'kirimChiqim.manage': { label: 'Приход-расход', description: 'Финансы, касса/банк и журнал приходов/расходов: просмотр и записи (все филиалы)' },
+  'creditKassa.manage': { label: 'Кредитная касса', description: 'Банковские кредиты: банки, поступления от банка и остаток' },
+  'users.manage': { label: 'Филиалы и логины', description: 'Создание филиалов, пароли, роли и права (может выдать только свои права)' },
   'audit.view': { label: 'История действий', description: 'Журнал действий сотрудников' },
+  'imei.manage': { label: 'Поиск по IMEI', description: 'Поиск по IMEI и чёрный список' },
+  'settings.manage': { label: 'Настройки магазина', description: 'Чек, валюта, уведомления, этикетки, правила продаж, API и вебхуки' },
 };
 
 const permissionPagesUz: Record<PermissionPage, string> = {
@@ -369,6 +375,8 @@ export const uz = {
   permissionDenied: "Bu amal uchun huquqingiz yo'q. Do'kon egasiga murojaat qiling.",
   /** {label} — huquq nomi */
   permissionDeniedNamed: "«{label}» huquqi yo'q. Do'kon egasiga murojaat qiling.",
+  selfEditDenied: "O'z huquq va rolingizni o'zgartira olmaysiz — do'kon egasiga murojaat qiling.",
+  grantBeyondOwn: "Bu rolda sizda yo'q huquqlar bor — faqat o'zingizdagi huquqlarni bera olasiz.",
   /** {label} — modul nomi */
   featureDisabledNamed: '«{label}» moduli faol emas. Platforma egasiga murojaat qiling.',
   businessTypes: businessTypesUz,
@@ -411,6 +419,8 @@ export const ru: typeof uz = {
 
   permissionDenied: 'У вас нет прав на это действие. Обратитесь к владельцу магазина.',
   permissionDeniedNamed: 'Нет права «{label}». Обратитесь к владельцу магазина.',
+  selfEditDenied: 'Нельзя менять свои права и роль — обратитесь к владельцу магазина.',
+  grantBeyondOwn: 'В этой роли есть права, которых нет у вас — можно выдавать только свои права.',
   featureDisabledNamed: 'Модуль «{label}» не подключён. Обратитесь к владельцу платформы.',
   businessTypes: businessTypesRu,
   terms: termsRu,

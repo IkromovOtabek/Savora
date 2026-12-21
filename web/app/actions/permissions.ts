@@ -3,11 +3,11 @@
 import { isValidObjectId } from 'mongoose';
 import { revalidatePath } from 'next/cache';
 import { requireSuperAdmin } from '@/lib/auth';
-import { getTenantAdminSession } from '@/lib/tenantSession';
+import { getTenantPermSession } from '@/lib/tenantSession';
 import { getTenantModels } from '@/lib/tenantDb';
 import { getMasterModels } from '@/lib/masterDb';
-import { userCan } from '@/lib/permissionGuard';
-import { blockDisabledModuleGrants, effectivePermissionsWithRole, isPermissionKey, normalizeUserPermissions, PERMISSIONS, PERMISSIONS_VERSION, type PermissionKey } from '@/lib/permissions';
+import { capGrantsToActor, userCan } from '@/lib/permissionGuard';
+import { blockDisabledModuleGrants, effectivePermissionsWithRole, isPermissionKey, rolePermissionList, normalizeUserPermissions, PERMISSIONS, PERMISSIONS_VERSION, type PermissionKey } from '@/lib/permissions';
 import { recordAudit } from '@/lib/audit';
 import { getDict, type Dict } from '@/lib/i18n/server';
 import { tr } from '@/lib/i18n/fmt';
@@ -49,20 +49,27 @@ function summaryOf(list: PermissionKey[] | undefined): string {
 
 /** Do'kon egasi — filial login huquqlarini o'zgartiradi (/app/users) */
 export async function updateUserPermissionsAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, User, features } = await getTenantAdminSession();
+  const { user, User, features } = await getTenantPermSession('users.manage');
   const d = await getDict();
   if (!(await userCan(user, 'users.manage'))) return { error: tr(d.catalog.permissionDeniedNamed, { label: d.catalog.permissions['users.manage'].label }) };
 
   const userId = String(formData.get('userId') || '');
   const reset = formData.get('reset') === '1';
+  // Filial login o'z huquqini/rolini o'zgartira olmaydi (o'ziga huquq qo'shib olmasin)
+  if (user.role !== 'admin' && userId === user.id) return { error: d.catalog.selfEditDenied };
 
   // Rol biriktirish: roleId berilgan (bo'sh emas) — huquqlar roldan olinadi
   const roleId = String(formData.get('roleId') || '');
   if (roleId) {
     const { Role } = await getTenantModels(user.dbName!);
     if (!isValidObjectId(roleId) || !isValidObjectId(userId)) return { error: d.crm.team.roles.notFound };
-    const role = await Role.findById(roleId).select('name').lean();
+    const role = await Role.findById(roleId).select('name permissions permVersion').lean();
     if (!role) return { error: d.crm.team.roles.notFound };
+    // Filial login faqat o'zida bor huquqlardan oshmaydigan rolni biriktira oladi
+    if (user.role !== 'admin') {
+      const rolePerms = rolePermissionList(role);
+      if ((await capGrantsToActor(user, rolePerms, new Set())).length !== rolePerms.length) return { error: d.catalog.grantBeyondOwn };
+    }
     const target = await User.findOneAndUpdate({ _id: userId, role: 'user' }, { $set: { roleId: role._id } }).select('username').lean();
     if (!target) return { error: d.crm.team.errUserNotFound };
     await recordAudit(user, { action: 'user.role', entity: 'user', entityId: userId, summary: `Rol biriktirildi: ${target.username} — ${role.name}` });
@@ -78,7 +85,7 @@ export async function updateUserPermissionsAction(_prev: State, formData: FormDa
     const curRole = cur?.roleId ? await Role.findById(cur.roleId).select('permissions permVersion').lean() : null;
     if (cur) prev = effectivePermissionsWithRole(cur, curRole);
   }
-  const raw = blockDisabledModuleGrants(formData.getAll('perm'), prev, features);
+  const raw = await capGrantsToActor(user, blockDisabledModuleGrants(formData.getAll('perm'), prev, features), prev);
 
   // Shaxsiy sozlash — rol bog'lanishi olib tashlanadi
   if (isValidObjectId(userId)) await User.updateOne({ _id: userId, role: 'user' }, { $unset: { roleId: 1 } });

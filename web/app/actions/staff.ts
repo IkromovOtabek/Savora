@@ -1,8 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getTenantAdminSession } from '@/lib/tenantSession';
-import { checkPermission } from '@/lib/permissionGuard';
+import { isValidObjectId } from 'mongoose';
+import { getTenantPermSession } from '@/lib/tenantSession';
+import { rolePermissionList } from '@/lib/permissions';
+import { capGrantsToActor, checkPermission } from '@/lib/permissionGuard';
 import { createStaff, deleteStaff, updateStaff } from '@/lib/staff';
 import { getDict } from '@/lib/i18n/server';
 import { tr } from '@/lib/i18n/fmt';
@@ -16,9 +18,16 @@ type State = { error?: string; success?: string; created?: { name: string; usern
  * Faqat do'kon egasi + «users.manage»; «Jamoa» moduli o'chiq bo'lsa ham action bloklanadi (filials.ts kabi).
  */
 export async function createStaffAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, org, User, Branch, Role, Order, Sale } = await getTenantAdminSession();
+  const { user, org, User, Branch, Role, Order, Sale } = await getTenantPermSession('users.manage');
   { const denied = await checkPermission(user, 'users.manage'); if (denied) return denied; }
   const d = await getDict();
+  // Filial login (egasi emas) o'zida yo'q huquqli rolni yangi xodimga bera olmaydi
+  const roleId = String(formData.get('roleId') || '');
+  if (user.role !== 'admin' && roleId && isValidObjectId(roleId)) {
+    const role = await Role.findById(roleId).select('permissions permVersion').lean();
+    const rolePerms = role ? rolePermissionList(role) : [];
+    if ((await capGrantsToActor(user, rolePerms, new Set())).length !== rolePerms.length) return { error: d.catalog.grantBeyondOwn };
+  }
   try {
     const r = await createStaff({ User, Branch, Role, Order, Sale }, org, user, {
       branchId: String(formData.get('branchId') || ''),
@@ -40,7 +49,7 @@ export async function createStaffAction(_prev: State, formData: FormData): Promi
 }
 
 export async function updateStaffAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, org, User, Branch, Role, Order, Sale } = await getTenantAdminSession();
+  const { user, org, User, Branch, Role, Order, Sale } = await getTenantPermSession('users.manage');
   { const denied = await checkPermission(user, 'users.manage'); if (denied) return denied; }
   const d = await getDict();
   try {
@@ -61,7 +70,7 @@ export async function updateStaffAction(_prev: State, formData: FormData): Promi
 }
 
 export async function deleteStaffAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, User, Branch, Role, Order, Sale } = await getTenantAdminSession();
+  const { user, User, Branch, Role, Order, Sale } = await getTenantPermSession('users.manage');
   { const denied = await checkPermission(user, 'users.manage'); if (denied) return denied; }
   const d = await getDict();
   try {

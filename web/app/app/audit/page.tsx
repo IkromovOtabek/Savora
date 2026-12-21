@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { getTenantAdminSession } from '@/lib/tenantSession';
+import { getTenantPermSession } from '@/lib/tenantSession';
 import { fmtDate } from '@/lib/format';
 import { searchPattern } from '@/lib/security';
 import Icon from '@/components/icons/Icon';
@@ -54,7 +54,7 @@ export default async function AuditPage({
   searchParams: Promise<{ entity?: string; q?: string; p?: string }>;
 }) {
   const sp = await searchParams;
-  const { AuditLog } = await getTenantAdminSession();
+  const { AuditLog } = await getTenantPermSession('audit.view');
   const { locale, d } = await getI18n();
   const A = d.crm.audit;
 

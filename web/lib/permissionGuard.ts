@@ -119,3 +119,18 @@ export async function mobilePermissionDeniedAny(
   if (keys.some((k) => perms.has(k))) return null;
   return mobileDenied(keys[0], features);
 }
+
+/**
+ * «Filial va loginlar» huquqi berilgan filial login (egasi emas) boshqaga faqat O'ZIDA bor huquqni
+ * bera oladi — aks holda o'ziga yoki sherigiga to'liq huquq berib, cheklovni chetlab o'tardi.
+ * O'zida yo'q kalit faqat oldin ham bo'lgan bo'lsa qoladi (olib tashlash mumkin). Egasi — cheklovsiz.
+ */
+export async function capGrantsToActor<T extends string>(
+  actor: PermUser,
+  next: readonly T[],
+  prev: ReadonlySet<string>,
+): Promise<T[]> {
+  if (actor.role === 'admin') return [...next];
+  const own = await loadUserPermissions(actor);
+  return next.filter((k) => own.has(k as unknown as PermissionKey) || prev.has(k));
+}

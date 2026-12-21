@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { userCan } from '@/lib/permissionGuard';
 import { getTenantSession } from '@/lib/tenantSession';
 import { branchFilter } from '@/lib/branchScope';
 import { isPhoneShop } from '@/lib/businessTypes';
@@ -41,7 +42,7 @@ export default async function NewSalePage({
       mediaEnabled={features.mediaUpload}
       features={features}
       creditBanks={creditBanks}
-      canAddBank={user.role === 'admin' && features.creditKassa}
+      canAddBank={features.creditKassa && (user.role === 'admin' || (await userCan(user, 'creditKassa.manage')))}
       preselectId={sp.productId}
       preselectPayment={sp.payment}
       preselectCustomer={preCustomer ? { id: String(preCustomer._id), name: preCustomer.fullName, phone: preCustomer.phone } : undefined}

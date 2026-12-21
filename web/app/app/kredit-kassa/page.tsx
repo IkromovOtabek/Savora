@@ -1,4 +1,4 @@
-import { getTenantAdminSession } from '@/lib/tenantSession';
+import { getTenantPermSession } from '@/lib/tenantSession';
 import CreditKassaPanel from '@/components/tenant/CreditKassaPanel';
 import { getDict } from '@/lib/i18n/server';
 import { bankBalanceOf, bankFinancedFilter, computeBankBalances } from '@/lib/bankCredit';
@@ -12,7 +12,7 @@ export async function generateMetadata() {
 const RECEIPTS_LIMIT = 50;
 
 export default async function CreditKassaPage() {
-  const { CreditBank, Sale, BankReceipt, Branch } = await getTenantAdminSession();
+  const { CreditBank, Sale, BankReceipt, Branch } = await getTenantPermSession('creditKassa.manage');
   const d = await getDict();
 
   const [banks, creditSales, receiptSums, recent] = await Promise.all([

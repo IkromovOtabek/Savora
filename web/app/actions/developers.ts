@@ -1,14 +1,14 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getTenantAdminSession } from '@/lib/tenantSession';
+import { getTenantPermSession } from '@/lib/tenantSession';
 import { getDict } from '@/lib/i18n/server';
 import { createApiKey, revokeApiKey } from '@/lib/api/keys';
 import { createWebhook, deleteWebhook, pingWebhook, rotateWebhookSecret, setWebhookActive } from '@/lib/webhooks/manage';
 import { logError } from '@/lib/logger';
 
 /**
- * Do'kon sozlamalari → API va webhooklar. FAQAT do'kon egasi (getTenantAdminSession admin bo'lmasa /app ga qaytaradi).
+ * Do'kon sozlamalari → API va webhooklar. Egasi yoki «Do'kon sozlamalari» huquqi berilgan login (getTenantPermSession, bo'lmasa /app/locked).
  * Mantiq lib/api/keys.ts va lib/webhooks/manage.ts da. Kalit va sir faqat shu javobda bir marta qaytadi.
  */
 export type DevState = { error?: string; success?: string; secret?: string } | null;
@@ -16,7 +16,7 @@ export type DevState = { error?: string; success?: string; secret?: string } | n
 const PATH = '/app/settings';
 
 async function ctx() {
-  const { user, org } = await getTenantAdminSession();
+  const { user, org } = await getTenantPermSession('settings.manage');
   return { org: { _id: String(org._id), dbName: user.dbName! }, actor: { username: user.username, role: user.role, dbName: user.dbName! } };
 }
 

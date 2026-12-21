@@ -1,7 +1,8 @@
-import { requireFeature, requireOrgAdmin } from '@/lib/auth';
+import { requireFeature } from '@/lib/auth';
+import { getTenantPermSession } from '@/lib/tenantSession';
 
 export default async function KirimChiqimLayout({ children }: { children: React.ReactNode }) {
-  await requireOrgAdmin();
+  await getTenantPermSession('kirimChiqim.manage');
   await requireFeature('kirimChiqim');
   return children;
 }

@@ -133,7 +133,7 @@ export default function PermissionPages({
         );
       })}
 
-      <section aria-labelledby={`${idPrefix}-owner`}>
+      {OWNER_PAGES.length > 0 && <section aria-labelledby={`${idPrefix}-owner`}>
         <div className="ad-sec-head">
           <h2 id={`${idPrefix}-owner`} className="ad-perm-page-h">
             <Icon name="lock" size={14} />
@@ -153,7 +153,7 @@ export default function PermissionPages({
             </div>
           ))}
         </div>
-      </section>
+      </section>}
     </div>
   );
 }

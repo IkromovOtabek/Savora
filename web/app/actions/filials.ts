@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getTenantAdminSession } from '@/lib/tenantSession';
+import { getTenantPermSession } from '@/lib/tenantSession';
 import { markOnboardingStep } from '@/lib/onboarding';
 import { recordAudit } from '@/lib/audit';
 import { addOrgUser, updateOrgUserByUsername, removeOrgUserByBranch } from '@/lib/orgUsers';
@@ -19,7 +19,7 @@ function normalizeLogin(v: string): string {
 
 /** Filial yaratish — filial + uning login/paroli birga yaratiladi */
 export async function createFilialAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, User, Branch, org } = await getTenantAdminSession();
+  const { user, User, Branch, org } = await getTenantPermSession('users.manage');
   // «Jamoa» moduli o'chiq bo'lsa (Super Admin) — action to'g'ridan-to'g'ri chaqirilsa ham bloklanadi
   { const denied = await checkPermission(user, 'users.manage'); if (denied) return denied; }
   const d = await getDict();
@@ -88,7 +88,7 @@ export async function createFilialAction(_prev: State, formData: FormData): Prom
 
 /** Filial yangilash — filial + login (parol, holat) */
 export async function updateFilialAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, User, Branch } = await getTenantAdminSession();
+  const { user, User, Branch } = await getTenantPermSession('users.manage');
   { const denied = await checkPermission(user, 'users.manage'); if (denied) return denied; }
   const d = await getDict();
   const T = d.crm.team;
@@ -148,7 +148,7 @@ export async function updateFilialAction(_prev: State, formData: FormData): Prom
 
 /** Filialni o'chirish — login va filial yo'q qilinadi (mahsulot bo'lsa bloklanadi) */
 export async function deleteFilialAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, User, Branch, Product, Sale } = await getTenantAdminSession();
+  const { user, User, Branch, Product, Sale } = await getTenantPermSession('users.manage');
   { const denied = await checkPermission(user, 'users.manage'); if (denied) return denied; }
   const d = await getDict();
   const T = d.crm.team;

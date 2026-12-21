@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { Types } from 'mongoose';
 import { z } from 'zod';
-import { getTenantAdminSession } from '@/lib/tenantSession';
+import { getTenantPermSession } from '@/lib/tenantSession';
 import { featureDisabledError } from '@/lib/featureAction';
 import { recordAudit } from '@/lib/audit';
 import { recordCashFlow } from '@/lib/cashFlowEntry';
@@ -30,7 +30,7 @@ function revalidateMoney() {
 
 /** Kassa / bank sessiyasi: egasi + «Kirim-Chiqim» va «Kassa / bank» modullari */
 async function kbSession() {
-  const s = await getTenantAdminSession();
+  const s = await getTenantPermSession('kirimChiqim.manage');
   if (!s.features.kirimChiqim) return { denied: await featureDisabledError('kirimChiqim') } as const;
   if (!s.features.kassaBank) return { denied: await featureDisabledError('kassaBank') } as const;
   return { s } as const;

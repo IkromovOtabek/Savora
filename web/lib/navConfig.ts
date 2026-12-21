@@ -102,7 +102,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/app/write-off', label: 'Hisobdan chiqarish', feature: 'products', permission: 'stock.writeOff' },
       { href: '/app/transferred', label: 'Filialga berildi', feature: 'transferred', permission: 'transferred.view' },
       { href: '/app/suppliers', label: 'Yetkazib beruvchilar', feature: 'products', permission: 'suppliers.view' },
-      { href: '/app/imei', label: 'IMEI qidirish', imeiOnly: true, adminOnly: true },
+      { href: '/app/imei', label: 'IMEI qidirish', imeiOnly: true, permission: 'imei.manage' },
     ],
   },
   {
@@ -167,11 +167,11 @@ export const NAV_GROUPS: NavGroup[] = [
       // Kassa / bank: hisoblar qoldig'i, kirim-chiqim jurnali va yangi yozuv (telefon do'konida standart)
       // Naqd kassa — Moliya bo'limida (URL o'zgarmagan: /app/kassa; kassier ham ko'radi — kassa.view)
       { href: '/app/kassa', label: 'Naqd kassa', feature: 'kassa', permission: 'kassa.view' },
-      { href: '/app/finance/kassa-bank', label: 'Kassa / bank', feature: 'kassaBank', permission: 'kirimChiqim.manage', adminOnly: true },
-      { href: '/app/finance/kunlik', label: 'Kirim-chiqim', feature: 'kirimChiqim', permission: 'kirimChiqim.manage', adminOnly: true },
+      { href: '/app/finance/kassa-bank', label: 'Kassa / bank', feature: 'kassaBank', permission: 'kirimChiqim.manage' },
+      { href: '/app/finance/kunlik', label: 'Kirim-chiqim', feature: 'kirimChiqim', permission: 'kirimChiqim.manage' },
       // Hisoblar holati va Toifalar — /app/finance sahifasidagi tablar (FinanceTabs)
-      { href: '/app/finance', label: 'Tranzaksiyalar', feature: 'kirimChiqim', permission: 'kirimChiqim.manage', adminOnly: true },
-      { href: '/app/kredit-kassa', label: 'Kredit kassa', feature: 'creditKassa', adminOnly: true },
+      { href: '/app/finance', label: 'Tranzaksiyalar', feature: 'kirimChiqim', permission: 'kirimChiqim.manage' },
+      { href: '/app/kredit-kassa', label: 'Kredit kassa', feature: 'creditKassa', permission: 'creditKassa.manage' },
     ],
   },
   {
@@ -187,17 +187,17 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Boshqaruv',
     links: [
-      { href: '/app/users', label: 'Filiallar va jamoa', feature: 'users', permission: 'users.manage', adminOnly: true },
-      { href: '/app/roles', label: 'Rollar', feature: 'users', permission: 'users.manage', adminOnly: true },
+      { href: '/app/users', label: 'Filiallar va jamoa', feature: 'users', permission: 'users.manage' },
+      { href: '/app/roles', label: 'Rollar', feature: 'users', permission: 'users.manage' },
       { href: '/app/tasks', label: 'Topshiriqlar', feature: 'tasks', permission: 'tasks.view' },
-      { href: '/app/audit', label: 'Amallar', feature: 'audit', permission: 'audit.view', adminOnly: true },
+      { href: '/app/audit', label: 'Amallar', feature: 'audit', permission: 'audit.view' },
     ],
   },
   {
     title: 'Sozlamalar',
     links: [
       { href: '/app/profile', label: 'Kabinet' },
-      { href: '/app/settings', label: "Do'kon sozlamalari", adminOnly: true },
+      { href: '/app/settings', label: "Do'kon sozlamalari", permission: 'settings.manage' },
       { href: '/app/restaurant', label: 'Restoran sozlamalari', feature: 'tables', permission: 'tables.manage' },
     ],
   },

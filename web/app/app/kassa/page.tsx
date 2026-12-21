@@ -83,7 +83,7 @@ export default async function KassaPage() {
         cards={cards}
         // Jami / Naqd / Kredit filtri: Kredit kassa yoqiq yoki bankdan pul olingan bo'lsa
         hasCredit={features.creditKassa || bankTotal > 0}
-        creditHref={user.role === 'admin' && features.creditKassa ? '/app/kredit-kassa' : undefined}
+        creditHref={features.creditKassa && (user.role === 'admin' || (await userCan(user, 'creditKassa.manage'))) ? '/app/kredit-kassa' : undefined}
       />
       {/* Kompyuterda yuqori paneldagi "Yangi sotuv" yetarli; telefonda — pastki o'ng tugma */}
       <Link href="/app/pos" className="ux-fab">

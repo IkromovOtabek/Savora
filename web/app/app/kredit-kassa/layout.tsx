@@ -1,7 +1,8 @@
-import { requireFeature, requireOrgAdmin } from '@/lib/auth';
+import { requireFeature } from '@/lib/auth';
+import { getTenantPermSession } from '@/lib/tenantSession';
 
 export default async function CreditKassaLayout({ children }: { children: React.ReactNode }) {
-  await requireOrgAdmin();
+  await getTenantPermSession('creditKassa.manage');
   await requireFeature('creditKassa');
   return children;
 }

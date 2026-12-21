@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getTenantAdminSession } from '@/lib/tenantSession';
+import { getTenantPermSession } from '@/lib/tenantSession';
 import { aggregateFlowTotals, lineFromProduct, lineFromSale, type FlowLine } from '@/lib/inventoryFlow';
 import KirimChiqimPanel from '@/components/tenant/KirimChiqimPanel';
 import BackLink from '@/components/ui/BackLink';
@@ -19,7 +19,7 @@ export default async function KirimChiqimDetailPage({
   params: Promise<{ branchId: string }>;
 }) {
   const { branchId } = await params;
-  const { Product, Branch, Sale } = await getTenantAdminSession();
+  const { Product, Branch, Sale } = await getTenantPermSession('kirimChiqim.manage');
   const d = await getDict();
   const k = d.sales.kirimChiqim;
 

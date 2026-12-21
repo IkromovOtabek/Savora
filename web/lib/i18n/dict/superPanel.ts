@@ -193,7 +193,7 @@ export const uz = {
 
   orgPerms: {
     noLogins: "Login yo'q.",
-    intro: "Huquqlar sahifalar bo'yicha: har sahifada «ko'rish» va shu sahifadagi amallar. Admin (do'kon egasi) doim barcha huquqlarga ega. «Faqat egasi» sahifalarini filialga berib bo'lmaydi. Modul o'chiq bo'lsa, huquq amalda ishlamaydi (xira ko'rinadi).",
+    intro: "Huquqlar sahifalar bo'yicha: har sahifada «ko'rish» va shu sahifadagi amallar. Admin (do'kon egasi) doim barcha huquqlarga ega. Egasi bo'limlari (moliya, kredit kassa, jamoa, amallar, IMEI, sozlamalar) ham shu yerda beriladi — ular butun biznes ma'lumotini ochadi, ehtiyot bo'ling. Modul o'chiq bo'lsa, huquq amalda ishlamaydi (xira ko'rinadi).",
     roleNote: "Rol biriktirilgan xodimning huquqini o'zgartirsangiz, u roldan uziladi va shaxsiy huquqlarga o'tadi.",
     /** {name} — rol nomi */
     branchRole: 'Filial · rol: {name}',
@@ -682,7 +682,7 @@ export const ru: typeof uz = {
 
   orgPerms: {
     noLogins: 'Логинов нет.',
-    intro: 'Права по страницам: на каждой странице — «просмотр» и её действия. Админ (владелец) всегда имеет все права. Страницы «только владелец» филиалу не выдаются. Если модуль отключён, право фактически не работает (показано бледным).',
+    intro: 'Права по страницам: на каждой странице — «просмотр» и её действия. Админ (владелец) всегда имеет все права. Разделы владельца (финансы, кредитная касса, команда, история, IMEI, настройки) тоже выдаются здесь — они открывают данные всего бизнеса, будьте осторожны. Если модуль отключён, право фактически не работает (показано бледным).',
     roleNote: 'Если изменить права сотрудника с ролью, он отвязывается от роли и переходит на личные права.',
     /** {name} — rol nomi */
     branchRole: 'Филиал · роль: {name}',

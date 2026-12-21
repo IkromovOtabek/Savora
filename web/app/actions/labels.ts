@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getTenantAdminSession, getTenantSession } from '@/lib/tenantSession';
+import { getTenantPermSession, getTenantSession } from '@/lib/tenantSession';
 import { loadUserPermissions } from '@/lib/permissionGuard';
 import { permissionDeniedError } from '@/lib/permissions';
 import { saveShopSettingsPart } from '@/lib/shopSettings';
@@ -39,7 +39,7 @@ type State = { error?: string; success?: string } | null;
 
 /** Yorliq sozlamalari — faqat do'kon egasi (Sozlamalar sahifasi) */
 export async function saveLabelSettingsAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, ShopSettings } = await getTenantAdminSession();
+  const { user, ShopSettings } = await getTenantPermSession('settings.manage');
   const k = (await getDict()).labels.settings;
 
   const width = Number(formData.get('width'));

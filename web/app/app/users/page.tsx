@@ -1,4 +1,4 @@
-import { getTenantAdminSession, getOrgWithPlan } from '@/lib/tenantSession';
+import { getTenantPermSession, getOrgWithPlan } from '@/lib/tenantSession';
 import FilialManager from '@/components/tenant/FilialManager';
 import { effectivePermissionsWithRole, rolePermissionList } from '@/lib/permissions';
 import { ensureDefaultRoles } from '@/lib/roles';
@@ -13,7 +13,7 @@ export async function generateMetadata() {
 }
 
 export default async function UsersPage() {
-  const { user, User, Branch, Role, features, org } = await getTenantAdminSession();
+  const { user, User, Branch, Role, features, org } = await getTenantPermSession('users.manage');
   const d = await getDict();
   const fullOrg = user.organizationId ? await getOrgWithPlan(user.organizationId) : null;
   const maxFilial = fullOrg?.plan.maxFilial ?? 1;

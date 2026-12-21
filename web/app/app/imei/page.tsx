@@ -17,8 +17,9 @@ export default async function ImeiPage() {
   const d = await getDict();
   const t = d.stock.imei;
   const { user, org, features } = await getTenantSession();
-  const isAdmin = user.role === 'admin';
   const perms = await loadUserPermissions(user);
+  // Qora ro'yxat — egasi yoki «IMEI qidirish» huquqi berilgan login
+  const isAdmin = user.role === 'admin' || perms.has('imei.manage');
   const canExport = !!features.export && perms.has('export.data');
 
   let rows: OwnBlacklistRow[] = [];

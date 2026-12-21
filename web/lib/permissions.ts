@@ -89,17 +89,21 @@ export const PERMISSION_KEYS = [
   'po.manage',
   'piecework.log',
   'piecework.approve',
-  // Faqat do'kon egasi
+  // Egasi bo'limlari (10-versiya): standartda faqat egasi; Super Admin yoki egasi filial loginga bera oladi
   'kirimChiqim.manage',
+  'creditKassa.manage',
   'users.manage',
   'audit.view',
+  'imei.manage',
+  'settings.manage',
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 
 /**
  * Huquqlar SAHIFALAR bo'yicha: har sahifada «ko'rish» va shu sahifadagi amallar.
- * `ownerOnly` sahifalar filial loginga berilmaydi (huquqlar oynasida qulf bilan ko'rinadi).
+ * Egasi bo'limlari (moliya, kredit kassa, jamoa, amallar, IMEI, sozlamalar) ham huquq orqali beriladi
+ * (10-versiyadan) — standartda hech bir filial loginda yo'q.
  */
 export const PERMISSION_PAGES = [
   'pos',
@@ -170,12 +174,12 @@ export const PERMISSION_PAGE_DEFS: Record<PermissionPage, PermissionPageDef> = {
   receipts: { id: 'receipts', href: '/app/receipts', feature: 'purchasing' },
   piecework: { id: 'piecework', href: '/app/piecework', feature: 'piecework' },
   profile: { id: 'profile', href: '/app/profile' },
-  finance: { id: 'finance', href: '/app/finance', feature: 'kirimChiqim', ownerOnly: true },
-  creditKassa: { id: 'creditKassa', href: '/app/kredit-kassa', feature: 'creditKassa', ownerOnly: true },
-  team: { id: 'team', href: '/app/users', feature: 'users', ownerOnly: true },
-  audit: { id: 'audit', href: '/app/audit', feature: 'audit', ownerOnly: true },
-  imei: { id: 'imei', href: '/app/imei', ownerOnly: true },
-  settings: { id: 'settings', href: '/app/settings', ownerOnly: true },
+  finance: { id: 'finance', href: '/app/finance', feature: 'kirimChiqim' },
+  creditKassa: { id: 'creditKassa', href: '/app/kredit-kassa', feature: 'creditKassa' },
+  team: { id: 'team', href: '/app/users', feature: 'users' },
+  audit: { id: 'audit', href: '/app/audit', feature: 'audit' },
+  imei: { id: 'imei', href: '/app/imei' },
+  settings: { id: 'settings', href: '/app/settings' },
 };
 
 export interface PermissionDef {
@@ -291,10 +295,14 @@ export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
   'piecework.log': P('piecework.log', 'piecework', 'Ishbay yozish', "Bajarilgan ishni yozish va o'z yozuvlarini ko'rish (ishchi)", { feature: 'piecework', legacy: 'open', since: 4 }),
   'piecework.approve': P('piecework.approve', 'piecework', "Ishbayni tasdiqlash va to'lash", "Barcha ishchilar yozuvlari, tasdiqlash/rad etish, to'lov (kassa chiqimi)", { feature: 'piecework', since: 4 }),
 
-  // Kirim-chiqim — barcha filiallar bo'yicha umumiy moliya, shuning uchun faqat egasi
-  'kirimChiqim.manage': P('kirimChiqim.manage', 'finance', 'Kirim-chiqim', "Kirim/chiqim jurnalini ko'rish va yozish (barcha filiallar)", { feature: 'kirimChiqim', adminOnly: true }),
-  'users.manage': P('users.manage', 'team', 'Filial va loginlar', 'Filial ochish, parol, rol va huquqlarni boshqarish', { feature: 'users', adminOnly: true }),
-  'audit.view': P('audit.view', 'audit', 'Amallar tarixi', 'Xodimlar amallari jurnali', { feature: 'audit', adminOnly: true }),
+  // Egasi bo'limlari — butun biznes bo'yicha (barcha filiallar). Standartda faqat egasi; meros yo'q — faqat aniq berilsa.
+  // «Filial va loginlar» berilgan login faqat O'ZIDA bor huquqlarni bera oladi va o'zini tahrirlay olmaydi (app/actions/permissions, roles).
+  'kirimChiqim.manage': P('kirimChiqim.manage', 'finance', 'Kirim-chiqim', "Moliya, kassa/bank va kirim/chiqim jurnalini ko'rish va yozish (barcha filiallar)", { feature: 'kirimChiqim' }),
+  'creditKassa.manage': P('creditKassa.manage', 'creditKassa', 'Kredit kassa', "Bank kreditlari: banklar, bankdan tushumlar va qoldiq", { feature: 'creditKassa', since: 10 }),
+  'users.manage': P('users.manage', 'team', 'Filial va loginlar', 'Filial ochish, parol, rol va huquqlarni boshqarish', { feature: 'users' }),
+  'audit.view': P('audit.view', 'audit', 'Amallar tarixi', 'Xodimlar amallari jurnali', { feature: 'audit' }),
+  'imei.manage': P('imei.manage', 'imei', 'IMEI qidirish', "IMEI bo'yicha qidirish va qora ro'yxat", { since: 10 }),
+  'settings.manage': P('settings.manage', 'settings', "Do'kon sozlamalari", "Chek, valyuta, bildirishnomalar, etiketka, sotuv qoidalari, API va webhooklar", { since: 10 }),
 };
 
 /**
@@ -305,9 +313,10 @@ export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
  *   5 — restoran bronlari (reservation.manage); 6 — sotuvni tahrirlash (sale.edit);
  *   7 — filial xarajati (kassa.expense); 8 — sotuv targetlari (targets.manage, meros yo'q — faqat aniq berilsa),
  *       inventarizatsiya (inventory.count, inventory.apply);
- *   9 — sodiqlik va aksiyalar (loyalty.manage, loyalty.adjust, promo.manage — meros yo'q, faqat egasi beradi).
+ *   9 — sodiqlik va aksiyalar (loyalty.manage, loyalty.adjust, promo.manage — meros yo'q, faqat egasi beradi);
+ *  10 — egasi bo'limlari filialga beriladigan bo'ldi (creditKassa.manage, imei.manage, settings.manage — meros yo'q).
  */
-export const PERMISSIONS_VERSION = 9;
+export const PERMISSIONS_VERSION = 10;
 
 /** `since` ko'rsatilmagan legacy huquqlar 2-versiyada qo'shilgan */
 const DEFAULT_SINCE = 2;

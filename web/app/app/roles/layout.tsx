@@ -1,7 +1,8 @@
-import { requireFeature, requireOrgAdmin } from '@/lib/auth';
+import { requireFeature } from '@/lib/auth';
+import { getTenantPermSession } from '@/lib/tenantSession';
 
 export default async function RolesLayout({ children }: { children: React.ReactNode }) {
-  await requireOrgAdmin();
+  await getTenantPermSession('users.manage');
   await requireFeature('users');
   return children;
 }

@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getTenantAdminSession, getTenantSession } from '@/lib/tenantSession';
+import { getTenantPermSession, getTenantSession } from '@/lib/tenantSession';
 import { checkPermission } from '@/lib/permissionGuard';
 import { addBranchExpense } from '@/lib/branchExpense';
 import { recordAudit } from '@/lib/audit';
@@ -31,7 +31,7 @@ function fmtSum(n: number): string {
 }
 
 export async function createCreditBankAction(_prev: State, formData: FormData): Promise<State> {
-  const { CreditBank, features } = await getTenantAdminSession();
+  const { CreditBank, features } = await getTenantPermSession('creditKassa.manage');
   if (!features.creditKassa) return featureDisabledError('creditKassa');
   const d = await getDict();
   const m = d.sales.actions;
@@ -52,7 +52,7 @@ export async function createCreditBankAction(_prev: State, formData: FormData): 
 }
 
 export async function toggleCreditBankAction(formData: FormData): Promise<void> {
-  const { CreditBank, features } = await getTenantAdminSession();
+  const { CreditBank, features } = await getTenantPermSession('creditKassa.manage');
   if (!features.creditKassa) return;
   const id = parseInput(zId('bad'), formData.get('bankId'));
   if (!id.ok) return;
@@ -64,7 +64,7 @@ export async function toggleCreditBankAction(formData: FormData): Promise<void> 
 }
 
 export async function deleteCreditBankAction(formData: FormData): Promise<void> {
-  const { CreditBank, features } = await getTenantAdminSession();
+  const { CreditBank, features } = await getTenantPermSession('creditKassa.manage');
   if (!features.creditKassa) return;
   const id = parseInput(zId('bad'), formData.get('bankId'));
   if (!id.ok) return;
@@ -76,7 +76,7 @@ export async function deleteCreditBankAction(formData: FormData): Promise<void> 
 
 /** Bankdan pul olindi — bank qoldig'idan ayriladi (Kiritilgan − Olingan; manfiy bo'lishi mumkin) */
 export async function createBankReceiptAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, CreditBank, BankReceipt, Branch, features } = await getTenantAdminSession();
+  const { user, CreditBank, BankReceipt, Branch, features } = await getTenantPermSession('creditKassa.manage');
   if (!features.creditKassa) return featureDisabledError('creditKassa');
   const d = await getDict();
   const m = d.sales.actions;
@@ -133,7 +133,7 @@ export async function createBankReceiptAction(_prev: State, formData: FormData):
 
 /** Xato kiritilgan bank tushumini o'chirish (soft-delete, audit bilan) */
 export async function deleteBankReceiptAction(formData: FormData): Promise<void> {
-  const { user, BankReceipt, features } = await getTenantAdminSession();
+  const { user, BankReceipt, features } = await getTenantPermSession('creditKassa.manage');
   if (!features.creditKassa) return;
   const id = parseInput(zId('bad'), formData.get('receiptId'));
   if (!id.ok) return;
@@ -152,7 +152,7 @@ export async function deleteBankReceiptAction(formData: FormData): Promise<void>
 }
 
 export async function deleteCashFlowAction(formData: FormData): Promise<void> {
-  const { user, CashFlow, CashShift, PieceworkEntry, features } = await getTenantAdminSession();
+  const { user, CashFlow, CashShift, PieceworkEntry, features } = await getTenantPermSession('kirimChiqim.manage');
   if (!features.kirimChiqim) return;
   const id = parseInput(zId('bad'), formData.get('entryId'));
   if (!id.ok) return;
@@ -181,7 +181,7 @@ export async function deleteCashFlowAction(formData: FormData): Promise<void> {
 
 /** Moliyaviy yozuv (web): turi, summa, toifa, izoh, ixtiyoriy filial */
 export async function createFinanceTxAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, CashFlow, Branch, FinanceCategory, CashShift, Sale, features } = await getTenantAdminSession();
+  const { user, CashFlow, Branch, FinanceCategory, CashShift, Sale, features } = await getTenantPermSession('kirimChiqim.manage');
   if (!features.kirimChiqim) return featureDisabledError('kirimChiqim');
   const d = await getDict();
   const m = d.sales.actions;
@@ -212,7 +212,7 @@ export async function createFinanceTxAction(_prev: State, formData: FormData): P
  * Izoh bo'sh bo'lsa — toifa nomi. Faqat do'kon egasi (Moliya bo'limi kabi).
  */
 export async function createQuickExpenseAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, CashFlow, Branch, FinanceCategory, CashShift, Sale, features } = await getTenantAdminSession();
+  const { user, CashFlow, Branch, FinanceCategory, CashShift, Sale, features } = await getTenantPermSession('kirimChiqim.manage');
   if (!features.kirimChiqim) return featureDisabledError('kirimChiqim');
   const d = await getDict();
   const m = d.sales.actions;
@@ -268,7 +268,7 @@ export async function createBranchExpenseAction(_prev: State, formData: FormData
 }
 
 export async function createFinanceCategoryAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, FinanceCategory, features } = await getTenantAdminSession();
+  const { user, FinanceCategory, features } = await getTenantPermSession('kirimChiqim.manage');
   if (!features.kirimChiqim) return featureDisabledError('kirimChiqim');
   const d = await getDict();
   const f = d.sales.fin;
@@ -291,7 +291,7 @@ export async function createFinanceCategoryAction(_prev: State, formData: FormDa
 }
 
 export async function toggleFinanceCategoryAction(formData: FormData): Promise<void> {
-  const { FinanceCategory, features } = await getTenantAdminSession();
+  const { FinanceCategory, features } = await getTenantPermSession('kirimChiqim.manage');
   if (!features.kirimChiqim) return;
   const id = parseInput(zId('bad'), formData.get('categoryId'));
   if (!id.ok) return;
@@ -303,7 +303,7 @@ export async function toggleFinanceCategoryAction(formData: FormData): Promise<v
 
 /** Toifani sof foyda hisobiga qo'shish/chiqarish (tizim toifalari — doim chiqarilgan) */
 export async function toggleFinanceCategoryProfitAction(formData: FormData): Promise<void> {
-  const { user, FinanceCategory, features } = await getTenantAdminSession();
+  const { user, FinanceCategory, features } = await getTenantPermSession('kirimChiqim.manage');
   if (!features.kirimChiqim) return;
   const id = parseInput(zId('bad'), formData.get('categoryId'));
   if (!id.ok) return;
@@ -343,7 +343,7 @@ function revalidateFinance() {
 
 /** Toifa qo'shish (xarajat/kirim formasidan). Shu nomli bor bo'lsa — o'sha (yashirilgan bo'lsa qayta yoqiladi) */
 export async function quickFinanceCategoryAction(rawName: string, rawType: string): Promise<QuickResult> {
-  const { user, FinanceCategory, features } = await getTenantAdminSession();
+  const { user, FinanceCategory, features } = await getTenantPermSession('kirimChiqim.manage');
   const d = await getDict();
   const f = d.sales.fin;
   if (!features.kirimChiqim) return { ok: false, error: (await featureDisabledError('kirimChiqim'))?.error ?? f.catBad };
@@ -374,7 +374,7 @@ export async function quickFinanceCategoryAction(rawName: string, rawType: strin
 
 /** Toifani qayta nomlash: shu toifadagi yozuvlar ham yangi nomga o'tadi (yozuv toifani nomi bilan saqlaydi) */
 export async function renameFinanceCategoryAction(oldName: string, rawType: string, rawNewName: string): Promise<QuickResult> {
-  const { user, FinanceCategory, CashFlow, features } = await getTenantAdminSession();
+  const { user, FinanceCategory, CashFlow, features } = await getTenantPermSession('kirimChiqim.manage');
   const d = await getDict();
   const f = d.sales.fin;
   if (!features.kirimChiqim) return { ok: false, error: (await featureDisabledError('kirimChiqim'))?.error ?? f.catBad };
@@ -416,7 +416,7 @@ export async function renameFinanceCategoryAction(oldName: string, rawType: stri
  * (yozuvlar va sof foyda hisobi o'zgarmaydi). Natija: null — o'chirildi, aks holda matn (xato yoki yashirildi).
  */
 export async function deleteFinanceCategoryAction(name: string, rawType: string): Promise<{ ok: boolean; message?: string }> {
-  const { user, FinanceCategory, CashFlow, features } = await getTenantAdminSession();
+  const { user, FinanceCategory, CashFlow, features } = await getTenantPermSession('kirimChiqim.manage');
   const d = await getDict();
   const f = d.sales.fin;
   if (!features.kirimChiqim) return { ok: false, message: (await featureDisabledError('kirimChiqim'))?.error };
@@ -444,7 +444,7 @@ export async function deleteFinanceCategoryAction(name: string, rawType: string)
 
 /** Bank qo'shish (sotuv formasidagi bank tanlovidan). Shu nomli bor bo'lsa — o'sha (faol bo'lmasa yoqiladi) */
 export async function quickCreditBankAction(rawName: string): Promise<QuickResult> {
-  const { user, CreditBank, features } = await getTenantAdminSession();
+  const { user, CreditBank, features } = await getTenantPermSession('creditKassa.manage');
   const d = await getDict();
   const m = d.sales.actions;
   if (!features.creditKassa) return { ok: false, error: (await featureDisabledError('creditKassa'))?.error ?? m.bankAddFailed };

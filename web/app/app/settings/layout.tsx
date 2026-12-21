@@ -1,6 +1,6 @@
-import { requireOrgAdmin } from '@/lib/auth';
+import { getTenantPermSession } from '@/lib/tenantSession';
 
 export default async function ShopSettingsLayout({ children }: { children: React.ReactNode }) {
-  await requireOrgAdmin();
+  await getTenantPermSession('settings.manage');
   return children;
 }

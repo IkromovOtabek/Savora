@@ -1,4 +1,4 @@
-import { getTenantAdminSession } from '@/lib/tenantSession';
+import { getTenantPermSession } from '@/lib/tenantSession';
 import { ensureDefaultRoles } from '@/lib/roles';
 import RoleManager from '@/components/tenant/RoleManager';
 import { rolePermissionList } from '@/lib/permissions';
@@ -9,7 +9,7 @@ export async function generateMetadata() {
 }
 
 export default async function RolesPage() {
-  const { Role, User, features, org } = await getTenantAdminSession();
+  const { Role, User, features, org } = await getTenantPermSession('users.manage');
   const r = (await getDict()).crm.team.roles;
   await ensureDefaultRoles(Role, org.businessType);
   const [roles, counts] = await Promise.all([

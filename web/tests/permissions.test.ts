@@ -42,12 +42,23 @@ describe('hasPermission', () => {
     expect(effectivePermissions({ role: 'user', permissions: [], permVersion: PERMISSIONS_VERSION }).size).toBe(0);
   });
 
-  it('adminOnly huquqlar filialga berilmaydi (bazaga yozilgan bo\'lsa ham)', () => {
-    const u = { role: 'user', permissions: ['users.manage', 'audit.view', 'kirimChiqim.manage', 'sale.create'] };
-    expect(hasPermission(u, 'users.manage')).toBe(false);
-    expect(hasPermission(u, 'audit.view')).toBe(false);
-    expect(hasPermission(u, 'kirimChiqim.manage')).toBe(false);
-    expect(hasPermission(u, 'sale.create')).toBe(true);
+  it('egasi bo\'limlari huquqi aniq berilsa — filial loginda ishlaydi (10-versiya)', () => {
+    const u = { role: 'user', permissions: ['users.manage', 'audit.view', 'kirimChiqim.manage', 'settings.manage', 'sale.create'], permVersion: PERMISSIONS_VERSION };
+    expect(hasPermission(u, 'users.manage')).toBe(true);
+    expect(hasPermission(u, 'audit.view')).toBe(true);
+    expect(hasPermission(u, 'kirimChiqim.manage')).toBe(true);
+    expect(hasPermission(u, 'settings.manage')).toBe(true);
+    expect(hasPermission(u, 'imei.manage')).toBe(false);
+  });
+
+  it('egasi bo\'limlari standartda va eski ro\'yxatlarda yo\'q (meros yo\'q)', () => {
+    const owner = ['kirimChiqim.manage', 'creditKassa.manage', 'users.manage', 'audit.view', 'imei.manage', 'settings.manage'] as const;
+    const std = effectivePermissions({ role: 'user' });
+    const legacy = effectivePermissions({ role: 'user', permissions: ['sale.create', 'sale.cancel', 'kassa.shift'], permVersion: 1 });
+    for (const k of owner) {
+      expect(std.has(k)).toBe(false);
+      expect(legacy.has(k)).toBe(false);
+    }
   });
 
   it('noma\'lum rol / null — huquq yo\'q', () => {
@@ -57,8 +68,8 @@ describe('hasPermission', () => {
 });
 
 describe('normalizeUserPermissions', () => {
-  it('begona va adminOnly kalitlarni tashlaydi', () => {
-    expect(normalizeUserPermissions(['sale.cancel', 'hack.all', 'users.manage', 5])).toEqual(['sale.cancel']);
+  it('begona kalitlarni tashlaydi, egasi bo\'limi huquqini saqlaydi', () => {
+    expect(normalizeUserPermissions(['sale.cancel', 'hack.all', 'users.manage', 5])).toEqual(['sale.cancel', 'users.manage']);
   });
 
   it('standartga teng bo\'lsa — undefined (rol standartiga qaytadi)', () => {

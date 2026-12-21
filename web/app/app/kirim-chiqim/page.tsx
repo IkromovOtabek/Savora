@@ -1,4 +1,4 @@
-import { getTenantAdminSession } from '@/lib/tenantSession';
+import { getTenantPermSession } from '@/lib/tenantSession';
 import { isImeiEnabled } from '@/lib/features';
 import { lineFromProduct } from '@/lib/inventoryFlow';
 import KirimChiqimCards, { BranchFlowCard } from '@/components/tenant/KirimChiqimCards';
@@ -14,7 +14,7 @@ export async function generateMetadata() {
 }
 
 export default async function KirimChiqimPage() {
-  const { Product, Branch, Sale, org } = await getTenantAdminSession();
+  const { Product, Branch, Sale, org } = await getTenantPermSession('kirimChiqim.manage');
   const d = await getDict();
   const k = d.sales.kirimChiqim;
   const branches = await Branch.find({ active: true }).sort({ createdAt: 1 }).lean();

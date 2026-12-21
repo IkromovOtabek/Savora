@@ -2,8 +2,8 @@
 
 import { isValidObjectId } from 'mongoose';
 import { revalidatePath } from 'next/cache';
-import { getTenantAdminSession } from '@/lib/tenantSession';
-import { userCan } from '@/lib/permissionGuard';
+import { getTenantPermSession } from '@/lib/tenantSession';
+import { capGrantsToActor, userCan } from '@/lib/permissionGuard';
 import { blockDisabledModuleGrants, isPermissionKey, PERMISSION_KEYS, PERMISSIONS, PERMISSIONS_VERSION, rolePermissionList } from '@/lib/permissions';
 import { recordAudit } from '@/lib/audit';
 import { getDict } from '@/lib/i18n/server';
@@ -18,7 +18,7 @@ function cleanPermissions(raw: readonly unknown[]): string[] {
 }
 
 async function guard() {
-  const s = await getTenantAdminSession();
+  const s = await getTenantPermSession('users.manage');
   const d = await getDict();
   if (!(await userCan(s.user, 'users.manage'))) {
     return { ...s, d, denied: tr(d.catalog.permissionDeniedNamed, { label: d.catalog.permissions['users.manage'].label }) };
@@ -35,7 +35,9 @@ export async function saveRoleAction(input: { id?: string; name: string; permiss
   // O'chiq modul (Super Admin) huquqini rolga yangidan qo'shib bo'lmaydi — faqat rolda avval bori qoladi
   const prevRole = input?.id && isValidObjectId(input.id) ? await Role.findById(input.id).select('permissions permVersion').lean() : null;
   const prev = new Set(prevRole ? rolePermissionList(prevRole) : []);
-  const permissions = cleanPermissions(blockDisabledModuleGrants(Array.isArray(input?.permissions) ? input.permissions : [], prev, features));
+  const permissions = cleanPermissions(
+    await capGrantsToActor(user, blockDisabledModuleGrants(Array.isArray(input?.permissions) ? input.permissions : [], prev, features), prev),
+  );
   try {
     if (input.id) {
       if (!isValidObjectId(input.id)) return { error: r.notFound };

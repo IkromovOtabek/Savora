@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { userCan } from '@/lib/permissionGuard';
 import { getApiTenantContext } from '@/lib/auth';
 import { getTenantModels } from '@/lib/tenantDb';
 import { isFeatureEnabled } from '@/lib/features';
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
   const x = d.stock.export;
   if (!ctx) return NextResponse.json({ error: x.authRequired }, { status: 401 });
   const { user, org } = ctx;
-  if (user.role !== 'admin') return NextResponse.json({ error: x.noPermission }, { status: 403 });
+  if (user.role !== 'admin' && !(await userCan(user, 'kirimChiqim.manage'))) return NextResponse.json({ error: x.noPermission }, { status: 403 });
   if (!isFeatureEnabled(org, 'kirimChiqim')) return NextResponse.json({ error: x.moduleOff }, { status: 403 });
 
   const period = parsePeriod(new URL(req.url).searchParams.get('p'), 'month');

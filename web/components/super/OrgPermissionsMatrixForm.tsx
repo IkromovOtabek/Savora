@@ -115,9 +115,11 @@ export default function OrgPermissionsMatrixForm({
                 }),
               ];
             })}
-            <tr className="sa-matrix-group">
-              <td colSpan={users.length + 1}>{d.catalog.permissionOwnerPages}</td>
-            </tr>
+            {OWNER_PAGES.length > 0 && (
+              <tr className="sa-matrix-group">
+                <td colSpan={users.length + 1}>{d.catalog.permissionOwnerPages}</td>
+              </tr>
+            )}
             {OWNER_PAGES.map((page) => (
               <tr key={page}>
                 <th scope="row" style={{ fontWeight: 500 }}>
