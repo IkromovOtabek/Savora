@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useMemo, useState, useTransition, type CSSProperties } from 'react';
-import { saveReceiptSettingsAction, saveCurrencySettingsAction, refreshCbuRateAction, saveNotifySettingsAction, saveMarkingSettingsAction, saveSaleRulesAction } from '@/app/actions/shopSettings';
+import { saveReceiptSettingsAction, saveShopLogoAction, saveCurrencySettingsAction, refreshCbuRateAction, saveNotifySettingsAction, saveMarkingSettingsAction, saveSaleRulesAction } from '@/app/actions/shopSettings';
 import type { MarkingMode } from '@/lib/marking';
 import { ROUNDING_STEPS, type SaleRules } from '@/lib/sales/saleRules';
 import Link from 'next/link';
@@ -36,13 +36,49 @@ function sampleSales(d: ReturnType<typeof useDict>): ReceiptSale[] {
   ] as unknown as ReceiptSale[];
 }
 
+/** Do'kon profili: logo yuklash / olib tashlash — darhol saqlanadi (kabinet va chek shu rasmdan oladi) */
+export function ShopProfileForm({ initialLogo }: { initialLogo: string }) {
+  const d = useDict();
+  const k = d.shell.shopSettings;
+  const [logo, setLogo] = useState(initialLogo);
+  const [pending, start] = useTransition();
+
+  function change(url: string) {
+    const prev = logo;
+    setLogo(url ? resolvePublicFileUrl(url) ?? url : '');
+    start(async () => {
+      const res = await saveShopLogoAction(url);
+      if (res?.error) {
+        setLogo(prev);
+        toast(res.error, 'error');
+      } else if (res?.success) {
+        toast(res.success, 'success');
+      }
+    });
+  }
+
+  return (
+    <div className="ss-card ss-form ss-profile">
+      <div>
+        <h2 className="ss-h">{k.profileTitle}</h2>
+        <p className="ss-hint">{k.profileHint}</p>
+      </div>
+      <BrandImageField label={k.shopLogo} hint={k.shopLogoHint} value={logo} onChange={change} shape="square" disabled={pending} purpose="logo" />
+    </div>
+  );
+}
+
+type LogoSource = 'shop' | 'custom' | 'none';
+
 /** Chek sozlamalari va shablon (BILLZ: «Chek shablonlari») + jonli ko'rinish: brauzer cheki va termal printer matni */
-export function ReceiptSettingsForm({ initial, shop, branch, fallbackLogo }: {
+export function ReceiptSettingsForm({ initial, shop, branch, shopLogo, fallbackLogo }: {
   initial: ShopSettings['receipt'];
   shop: { name: string; phone?: string };
   /** Namuna uchun asosiy filial manzili */
   branch?: { address?: string; phone?: string } | null;
-  /** Chek logosi bo'lmasa — restoran logosi */
+  /** Do'kon logosi (Sozlamalar → Profil) */
+  shopLogo?: string | null;
+  /** Do'kon logosi ham bo'lmasa — restoran logosi */
   fallbackLogo?: string | null;
 }) {
   const d = useDict();
@@ -54,7 +90,13 @@ export function ReceiptSettingsForm({ initial, shop, branch, fallbackLogo }: {
   const tpl = receiptTemplate(v);
   const [previewMode, setPreviewMode] = useState<'paper' | 'printer'>('paper');
 
-  const logo = v.logoUrl ? resolvePublicFileUrl(v.logoUrl) : fallbackLogo ?? null;
+  // Chekdagi rasm: rasmsiz / do'kon logosi / alohida rasm (alohida rasm bo'lsa — u ustun)
+  const [source, setSource] = useState<LogoSource>(!tpl.showLogo ? 'none' : v.logoUrl ? 'custom' : 'shop');
+  const pickSource = (s: LogoSource) => {
+    setSource(s);
+    setV((p) => ({ ...p, showLogo: s !== 'none', logoUrl: s === 'custom' ? p.logoUrl : undefined }));
+  };
+  const logo = v.logoUrl ? resolvePublicFileUrl(v.logoUrl) : shopLogo ?? fallbackLogo ?? null;
   const view = useMemo(
     () => buildReceiptView({ sales: sampleSales(d), org: shop, branch, receipt: v, d, logoUrl: logo }),
     [d, shop, branch, v, logo],
@@ -101,14 +143,27 @@ export function ReceiptSettingsForm({ initial, shop, branch, fallbackLogo }: {
           <h2 className="ss-h">{k.tplTitle}</h2>
           <p className="ss-hint">{k.tplHint}</p>
         </div>
-        <label className="ss-check">
-          <input type="checkbox" name="showLogo" value="1" checked={tpl.showLogo} onChange={(e) => set('showLogo', e.target.checked)} />
-          {k.showLogo}
-        </label>
-        {tpl.showLogo && (
-          <BrandImageField label={k.logo} hint={k.logoHint} value={v.logoUrl ? resolvePublicFileUrl(v.logoUrl) : ''} onChange={(url) => set('logoUrl', url || undefined)} shape="square" disabled={pending} />
+        <fieldset className="ss-field">
+          <legend>{k.logoSourceLegend}</legend>
+          <div className="ss-seg">
+            {(['shop', 'custom', 'none'] as const).map((s) => (
+              <label key={s} className={source === s ? 'is-on' : ''}>
+                <input type="radio" name="logoSource" value={s} checked={source === s} onChange={() => pickSource(s)} />
+                {s === 'shop' ? k.logoSourceShop : s === 'custom' ? k.logoSourceCustom : k.logoSourceNone}
+              </label>
+            ))}
+          </div>
+          {source === 'shop' && !shopLogo && (
+            <small className="field-hint">
+              {k.logoShopMissing} <Link href="/app/settings?tab=profile">{k.logoShopMissingLink}</Link>
+            </small>
+          )}
+        </fieldset>
+        {source === 'custom' && (
+          <BrandImageField label={k.logo} hint={k.logoHint} value={v.logoUrl ? resolvePublicFileUrl(v.logoUrl) ?? '' : ''} onChange={(url) => set('logoUrl', url || undefined)} shape="square" disabled={pending} purpose="logo" />
         )}
-        <input type="hidden" name="logoUrl" value={v.logoUrl ?? ''} />
+        <input type="hidden" name="showLogo" value={source === 'none' ? '' : '1'} />
+        <input type="hidden" name="logoUrl" value={source === 'custom' ? v.logoUrl ?? '' : ''} />
         <label className="ss-check">
           <input type="checkbox" name="showAddress" value="1" checked={tpl.showAddress} onChange={(e) => set('showAddress', e.target.checked)} />
           {k.showAddress}

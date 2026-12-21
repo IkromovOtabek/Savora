@@ -73,6 +73,8 @@ a.ad-cell:active { opacity: .6; }
 .ad-avatar--admin { color: var(--on-brand); background: var(--grad-brand); }
 .ad-avatar--sm { width: 32px; height: 32px; font-size: 13px; }
 .ad-avatar--lg { width: 60px; height: 60px; font-size: 22px; }
+/* Do'kon logosi avatar o'rnida (Sozlamalar → Profil) */
+.ad-avatar--logo { object-fit: contain; background: #fff; padding: 4px; box-shadow: inset 0 0 0 1px var(--line, rgba(0,0,0,.08)); }
 
 /* Chegara o'lchagichi (meter) */
 .ad-meter { display: grid; gap: 6px; min-width: 0; }
@@ -329,6 +331,10 @@ a.ad-cell:active { opacity: .6; }
 .ad-ring--over .ad-ring-val { stroke: var(--danger); }
 .ad-ring-c { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1; }
 .ad-ring-c b { font-size: 18px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--ink-1); }
+/* Ko'p xonali son halqa chizig'iga tegmasin (ichki bo'shliq ~40px) */
+.ad-ring--d3 .ad-ring-c b { font-size: 15px; }
+.ad-ring--d4 .ad-ring-c b { font-size: 12px; letter-spacing: -.04em; }
+.ad-ring-c .ad-ring-inf { font-size: 24px; font-weight: 600; }
 .ad-ring-c small { font-size: 10px; color: var(--ink-3); margin-top: 2px; }
 
 .ad-jump { padding: 6px 0; }

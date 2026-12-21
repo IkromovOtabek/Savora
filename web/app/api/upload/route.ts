@@ -29,7 +29,8 @@ export async function POST(req: Request) {
     if (purpose === 'ecom' && ctx.user.role !== 'admin') {
       return NextResponse.json({ error: 'Ruxsat yo\'q.' }, { status: 403 });
     }
-    if (purpose !== 'receipt' && purpose !== 'ecom' && !resolveOrgFeatures(ctx.org).mediaUpload) {
+    // Do'kon/chek logosi (purpose=logo) — barcha tariflarda; saqlash action'i «Do'kon sozlamalari» huquqini tekshiradi
+    if (purpose !== 'receipt' && purpose !== 'ecom' && purpose !== 'logo' && !resolveOrgFeatures(ctx.org).mediaUpload) {
       return NextResponse.json({ error: 'Rasm yuklash moduli o\'chirilgan.' }, { status: 403 });
     }
     folder = purpose === 'receipt'

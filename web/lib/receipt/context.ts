@@ -1,6 +1,7 @@
 /**
  * Chek sahifalari uchun server qismi: sotuv filiali (manzil, telefon, printer sukuti) va chek logosi.
- * Logo: chek sozlamasidagi rasm, bo'lmasa — restoran brendi logosi.
+ * Logo: chek uchun alohida rasm → do'kon logosi (Sozlamalar → Profil) → restoran brendi logosi.
+ * Chekda chiqishi-chiqmasligi — receipt.showLogo (lib/receipt/view → receiptTemplate).
  */
 import type { Model, Types } from 'mongoose';
 import type { IBranch } from '@/lib/models/tenant/Branch';
@@ -15,7 +16,7 @@ export interface ReceiptPageContext {
 }
 
 export function receiptLogoUrl(settings: ShopSettings): string | null {
-  const raw = settings.receipt.logoUrl || settings.restaurant?.brand?.logoUrl;
+  const raw = settings.receipt.logoUrl || settings.profile?.logoUrl || settings.restaurant?.brand?.logoUrl;
   return raw ? resolvePublicFileUrl(raw) : null;
 }
 

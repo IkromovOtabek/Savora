@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { getTenantAdminSession } from '@/lib/tenantSession';
+import { getTenantPermSession } from '@/lib/tenantSession';
 import { getShopSettings, saveShopSettingsPart } from '@/lib/shopSettings';
 import { getUsdRate } from '@/lib/currency';
 import { recordAudit } from '@/lib/audit';
@@ -19,7 +19,7 @@ type State = { error?: string; success?: string } | null;
 
 /** Chek sozlamalari — faqat do'kon egasi */
 export async function saveReceiptSettingsAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, ShopSettings } = await getTenantAdminSession();
+  const { user, ShopSettings } = await getTenantPermSession('settings.manage');
   const k = (await getDict()).shell.shopSettings;
 
   const parsed = parseInput(z.object({
@@ -61,9 +61,27 @@ export async function saveReceiptSettingsAction(_prev: State, formData: FormData
   return { success: k.saved };
 }
 
+/** Do'kon logosi (Sozlamalar → Profil): yuklash yoki olib tashlash (bo'sh url) — kabinet va chek shu rasmdan oladi */
+export async function saveShopLogoAction(rawUrl: string): Promise<State> {
+  const { user, ShopSettings } = await getTenantPermSession('settings.manage');
+  const k = (await getDict()).shell.shopSettings;
+  const logoUrl = String(rawUrl ?? '').trim();
+  // Faqat shu do'konga yuklangan rasm (tashqi manzil emas)
+  if (logoUrl && (logoUrl.length > 500 || !isTenantUploadUrl(logoUrl, user.dbName ?? ''))) return { error: k.badLogo };
+  try {
+    await saveShopSettingsPart(ShopSettings, 'profile', { logoUrl: logoUrl || undefined }, user.username);
+  } catch {
+    return { error: k.failed };
+  }
+  await recordAudit(user, { action: 'settings.receipt', entity: 'branch', summary: logoUrl ? "Do'kon logosi yangilandi" : "Do'kon logosi olib tashlandi" });
+  revalidatePath('/app/settings');
+  revalidatePath('/app/profile');
+  return { success: logoUrl ? k.logoSaved : k.logoRemoved };
+}
+
 /** Valyuta: kurs manbai (CBU / qo'lda) va qo'lda kiritilgan kurs */
 export async function saveCurrencySettingsAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, ShopSettings } = await getTenantAdminSession();
+  const { user, ShopSettings } = await getTenantPermSession('settings.manage');
   const k = (await getDict()).shell.shopSettings;
   const mode = formData.get('rateMode') === 'manual' ? 'manual' : 'cbu';
   const rawRate = String(formData.get('manualRate') ?? '').replace(/\s/g, '').replace(',', '.');
@@ -86,7 +104,7 @@ export async function saveCurrencySettingsAction(_prev: State, formData: FormDat
 
 /** CBU kursini hozir qayta so'rash */
 export async function refreshCbuRateAction(): Promise<State> {
-  const { ShopSettings } = await getTenantAdminSession();
+  const { ShopSettings } = await getTenantPermSession('settings.manage');
   const k = (await getDict()).shell.shopSettings;
   const info = await getUsdRate(ShopSettings, { force: true });
   revalidatePath('/app/settings');
@@ -95,7 +113,7 @@ export async function refreshCbuRateAction(): Promise<State> {
 
 /** Bildirishnomalar (Telegram va mobil ilova push): qaysi xabarlar yuborilsin */
 export async function saveNotifySettingsAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, ShopSettings, features } = await getTenantAdminSession();
+  const { user, ShopSettings, features } = await getTenantPermSession('settings.manage');
   const k = (await getDict()).shell.shopSettings;
   const current = (await getShopSettings(ShopSettings)).notify;
   const value = {
@@ -123,7 +141,7 @@ export async function saveNotifySettingsAction(_prev: State, formData: FormData)
 
 /** Markirovka: kassada kod skanerlash — ogohlantirish (warn) yoki majburiy (require). Faqat do'kon egasi */
 export async function saveMarkingSettingsAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, ShopSettings } = await getTenantAdminSession();
+  const { user, ShopSettings } = await getTenantPermSession('settings.manage');
   const t = (await getDict()).sales.marking;
   const markingMode = markingModeOf(formData.get('markingMode'));
   try {
@@ -145,7 +163,7 @@ export async function saveMarkingSettingsAction(_prev: State, formData: FormData
  * taqiqi, minus qoldiq. Faqat do'kon egasi. Sotuv yadrosi har sotuvda shu qiymatni o'qiydi.
  */
 export async function saveSaleRulesAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, ShopSettings } = await getTenantAdminSession();
+  const { user, ShopSettings } = await getTenantPermSession('settings.manage');
   const t = (await getDict()).sales.rules;
   const step = Number(formData.get('roundingStep') ?? 0);
   if (!isRoundingStep(step)) return { error: t.failed };
@@ -177,7 +195,7 @@ export async function saveSaleRulesAction(_prev: State, formData: FormData): Pro
  * Qurilmalar o'zida ustidan yozishi mumkin (localStorage). Faqat do'kon egasi.
  */
 export async function saveBranchPrinterAction(input: { branchId: string } & BranchPrinterDefaults): Promise<State> {
-  const { user, Branch } = await getTenantAdminSession();
+  const { user, Branch } = await getTenantPermSession('settings.manage');
   const t = (await getDict()).sales.printer;
   if (!input || typeof input.branchId !== 'string' || !Types.ObjectId.isValid(input.branchId)) return { error: t.saveFailed };
   const transport = input.transport && (PRINTER_TRANSPORTS as readonly string[]).includes(input.transport) ? input.transport : undefined;

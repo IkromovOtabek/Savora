@@ -24,7 +24,7 @@ export interface IShopSettings {
     showCustomer: boolean;
     /** Chek shabloni (lib/receipt/view → receiptTemplate): yo'q — sukut */
     showLogo?: boolean;
-    /** Chek logosi (yuklangan fayl); bo'sh — restoran brendi logosi */
+    /** Chek uchun ALOHIDA rasm (yuklangan fayl); bo'sh — do'kon logosi (profile.logoUrl), u ham bo'lmasa restoran logosi */
     logoUrl?: string;
     /** Filial manzili (sukut: yoqiq) */
     showAddress?: boolean;
@@ -34,6 +34,10 @@ export interface IShopSettings {
     codeType?: 'none' | 'barcode' | 'qr';
     /** Shrift: oddiy yoki yirik (termal printerda — ikki karra balandlik) */
     fontSize?: 'normal' | 'large';
+  };
+  /** Do'kon profili (Sozlamalar → Profil): logo — kabinetda va chekda (chek sozlamasida o'chirib qo'yish mumkin) */
+  profile?: {
+    logoUrl?: string;
   };
   currency: {
     /** cbu — Markaziy bank kursi; manual — egasi kiritgan kurs */
@@ -112,6 +116,9 @@ export const shopSettingsSchema = new Schema<IShopSettings>(
       showPhone: { type: Boolean },
       codeType: { type: String, enum: ['none', 'barcode', 'qr'] },
       fontSize: { type: String, enum: ['normal', 'large'] },
+    },
+    profile: {
+      logoUrl: { type: String, trim: true, maxlength: 500 },
     },
     currency: {
       rateMode: { type: String, enum: ['cbu', 'manual'], default: 'cbu' },

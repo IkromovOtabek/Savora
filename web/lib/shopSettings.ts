@@ -21,6 +21,7 @@ export function mergeShopSettings(doc?: Partial<ShopSettings> | null): ShopSetti
   const d = DEFAULT_SHOP_SETTINGS;
   return {
     receipt: { ...d.receipt, ...stripUndef(doc?.receipt) },
+    profile: { ...stripUndef(doc?.profile) },
     currency: { ...d.currency, ...stripUndef(doc?.currency) },
     notify: { ...d.notify, ...stripUndef(doc?.notify) },
     restaurant: {
@@ -65,7 +66,7 @@ export async function getLoyaltySettings(M: Model<IShopSettings>): Promise<Loyal
 }
 
 /** Bitta bo'limni yangilash (upsert) */
-export async function saveShopSettingsPart<K extends 'receipt' | 'currency' | 'notify' | 'restaurant' | 'stock' | 'ecom' | 'label' | 'sale' | 'loyalty'>(
+export async function saveShopSettingsPart<K extends 'receipt' | 'profile' | 'currency' | 'notify' | 'restaurant' | 'stock' | 'ecom' | 'label' | 'sale' | 'loyalty'>(
   M: Model<IShopSettings>, part: K, value: Partial<NonNullable<ShopSettings[K]>>, by: string,
 ): Promise<void> {
   // by bo'sh — avtomatik yangilanish (CBU kursi), oxirgi tahrirlovchi o'zgarmaydi

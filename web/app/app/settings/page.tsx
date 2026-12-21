@@ -1,7 +1,7 @@
 import Link from 'next/link';
-import { getTenantAdminSession } from '@/lib/tenantSession';
+import { getTenantPermSession } from '@/lib/tenantSession';
 import { getShopSettings } from '@/lib/shopSettings';
-import { ReceiptSettingsForm, CurrencySettingsForm, NotifySettingsForm, MarkingSettingsForm, SaleRulesForm } from '@/components/tenant/ShopSettingsForms';
+import { ReceiptSettingsForm, ShopProfileForm, CurrencySettingsForm, NotifySettingsForm, MarkingSettingsForm, SaleRulesForm } from '@/components/tenant/ShopSettingsForms';
 import { saleRulesOf } from '@/lib/sales/saleRules';
 import { markingModeOf } from '@/lib/marking';
 import { getUsdRate } from '@/lib/currency';
@@ -32,20 +32,20 @@ export async function generateMetadata() {
   return { title: (await getDict()).shell.shopSettings.metaTitle };
 }
 
-const TABS = ['receipt', 'printer', 'sale', 'label', 'currency', 'notify', 'marking', 'loyalty', 'ecom', 'api'] as const;
+const TABS = ['receipt', 'profile', 'printer', 'sale', 'label', 'currency', 'notify', 'marking', 'loyalty', 'ecom', 'api'] as const;
 type Tab = (typeof TABS)[number];
 
 /** Do'kon sozlamalari (BILLZ: Sozlamalar) — chek, valyuta, bildirishnomalar */
 export default async function ShopSettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const sp = await searchParams;
-  const { user, org, ShopSettings, Branch, features } = await getTenantAdminSession();
+  const { user, org, ShopSettings, Branch, features } = await getTenantPermSession('settings.manage');
   // «Sodiqlik» — faqat loyalty.manage huquqi bilan (huquq yo'q — tab ko'rinmaydi)
   const tabs = (await userCan(user, 'loyalty.manage')) ? TABS : TABS.filter((t) => t !== 'loyalty');
   const tab: Tab = (tabs as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as Tab) : 'receipt';
   const dict = await getDict();
   const k = dict.shell.shopSettings;
   const settings = await getShopSettings(ShopSettings);
-  const label: Record<Tab, string> = { receipt: k.tabReceipt, printer: k.tabPrinter, sale: dict.sales.rules.title, label: dict.labels.settings.tab, currency: k.tabCurrency, notify: k.tabNotify, marking: dict.sales.marking.tab, loyalty: dict.loyalty.settings.tab, ecom: dict.ecom.settings.tab, api: dict.developers.tab };
+  const label: Record<Tab, string> = { receipt: k.tabReceipt, profile: k.tabProfile, printer: k.tabPrinter, sale: dict.sales.rules.title, label: dict.labels.settings.tab, currency: k.tabCurrency, notify: k.tabNotify, marking: dict.sales.marking.tab, loyalty: dict.loyalty.settings.tab, ecom: dict.ecom.settings.tab, api: dict.developers.tab };
   // Valyuta tabida CBU kursi eskirgan bo'lsa yangilanadi
   const usd = tab === 'currency' ? await getUsdRate(ShopSettings) : null;
   // Chek va printer tablari: filiallar (manzil — namuna chekda, printer sukuti)
@@ -76,8 +76,12 @@ export default async function ShopSettingsPage({ searchParams }: { searchParams:
           initial={settings.receipt}
           shop={{ name: org.name, phone: org.phone }}
           branch={sampleBranch ? { address: sampleBranch.address, phone: sampleBranch.phone } : null}
+          shopLogo={settings.profile?.logoUrl ? resolvePublicFileUrl(settings.profile.logoUrl) : null}
           fallbackLogo={settings.restaurant.brand.logoUrl ? resolvePublicFileUrl(settings.restaurant.brand.logoUrl) : null}
         />
+      )}
+      {tab === 'profile' && (
+        <ShopProfileForm initialLogo={settings.profile?.logoUrl ? resolvePublicFileUrl(settings.profile.logoUrl) ?? '' : ''} />
       )}
       {tab === 'printer' && (
         <div className="pr-page">

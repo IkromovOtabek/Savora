@@ -12,10 +12,12 @@ interface Props {
   /** Ko'rinish: logo — kvadrat, muqova — keng */
   shape: 'square' | 'wide';
   disabled?: boolean;
+  /** /api/upload?purpose= — 'logo' mediaUpload modulisiz ham yuklanadi */
+  purpose?: 'logo';
 }
 
 /** Brend rasmi (logo / muqova): /api/upload ga yuklaydi, URL'ni ota formaga qaytaradi */
-export default function BrandImageField({ label, hint, value, onChange, shape, disabled }: Props) {
+export default function BrandImageField({ label, hint, value, onChange, shape, disabled, purpose }: Props) {
   const d = useDict();
   const t = d.restaurant.settings;
   const id = useId();
@@ -29,7 +31,7 @@ export default function BrandImageField({ label, hint, value, onChange, shape, d
     try {
       const body = new FormData();
       body.append('file', file);
-      const res = await fetch('/api/upload', { method: 'POST', body });
+      const res = await fetch(purpose ? `/api/upload?purpose=${purpose}` : '/api/upload', { method: 'POST', body });
       const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
       if (!res.ok || !data.url) throw new Error(data.error || t.uploadFailed);
       onChange(data.url);

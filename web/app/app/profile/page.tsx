@@ -15,6 +15,8 @@ import { getTelegramLinkStatus } from '@/app/actions/telegramLink';
 import LangSwitch from '@/components/LangSwitch';
 import { getDict, type Dict } from '@/lib/i18n/server';
 import { tr } from '@/lib/i18n/fmt';
+import { getShopSettings } from '@/lib/shopSettings';
+import { resolvePublicFileUrl } from '@/lib/fileUrl';
 import '@/components/tenant/styles/admin.css';
 
 export async function generateMetadata() {
@@ -22,15 +24,22 @@ export async function generateMetadata() {
   return { title: d.shell.profile.metaTitle };
 }
 
-/** Qolgan kunlar halqasi (30 kunlik shkala) */
-function DaysRing({ days, d }: { days: number; d: Dict }) {
+/** Muddatsiz hisoblanadigan chegara: bepul tarif 100 yilga ochiladi (lib/organizations) */
+const UNLIMITED_DAYS = 3650;
+
+/** Qolgan kunlar halqasi (30 kunlik shkala); muddatsiz tarifda — «∞» */
+function DaysRing({ days, unlimited, d }: { days: number; unlimited: boolean; d: Dict }) {
   const r = 26;
   const c = 2 * Math.PI * r;
   const shown = Math.max(0, days);
-  const pct = Math.min(1, shown / 30);
-  const tone = shown <= 3 ? ' ad-ring--over' : shown <= 7 ? ' ad-ring--warn' : '';
+  const pct = unlimited ? 1 : Math.min(1, shown / 30);
+  const tone = unlimited ? '' : shown <= 3 ? ' ad-ring--over' : shown <= 7 ? ' ad-ring--warn' : '';
+  // Raqam halqaga sig'sin: xonasi ko'p bo'lsa shrift kichrayadi
+  const digits = String(shown).length;
+  const size = unlimited ? '' : digits >= 4 ? ' ad-ring--d4' : digits === 3 ? ' ad-ring--d3' : '';
+  const label = unlimited ? d.shell.profile.unlimited : tr(d.shell.profile.daysLeft, { n: shown });
   return (
-    <div className={`ad-ring${tone}`} role="img" aria-label={tr(d.shell.profile.daysLeft, { n: shown })}>
+    <div className={`ad-ring${tone}${size}`} role="img" aria-label={label}>
       <svg viewBox="0 0 64 64" aria-hidden="true">
         <circle className="ad-ring-track" cx="32" cy="32" r={r} fill="none" strokeWidth="6" />
         <circle
@@ -40,8 +49,8 @@ function DaysRing({ days, d }: { days: number; d: Dict }) {
         />
       </svg>
       <div className="ad-ring-c" aria-hidden="true">
-        <b>{shown}</b>
-        <small>{d.common.day}</small>
+        {unlimited ? <b className="ad-ring-inf">∞</b> : <b>{shown}</b>}
+        {!unlimited && <small>{d.common.day}</small>}
       </div>
     </div>
   );
@@ -54,7 +63,7 @@ function initials(name: string): string {
 }
 
 export default async function ProfilePage() {
-  const { user, org, User } = await getTenantSession();
+  const { user, org, User, ShopSettings } = await getTenantSession();
   const d = await getDict();
   const t = d.shell.profile;
   const dbUser = await User.findById(user.id).lean();
@@ -93,7 +102,12 @@ export default async function ProfilePage() {
   }
 
   const displayName = dbUser?.fullName || user.username;
+  // Do'kon logosi (Sozlamalar → Profil) — bo'lsa avatar o'rnida
+  const shopLogoRaw = (await getShopSettings(ShopSettings)).profile?.logoUrl;
+  const shopLogo = shopLogoRaw ? resolvePublicFileUrl(shopLogoRaw) : null;
   const days = daysUntilExpiry(org);
+  // Bepul tarif 100 yilga ochiladi — 36500 kun emas, «muddatsiz» ko'rsatiladi
+  const unlimited = days > UNLIMITED_DAYS;
   const trial = isTrialActive(org);
 
   const jump: { href: string; label: string; icon: IconName; tone: string }[] = [
@@ -120,9 +134,14 @@ export default async function ProfilePage() {
         <aside className="ad-settings-aside">
           <div className="ad-group ad-account" id="plan">
             <div className="ad-account-id">
-              <span className={`ad-avatar ad-avatar--lg${isAdmin ? ' ad-avatar--admin' : ''}`} aria-hidden="true">
-                {initials(displayName)}
-              </span>
+              {shopLogo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={shopLogo} alt={org.name} className="ad-avatar ad-avatar--lg ad-avatar--logo" />
+              ) : (
+                <span className={`ad-avatar ad-avatar--lg${isAdmin ? ' ad-avatar--admin' : ''}`} aria-hidden="true">
+                  {initials(displayName)}
+                </span>
+              )}
               <div>
                 <h2 className="ad-account-name">{displayName}</h2>
                 <span className="ad-account-sub">@{user.username} · {isAdmin ? d.catalog.roles.admin : d.common.branch}</span>
@@ -130,13 +149,13 @@ export default async function ProfilePage() {
               </div>
             </div>
             <div className="ad-account-plan">
-              <DaysRing days={days} d={d} />
+              <DaysRing days={days} unlimited={unlimited} d={d} />
               <div>
                 <b>
                   {tr(t.planLabel, { plan: d.catalog.planTiers[plan.tier] ?? plan.label })}
                   {trial && <span className="ad-pill ad-pill--brand">{t.trial}</span>}
                 </b>
-                <small>{tr(t.expiresAt, { date: fmtDate(org.expiresAt) })}</small>
+                <small>{unlimited ? t.unlimited : tr(t.expiresAt, { date: fmtDate(org.expiresAt) })}</small>
                 {monthlyPrice > 0 && <small className="ad-num">{fmtMoney(monthlyPrice)} {d.common.sum} {t.perMonth}</small>}
                 {/* Oldindan to'lov summalari — lib/plans.ts → prepayAmount (yagona manba) */}
                 {monthlyPrice > 0 && (
