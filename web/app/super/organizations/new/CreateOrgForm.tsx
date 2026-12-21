@@ -4,7 +4,7 @@ import { useActionState, useState } from 'react';
 import Link from 'next/link';
 import { createOrganizationAction, type CreatedOrgCredentials } from '@/app/actions/organizations';
 import { normalizeSlug } from '@/lib/slug';
-import { PLAN_PRESETS } from '@/lib/plans';
+import type { PlanPreset, PlanTier } from '@/lib/plans';
 import { BUSINESS_TYPE_IDS } from '@/lib/businessTypes';
 import { useDict } from '@/lib/i18n/client';
 import { tr } from '@/lib/i18n/fmt';
@@ -51,9 +51,22 @@ function CreatedCredentials({ created }: { created: CreatedOrgCredentials }) {
   );
 }
 
-export default function CreateOrgForm() {
+export default function CreateOrgForm({ presets }: { presets: Record<PlanTier, PlanPreset> }) {
   const [state, formAction, isPending] = useActionState(createOrganizationAction, null);
-  const [planTier, setPlanTier] = useState('pro');
+  const [planTier, setPlanTier] = useState<PlanTier>('pro');
+  // Tarif tanlanganda filial/xodim/oylik shu tarif qiymatiga qaytadi (keyin qo'lda o'zgartirish mumkin)
+  const [maxFilial, setMaxFilial] = useState(String(presets.pro.maxFilial));
+  const [maxUsers, setMaxUsers] = useState(String(presets.pro.maxUsers));
+  const [monthly, setMonthly] = useState(String(presets.pro.monthlyPrice));
+
+  function pickTier(tier: PlanTier) {
+    setPlanTier(tier);
+    if (tier === 'custom') return; // kelishuvda joriy qiymatlar qoladi
+    const p = presets[tier];
+    setMaxFilial(String(p.maxFilial));
+    setMaxUsers(String(p.maxUsers));
+    setMonthly(String(p.monthlyPrice));
+  }
   const d = useDict();
   const s = d.superPanel.newOrg;
 
@@ -127,8 +140,8 @@ export default function CreateOrgForm() {
           <div className="sa-card sa-fields" style={{ padding: 16 }}>
             <div className="sa-field">
               <label htmlFor="planTier">{s.plan}</label>
-              <select id="planTier" name="planTier" value={planTier} onChange={(e) => setPlanTier(e.target.value)} disabled={isPending}>
-                {Object.values(PLAN_PRESETS).map((p) => (
+              <select id="planTier" name="planTier" value={planTier} onChange={(e) => pickTier(e.target.value as PlanTier)} disabled={isPending}>
+                {Object.values(presets).map((p) => (
                   <option key={p.tier} value={p.tier}>
                     {tr(s.planOption, { label: d.catalog.planTiers[p.tier], filial: p.maxFilial, users: p.maxUsers })}
                   </option>
@@ -138,15 +151,15 @@ export default function CreateOrgForm() {
             <div className="sa-grid-3">
               <div className="sa-field">
                 <label htmlFor="maxFilial">{s.branch}</label>
-                <input id="maxFilial" name="maxFilial" type="number" min={1} defaultValue={PLAN_PRESETS.pro.maxFilial} disabled={isPending} />
+                <input id="maxFilial" name="maxFilial" type="number" min={1} value={maxFilial} onChange={(e) => setMaxFilial(e.target.value)} disabled={isPending} />
               </div>
               <div className="sa-field">
                 <label htmlFor="maxUsers">{s.user}</label>
-                <input id="maxUsers" name="maxUsers" type="number" min={1} defaultValue={PLAN_PRESETS.pro.maxUsers} disabled={isPending} />
+                <input id="maxUsers" name="maxUsers" type="number" min={1} value={maxUsers} onChange={(e) => setMaxUsers(e.target.value)} disabled={isPending} />
               </div>
               <div className="sa-field">
                 <label htmlFor="monthlyPayment">{s.monthlySum}</label>
-                <PriceInput id="monthlyPayment" name="monthlyPayment" defaultValue={PLAN_PRESETS.pro.monthlyPrice} disabled={isPending} />
+                <PriceInput id="monthlyPayment" name="monthlyPayment" value={monthly} onValueChange={setMonthly} disabled={isPending} />
               </div>
             </div>
             {planTier === 'custom' && (
