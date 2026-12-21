@@ -361,3 +361,32 @@ describe('formadagi qo\'shimcha ustunlar', () => {
     expect(parseExtraFieldsJson(JSON.stringify(many))).toBeNull();
   });
 });
+
+describe('Sotilgan sana — boshqa dasturda sotilgan dona (BILLZ tarixi)', () => {
+  it('ustun sarlavhasi taniladi', () => {
+    expect(guessField('Sotilgan sana', importFieldsFor(PHONE))?.field).toBe('soldDate');
+    expect(guessField('Дата продажи', importFieldsFor(PHONE))?.field).toBe('soldDate');
+    // «Sotuv narxi» hali ham narx
+    expect(guessField('Sotuv narxi', importFieldsFor(PHONE))?.field).toBe('salePrice');
+  });
+
+  it('IMEI qatori sotilgan sana bilan qabul qilinadi, IMEI kutilmaydi', () => {
+    const res = parseImportRow({ line: 2, values: { name: 'iPhone 13', imei: '350003567395710', salePrice: 5000000, soldDate: '2026-07-14' }, extra: [] }, PHONE);
+    expect(res.ok && res.row.soldDate).toBe('2026-07-14');
+    const noImei = parseImportRow({ line: 3, values: { name: 'iPhone 13', soldDate: '2026-07-14' }, extra: [] }, PHONE);
+    expect(noImei.ok && isImeiPending(noImei.row, PHONE)).toBe(false);
+  });
+
+  it("sanaladigan tovar, noto'g'ri va kelajak sana — xato", () => {
+    const counted = parseImportRow({ line: 2, values: { name: 'Non', quantity: 3, soldDate: '2026-07-14' }, extra: [] }, GENERAL);
+    expect(counted.ok ? [] : counted.issues).toEqual([{ field: 'soldDate', code: 'soldCounted' }]);
+    const bad = parseImportRow({ line: 3, values: { name: 'X', soldDate: 'kecha' }, extra: [] }, GENERAL);
+    expect(bad.ok ? [] : bad.issues).toEqual([{ field: 'soldDate', code: 'dateInvalid' }]);
+    const future = parseImportRow({ line: 4, values: { name: 'X', soldDate: '2999-01-01' }, extra: [] }, GENERAL);
+    expect(future.ok ? [] : future.issues).toEqual([{ field: 'soldDate', code: 'dateInvalid' }]);
+  });
+
+  it("namuna faylga qo'shilmaydi", () => {
+    expect(templateFieldsFor(PHONE)).not.toContain('soldDate');
+  });
+});

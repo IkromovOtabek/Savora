@@ -36,6 +36,8 @@ export type ImportRowResult = {
   reason?: ImportSkipReason;
   /** Telefon do'koni: IMEI'siz qo'shildi — omborda «IMEI kiriting» bildirishnomasi chiqadi */
   noImei?: true;
+  /** «Sotilgan sana» bilan — tovar sotilgan holatida (tarix) qo'shildi, omborda yo'q */
+  sold?: true;
   /** Yangi mahsulot id'si — natija sahifasida barkod yorliqlarini chop etish uchun */
   id?: string;
   /** Shu qator bilan omborga kirgan miqdor (yangi + to'ldirilgan) — jami qoldiqni solishtirish uchun */
@@ -205,6 +207,8 @@ export async function importProductsBatchAction(input: {
   /** Yangi hujjat: `template` — boshqa filialdagi nusxa (shu filialda yangi SKU, o'sha guruh va barqaror kod) */
   async function create(row: ParsedImportRow, branchId: string, qty: number | undefined, template?: ExistingProduct) {
     const noImei = isImeiPending(row, ctx);
+    // Boshqa dasturda sotilgan dona: «sotilgan» holatida tarix (Sale/kassa yozuvi yo'q — tushum hisobotlariga kirmaydi)
+    const soldAt = row.soldDate ? new Date(`${row.soldDate}T00:00:00Z`) : undefined;
     const imei = template
       ? generateSku()
       : ctx.phoneShop && row.imei ? row.imei : !ctx.phoneShop && row.barcode ? row.barcode.toUpperCase() : generateSku();
@@ -220,8 +224,9 @@ export async function importProductsBatchAction(input: {
       wholesalePrice: row.wholesalePrice || undefined,
       trackQuantity: qty !== undefined,
       quantity: qty ?? 1,
-      soldQuantity: 0,
-      status: 'in_stock' as const,
+      soldQuantity: soldAt ? 1 : 0,
+      status: soldAt ? ('sold' as const) : ('in_stock' as const),
+      soldAt,
       branchId: new Types.ObjectId(branchId),
       ...(row.category && !dryRun ? await categoryOf(row.category) : {}),
       brand: row.brand ? (dryRun ? row.brand : await brandOf(row.brand)) : undefined,
@@ -239,7 +244,10 @@ export async function importProductsBatchAction(input: {
       ikpu: row.ikpu,
       extraFields: row.extra.length ? row.extra : undefined,
       createdBy: user.username,
-      history: [{ action: 'created' as const, detail: `${branchById.get(branchId) ?? ''} · Excel`, by: user.username, at: now }],
+      history: [
+        { action: 'created' as const, detail: `${branchById.get(branchId) ?? ''} · Excel`, by: user.username, at: now },
+        ...(soldAt ? [{ action: 'sold' as const, detail: `Excel: ${row.soldDate} da sotilgan (boshqa dasturdan, kassasiz)`, by: user.username, at: now }] : []),
+      ],
     };
     let id: Types.ObjectId;
     if (dryRun) id = new Types.ObjectId();
@@ -259,7 +267,7 @@ export async function importProductsBatchAction(input: {
     // Fayl ichidagi keyingi takror qator (yoki shu qatorning keyingi filiali) — shu mahsulotga
     index.add({ _id: id, imei, barcode: doc.barcode, barcodes: doc.barcodes, name: doc.name, variantName: doc.variantName, variantGroupId: doc.variantGroupId, itemCode: doc.itemCode, extraFields: doc.extraFields, branchId: doc.branchId, trackQuantity: doc.trackQuantity, kind: 'goods' });
     if (row.barcode && !template && !dryRun) remembered.push({ code: row.barcode, name: row.name });
-    return { id: String(id), noImei };
+    return { id: String(id), noImei, sold: !!soldAt };
   }
 
   for (const { line, res } of checked) {
@@ -319,6 +327,7 @@ export async function importProductsBatchAction(input: {
         const c = await create(row, target.branchId, target.qty);
         out.id ??= c.id;
         if (c.noImei) out.noImei = true;
+        if (c.sold) out.sold = true;
         if (target.qty !== undefined) added = addQty(added, target.qty);
         parts.push({ status: 'created' });
       } catch (err) {
@@ -351,7 +360,7 @@ export async function importProductsBatchAction(input: {
       action: 'product.import',
       entity: 'product',
       summary: `Excel import: ${createdN} ta yangi, ${restockedN} ta to'ldirildi`,
-      meta: { created: createdN, restocked: restockedN, skipped: count('skipped'), errors: count('error'), lines: [rows[0].line, rows[rows.length - 1].line] },
+      meta: { created: createdN, restocked: restockedN, sold: results.filter((r) => r.sold).length, skipped: count('skipped'), errors: count('error'), lines: [rows[0].line, rows[rows.length - 1].line] },
     });
     if (createdN) await markOnboardingStep(user.organizationId, 'productAdded');
     if (remembered.length) await rememberBarcodeNames(user.organizationId, remembered);

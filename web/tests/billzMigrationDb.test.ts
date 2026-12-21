@@ -105,6 +105,26 @@ describe.skipIf(!URI)('BILLZ\'dan ko\'chish (MongoDB)', () => {
   };
 
   describe('mahsulotlar', () => {
+    it('sotilgan sana — dona «sotilgan» holatida, omborga/kassaga kirmaydi, qayta importda takrorlanmaydi', async () => {
+      const sheet: Cell[][] = [
+        ['Nomi', 'Shtrix-kod', 'Kelish narxi', 'Sotuv narxi', 'Sotilgan sana'],
+        ['Eski telefon', '4789990000017', 1000000, 1500000, '2026-07-14'],
+        ['Omborda', '4789990000024', 1000, 2000, null],
+      ];
+      const rows = buildRawRows(sheet, 0, autoMapColumns(sheet[0], importFieldsFor(CTX), BRANCHES));
+      const res = await productImport({ duplicate: 'skip', rows });
+      expect(res.ok && res.results.map((r) => [r.status, r.sold ?? false])).toEqual([['created', true], ['created', false]]);
+      const sold = await ctl.models.Product.findOne({ barcode: '4789990000017' }).lean();
+      expect(sold).toMatchObject({ status: 'sold', quantity: 1, soldQuantity: 1, trackQuantity: false });
+      expect(sold.soldAt.toISOString()).toBe('2026-07-14T00:00:00.000Z');
+      expect(sold.history.map((h: { action: string }) => h.action)).toEqual(['created', 'sold']);
+      expect(await ctl.models.Product.findOne({ barcode: '4789990000024' }).lean()).toMatchObject({ status: 'in_stock' });
+      expect(await ctl.models.Sale.countDocuments({})).toBe(0);
+      const again = await productImport({ duplicate: 'skip', rows });
+      expect(again.ok && again.results.map((r) => [r.status, r.reason])).toEqual([['skipped', 'duplicate'], ['skipped', 'duplicate']]);
+      await ctl.models.Product.deleteMany({ barcode: { $in: ['4789990000017', '4789990000024'] } });
+    });
+
     it('sinov (dryRun) — hech narsa yozilmaydi, natija haqiqiy import bilan bir xil', async () => {
       const res = await productImport({ duplicate: 'skip', rows: productRows(), dryRun: true, variants: true });
       expect(res.ok).toBe(true);

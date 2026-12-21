@@ -293,9 +293,11 @@ export default function ProductImportWizard({
     const n = (s: ImportRowResult['status']) => results.filter((r) => r.status === s).length;
     const problems = results.filter((r) => r.status === 'skipped' || r.status === 'error');
     const noImei = results.filter((r) => r.noImei).length;
+    const soldN = results.filter((r) => r.status === 'created' && r.sold).length;
+    const stockCreated = n('created') - soldN;
     const added = n('created') + n('restocked');
-    // Yangi qo'shilganlarga barkod yorlig'i — bir bosishda hammasi
-    const createdIds = results.filter((r) => r.status === 'created' && r.id).map((r) => r.id!);
+    // Yangi qo'shilganlarga barkod yorlig'i — bir bosishda hammasi (sotilgan holatidagilarga emas)
+    const createdIds = results.filter((r) => r.status === 'created' && r.id && !r.sold).map((r) => r.id!);
     const invalidByLine = new Map(checked.filter((c) => !c.res.ok).map((c) => [c.raw.line, c.res.ok ? [] : c.res.issues]));
     const tiles = [
       { key: 'created', v: n('created'), cls: n('created') ? 'ok' : '' },
@@ -311,7 +313,7 @@ export default function ProductImportWizard({
             <Icon name={added > 0 ? 'check' : 'alert'} size={28} />
           </span>
           <h2>{t.resultTitle}</h2>
-          <p className="im-done-lead">{n('created') > 0 ? tr(t.resLead, { n: n('created') }) : t.resNone}</p>
+          <p className="im-done-lead">{stockCreated > 0 ? tr(t.resLead, { n: stockCreated }) : soldN > 0 ? tr(t.resSold, { n: soldN }) : t.resNone}</p>
           {stopError && <div className="auth-alert auth-alert--error">{stopError}</div>}
           <ul className="im-tiles">
             {tiles.filter((x) => x.key === 'created' || x.v > 0).map((x) => (
@@ -321,6 +323,12 @@ export default function ProductImportWizard({
               </li>
             ))}
           </ul>
+          {soldN > 0 && stockCreated > 0 && (
+            <div className="auth-alert im-alert" role="status">
+              <Icon name="history" size={16} />
+              <span>{tr(t.resSold, { n: soldN })}</span>
+            </div>
+          )}
           {noImei > 0 && (
             <div className="auth-alert auth-alert--warn im-alert" role="status">
               <Icon name="alert" size={16} />
@@ -688,6 +696,7 @@ export default function ProductImportWizard({
                         <td className="im-name">
                           {row?.name ?? cellText(r.values.name as Cell)}
                           {row?.variantName && <small>{tr(t.variantOf, { name: row.baseName ?? '' })}</small>}
+                          {row?.soldDate && <small>{tr(t.soldTag, { date: row.soldDate })}</small>}
                           {row && row.extra.length > 0 && (
                             <small>{row.extra.map((e) => `${e.name}: ${e.value}`).join(' · ')}</small>
                           )}

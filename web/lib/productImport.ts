@@ -34,6 +34,8 @@ export const IMPORT_FIELDS = [
   'ikpu',
   'artikul',
   'branch',
+  /** Boshqa dasturda allaqachon sotilgan dona — «sotilgan» holatida tarix bo'lib qo'shiladi (omborga emas) */
+  'soldDate',
 ] as const;
 export type ImportField = (typeof IMPORT_FIELDS)[number];
 
@@ -171,6 +173,10 @@ const SYNONYMS: Record<ImportField, string[]> = {
   branch: [
     'filial', 'filiali', 'dokon', 'dokoni', 'magazin', 'ombor', 'ombori', 'филиал', 'дўкон', 'омбор',
     'магазин', 'склад', 'точка', 'торговаяточка', 'branch', 'store', 'shop', 'warehouse', 'location',
+  ],
+  soldDate: [
+    'sotilgansana', 'sotilgansanasi', 'sotilgankun', 'sotuvsanasi', 'sotilgan', 'сотилгансана',
+    'датапродажи', 'продан', 'продано', 'soldat', 'solddate', 'datesold', 'sold',
   ],
 };
 
@@ -524,7 +530,9 @@ export type ImportErrorCode =
   | 'required'
   | 'ikpuInvalid'
   | 'branchUnknown'
-  | 'tooManyCodes';
+  | 'tooManyCodes'
+  /** «Sotilgan sana» faqat yagona dona (IMEI) qatorida — sanaladigan tovarga emas */
+  | 'soldCounted';
 
 export interface ImportIssue {
   field?: ImportField | 'extra';
@@ -564,6 +572,8 @@ export interface ParsedImportRow {
   branch?: string;
   /** Filial qoldig'i ustunlari: faqat > 0 lari; berilsa `quantity` — ularning yig'indisi */
   stocks?: { branch: string; qty: number }[];
+  /** YYYY-MM-DD — boshqa dasturda sotilgan: tovar `sold` holatida qo'shiladi (Sale/kassa yozuvi yo'q) */
+  soldDate?: string;
   /** Turlarga ajratish yoqilgan va rang/o'lcham bor: `name` = asosiy nom + tur nomi */
   baseName?: string;
   variantName?: string;
@@ -661,6 +671,15 @@ export function parseImportRow(raw: RawImportRow, ctx: ImportContext): ParseRowR
     if (q === 'zero') bad('quantity', 'qtyZero');
     else if (q === 'invalid') bad('quantity', 'qtyInvalid');
     else row.quantity = q;
+  }
+
+  // Sotilgan sana: yagona dona tarixiy sotuv sifatida — kelajak sana va sanaladigan tovar qabul qilinmaydi
+  const sold = parseImportDate(v('soldDate'));
+  if (sold === null) bad('soldDate', 'dateInvalid');
+  else if (sold) {
+    if (row.quantity !== undefined || row.stocks) bad('soldDate', 'soldCounted');
+    else if (sold > new Date().toISOString().slice(0, 10)) bad('soldDate', 'dateInvalid');
+    else row.soldDate = sold;
   }
 
   const branchRaw = text(v('branch'));
@@ -847,7 +866,7 @@ export function matchQuery(rows: readonly ParsedImportRow[], ctx: ImportContext)
 
 /** Telefon do'konida IMEI'siz qator — tovar «IMEI kiritilmagan» (imeiPending) bo'lib qo'shiladi */
 export function isImeiPending(row: ParsedImportRow, ctx: ImportContext): boolean {
-  return ctx.phoneShop && !row.imei;
+  return ctx.phoneShop && !row.imei && !row.soldDate;
 }
 
 /**

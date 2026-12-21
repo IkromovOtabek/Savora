@@ -87,6 +87,7 @@ export const uz = {
     ikpu: 'MXIK (IKPU)',
     artikul: 'Artikul',
     branch: 'Filial',
+    soldDate: 'Sotilgan sana',
   } as Record<ImportField, string>,
   extraLabel: "Qo'shimcha",
 
@@ -117,6 +118,8 @@ export const uz = {
   ok: 'Tayyor',
   /** Telefon do'koni: IMEI'siz qator (oldindan ko'rishda IMEI katagida) */
   imeiLater: 'keyin kiritiladi',
+  /** {date} — «Sotilgan sana» ustunidan */
+  soldTag: 'Sotilgan: {date}',
   noRows: "Import uchun qator yo'q — ustunlarni tekshiring.",
   errors: {
     nameRequired: "Nomi yo'q",
@@ -132,6 +135,7 @@ export const uz = {
     ikpuInvalid: "MXIK noto'g'ri (17 raqam)",
     branchUnknown: "Filial topilmadi — nomi Savora'dagi filial nomi bilan bir xil bo'lsin",
     tooManyCodes: "Shtrix-kodlar juda ko'p (10 tagacha)",
+    soldCounted: "Sotilgan sana faqat bitta dona (IMEI) tovarda — «Soni» bilan birga bo'lmaydi",
   } as Record<ImportErrorCode, string>,
 
   start: "{n} ta mahsulotni qo'shish",
@@ -147,6 +151,8 @@ export const uz = {
   /** {n} — IMEI'siz qo'shilgan tovarlar */
   resNoImei: "{n} ta tovarga IMEI kiritilmagan — omborda IMEI kiriting",
   resNoImeiLink: "IMEI'sizlarni ko'rish",
+  /** {n} — «sotilgan» holatida qo'shilganlar */
+  resSold: "{n} ta tovar «sotilgan» holatida tarixga qo'shildi — omborga, kassaga va sotuv hisobotlariga kirmaydi",
   resStopped: "Server bilan aloqa uzildi — {done} ta qator saqlandi. Qolganini qayta yuklang.",
   reasons: {
     duplicate: "Bazada bor — o'tkazildi",
@@ -366,6 +372,7 @@ export const ru: typeof uz = {
     ikpu: 'ИКПУ (MXIK)',
     artikul: 'Артикул',
     branch: 'Филиал',
+    soldDate: 'Дата продажи',
   },
   extraLabel: 'Доп.',
 
@@ -393,6 +400,7 @@ export const ru: typeof uz = {
   status: 'Статус',
   ok: 'Готово',
   imeiLater: 'введёте позже',
+  soldTag: 'Продан: {date}',
   noRows: 'Нет строк для импорта — проверьте столбцы.',
   errors: {
     nameRequired: 'Нет наименования',
@@ -408,6 +416,7 @@ export const ru: typeof uz = {
     ikpuInvalid: 'Неверный ИКПУ (17 цифр)',
     branchUnknown: 'Филиал не найден — название должно совпадать с филиалом в Savora',
     tooManyCodes: 'Слишком много штрихкодов (до 10)',
+    soldCounted: 'Дата продажи — только для штучного товара (IMEI), не вместе с «Количество»',
   },
 
   start: 'Добавить товары: {n}',
@@ -421,6 +430,7 @@ export const ru: typeof uz = {
   problemsTitle: 'Пропущенные строки и ошибки',
   resNoImei: 'Товаров без IMEI: {n} — введите IMEI на складе',
   resNoImeiLink: 'Показать без IMEI',
+  resSold: '{n} товаров добавлено в историю как «проданные» — не попадают на склад, в кассу и отчёты продаж',
   resStopped: 'Связь с сервером прервалась — сохранено строк: {done}. Загрузите остальное повторно.',
   reasons: {
     duplicate: 'Уже есть — пропущено',
