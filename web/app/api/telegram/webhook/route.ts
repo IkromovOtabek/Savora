@@ -90,6 +90,25 @@ async function handleUserLink(telegramUserId: string, code: string): Promise<str
   }
 }
 
+/** Super adminni botga ulaydi: /start sa_<code> (Tizimlar → Telegram bot) — admin xabarlari shu chatga keladi */
+async function handleSuperLink(chatId: string, code: string): Promise<string> {
+  try {
+    const { SuperAdmin } = await getMasterModels();
+    const sa = await SuperAdmin.findOne({ telegramLinkCode: code }).exec();
+    if (!sa || !sa.telegramLinkCodeExpiresAt || sa.telegramLinkCodeExpiresAt.getTime() < Date.now()) {
+      return '⛔️ Havola eskirgan. Super Admin → Tizimlar → "Botga ulash" tugmasini qaytadan bosing.';
+    }
+    sa.telegramChatId = chatId;
+    sa.telegramLinkCode = undefined;
+    sa.telegramLinkCodeExpiresAt = undefined;
+    await sa.save();
+    logInfo('telegram super admin linked', { superAdminId: String(sa._id) });
+    return `✅ Super admin "${tgEscape(sa.username)}" botga ulandi.\n\nEndi demo so'rovlari va boshqa admin xabarlari shu yerga keladi.`;
+  } catch {
+    return 'Ulashda xatolik. Birozdan keyin qayta urinib ko\'ring.';
+  }
+}
+
 /** Ro'yxatdan o'tish oqimi javobi: raqam tugmasi yoki doimiy menyuni tiklash */
 async function sendBotReply(chatId: string, r: BotReply): Promise<void> {
   if (r.askContact) await sendTelegramContactRequest(chatId, r.text);
@@ -146,6 +165,13 @@ export async function POST(req: NextRequest) {
           await sendTelegramTo(String(chatId), 'Sodiqlik kartasini ochish faqat bot bilan shaxsiy chatda ishlaydi.');
         } else {
           await sendLoyaltyReply(String(chatId), await botStartLoyalty(param, String(fromId), String(chatId)));
+        }
+      } else if (param.startsWith('sa_')) {
+        // Super admin ulash faqat shaxsiy chatda — guruhda havola ko'rinib qolmasin
+        if (chatType !== 'private') {
+          await sendTelegramTo(String(chatId), 'Super adminni ulash faqat bot bilan shaxsiy chatda ishlaydi.');
+        } else {
+          await sendTelegramTo(String(chatId), await handleSuperLink(String(chatId), param.slice('sa_'.length)));
         }
       } else if (param.startsWith('lu_') && fromId) {
         const code = param.slice('lu_'.length);

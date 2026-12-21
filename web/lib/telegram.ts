@@ -1,4 +1,5 @@
 import { logWarn } from './logger';
+import { getMasterModels } from './masterDb';
 
 /**
  * Telegram HTML parse_mode uchun foydalanuvchi matnini ekranlash.
@@ -20,11 +21,24 @@ async function warnTelegramFailure(fn: string, res: Response): Promise<void> {
   logWarn(`telegram ${fn} muvaffaqiyatsiz`, { status: res.status, body });
 }
 
-/** Telegram bot orqali xabar yuborish (TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID) */
+/**
+ * Platforma admin xabari (demo so'rovi, yangi sotuv, hisob o'chirish va b.):
+ * TELEGRAM_CHAT_ID + botga ulangan barcha super adminlar (Tizimlar → Telegram bot).
+ * Kamida bittasiga yetib borsa `true`.
+ */
 export async function sendTelegram(text: string): Promise<boolean> {
-  const chatId = process.env.TELEGRAM_CHAT_ID;
-  if (!chatId) return false;
-  return sendTelegramTo(chatId, text);
+  const chats = new Set<string>();
+  if (process.env.TELEGRAM_CHAT_ID) chats.add(process.env.TELEGRAM_CHAT_ID);
+  try {
+    const { SuperAdmin } = await getMasterModels();
+    const admins = await SuperAdmin.find({ telegramChatId: { $nin: [null, ''] } }, { telegramChatId: 1 }).lean();
+    for (const a of admins) if (a.telegramChatId) chats.add(String(a.telegramChatId));
+  } catch (err) {
+    logWarn('telegram super admin chatlari o\'qilmadi', { err: err instanceof Error ? err.message : String(err) });
+  }
+  if (chats.size === 0) return false;
+  const results = await Promise.all([...chats].map((c) => sendTelegramTo(c, text)));
+  return results.some(Boolean);
 }
 
 /** Aniq chat ID ga xabar yuborish (do'konning ulangan Telegram'i) */
