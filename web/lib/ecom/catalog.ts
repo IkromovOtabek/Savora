@@ -55,7 +55,7 @@ export function parseSort(v: unknown): CatalogSort {
 }
 
 export async function searchListings(opts: {
-  q?: string; category?: string; shop?: string; sort?: CatalogSort; page?: number; limit?: number;
+  q?: string; category?: string; shop?: string; minPrice?: number; maxPrice?: number; sort?: CatalogSort; page?: number; limit?: number;
 }): Promise<{ items: ListingCard[]; total: number; page: number; pages: number }> {
   ensureCatalogFresh();
   const { MarketListing } = await getMasterModels();
@@ -64,6 +64,10 @@ export async function searchListings(opts: {
   if (q) filter.$or = [{ name: { $regex: q, $options: 'i' } }, { brand: { $regex: q, $options: 'i' } }, { category: { $regex: q, $options: 'i' } }];
   if (opts.category) filter.category = String(opts.category).slice(0, 80);
   if (opts.shop) filter.shopSlug = String(opts.shop).slice(0, 80).toLowerCase();
+  const price: Record<string, number> = {};
+  if (opts.minPrice && opts.minPrice > 0) price.$gte = opts.minPrice;
+  if (opts.maxPrice && opts.maxPrice > 0) price.$lte = opts.maxPrice;
+  if (Object.keys(price).length) filter.price = price;
   const limit = Math.min(Math.max(opts.limit ?? CATALOG_PAGE_SIZE, 1), 60);
   const page = Math.min(Math.max(Math.floor(opts.page ?? 1), 1), 200);
   const sort: Record<string, 1 | -1> = opts.sort === 'cheap' ? { price: 1, _id: 1 } : opts.sort === 'expensive' ? { price: -1, _id: 1 } : { createdAt: -1, _id: 1 };
@@ -86,6 +90,18 @@ export async function topCategories(shop?: string, limit = 16): Promise<{ name: 
     { $limit: limit },
   ]);
   return rows.map((r) => ({ name: r._id, count: r.count }));
+}
+
+/** Eng ko'p tovarli do'konlar (katalog yon paneli) */
+export async function topShops(limit = 12): Promise<{ slug: string; name: string; count: number }[]> {
+  const { MarketListing } = await getMasterModels();
+  const rows = await MarketListing.aggregate<{ _id: string; name: string; count: number }>([
+    { $match: { qty: { $gt: 0 } } },
+    { $group: { _id: '$shopSlug', name: { $first: '$shopName' }, count: { $sum: 1 } } },
+    { $sort: { count: -1, _id: 1 } },
+    { $limit: limit },
+  ]);
+  return rows.map((r) => ({ slug: r._id, name: r.name, count: r.count }));
 }
 
 export async function getListing(id: string): Promise<ListingDetail | null> {

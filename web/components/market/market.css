@@ -4,7 +4,7 @@
    ========================================================================== */
 
 .mk { min-height: 100dvh; display: flex; flex-direction: column; background: var(--page); color: var(--ink-1); }
-.mk-wrap { width: 100%; max-width: var(--maxw); margin: 0 auto; padding: 0 16px; }
+.mk-wrap { width: 100%; max-width: 1600px; margin: 0 auto; padding: 0 24px; }
 .mk-main { flex: 1; padding: 20px 0 48px; }
 .mk-muted { color: var(--ink-3); }
 
@@ -38,15 +38,37 @@
 .mk-hero h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -.02em; }
 .mk-hero p { margin: 4px 0 0; color: var(--ink-3); }
 
-/* Turkum chiplari va saralash */
-.mk-filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
-.mk-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; flex: 1 1 320px; min-width: 0; scrollbar-width: none; }
-.mk-chips::-webkit-scrollbar { display: none; }
-.mk-chip {
-  flex: none; padding: 7px 13px; border-radius: var(--r-pill); background: var(--surface); color: var(--ink-2);
-  font-size: 13px; font-weight: 600; text-decoration: none; box-shadow: var(--shadow-sm); white-space: nowrap;
+/* Katalog: chapda filtr paneli, o'ngda to'r — butun kenglik ishlatiladi */
+.mk-cat { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 24px; align-items: start; }
+.mk-cat-main { min-width: 0; }
+.mk-side {
+  position: sticky; top: 76px; max-height: calc(100dvh - 92px); overflow-y: auto; scrollbar-width: thin;
+  display: grid; gap: 18px; padding: 16px; background: var(--surface); border-radius: var(--r-xl); box-shadow: var(--shadow-sm);
 }
-.mk-chip[aria-current='page'] { background: var(--ink-1); color: var(--surface); }
+.mk-side-sec h2 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
+.mk-side-list { display: grid; gap: 2px; }
+.mk-side-list a {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: var(--r);
+  font-size: 14px; font-weight: 600; color: var(--ink-2); text-decoration: none;
+}
+.mk-side-list a span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-side-list a small { flex: none; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.mk-side-list a:hover { background: var(--fill); color: var(--ink-1); }
+.mk-side-list a[aria-current='page'] { background: var(--brand-soft); color: var(--brand); }
+.mk-side-list a[aria-current='page'] small { color: var(--brand); }
+.mk-side-price { display: grid; gap: 8px; }
+.mk-side-range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; color: var(--ink-3); }
+.mk-side-range input {
+  width: 100%; height: 38px; padding: 0 10px; border: 1px solid var(--sep); border-radius: var(--r); background: var(--page);
+  font: inherit; font-size: 14px; color: var(--ink-1);
+}
+.mk-side-range input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
+.mk-side-price .mk-btn { height: 36px; font-size: 13px; }
+.mk-side-reset { justify-self: start; font-size: 13px; font-weight: 600; color: var(--ink-3); }
+.mk-ftog, .mk-btn.mk-ftog-btn { display: none; }
+.mk-ftog-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--brand-fill); color: var(--on-brand); font-size: 12px; line-height: 20px; }
+
+/* Saralash (do'kon sahifasi) */
 .mk-sort { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-pill); background: var(--fill); }
 .mk-sort a { padding: 5px 11px; border-radius: var(--r-pill); font-size: 13px; font-weight: 600; color: var(--ink-2); text-decoration: none; white-space: nowrap; }
 .mk-sort a[aria-current='page'] { background: var(--surface); color: var(--ink-1); box-shadow: var(--shadow-sm); }
@@ -91,7 +113,7 @@
 
 /* Mahsulot sahifasi */
 .mk-back { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); text-decoration: none; font-size: 14px; font-weight: 600; margin-bottom: 12px; }
-.mk-pdp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.mk-pdp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; align-items: start; max-width: 1180px; margin: 0 auto; }
 .mk-gallery { display: grid; gap: 10px; }
 .mk-gallery-main { aspect-ratio: 1; border-radius: var(--r-xl); overflow: hidden; background: var(--surface); box-shadow: var(--shadow-sm); display: grid; place-items: center; color: var(--ink-3); }
 .mk-gallery-main img { width: 100%; height: 100%; object-fit: contain; background: var(--surface); }
@@ -179,9 +201,14 @@
 
 @media (max-width: 900px) {
   .mk-pdp, .mk-cart { grid-template-columns: 1fr; }
+  .mk-cat { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .mk-btn.mk-ftog-btn { display: inline-flex; }
+  .mk-side { display: none; position: static; max-height: none; }
+  .mk-ftog:checked + .mk-cat .mk-side { display: grid; }
   .mk-info, .mk-sum { position: static; }
 }
 @media (max-width: 640px) {
+  .mk-wrap { padding: 0 16px; }
   .mk-head-in { flex-wrap: wrap; height: auto; padding-block: 10px; gap: 10px; }
   .mk-search { order: 3; flex-basis: 100%; max-width: none; }
   .mk-nav-a span.mk-lbl, .mk-nav-a--biz, .mk-head .mk-nav .theme-toggle { display: none; }
