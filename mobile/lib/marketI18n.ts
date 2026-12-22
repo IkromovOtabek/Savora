@@ -27,6 +27,7 @@ export const uz = {
     cart: 'Savat',
     account: 'Buyurtmalarim',
     login: 'Kirish',
+    filter: { title: 'Filtr', price: "Narx (so'm)", min: 'dan', max: 'gacha', shops: "Do'konlar", allShops: "Barcha do'konlar", apply: "Ko'rsatish", reset: 'Tozalash', bad: "«dan» narxi «gacha» dan katta bo'lmasin" },
   },
   product: {
     inStock: 'Mavjud: {qty}',
@@ -270,6 +271,7 @@ export const ru: MarketDict = {
     cart: 'Корзина',
     account: 'Мои заказы',
     login: 'Войти',
+    filter: { title: 'Фильтр', price: 'Цена (сум)', min: 'от', max: 'до', shops: 'Магазины', allShops: 'Все магазины', apply: 'Показать', reset: 'Сбросить', bad: 'Цена «от» не должна быть больше «до»' },
   },
   product: {
     inStock: 'В наличии: {qty}',

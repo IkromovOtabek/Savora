@@ -1,10 +1,12 @@
 import React, { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View, FlatList, RefreshControl, ActivityIndicator, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { Text } from '@/components/ui/Text';
 import {
   Screen, useLayout, TopBar, SearchField, SegmentedControl, Button, Loading, EmptyState, ErrorState, InlineError,
+  Sheet, Field, Group, Cell,
 } from '@/components/ui';
 import { api, errMsg } from '@/lib/api';
 import { useDebounced } from '@/lib/hooks';
@@ -54,12 +56,21 @@ export function Catalog({ shop, title, subtitle, left, extra, listHeader }: Cata
   const dq = useDebounced(q.trim(), 350);
   const [cat, setCat] = useState('');
   const [sort, setSort] = useState<MarketSort>('new');
+  // Filtr varag'i: narx oralig'i va do'kon (do'kon sahifasida do'kon tanlovi yo'q)
+  const [min, setMin] = useState(0);
+  const [max, setMax] = useState(0);
+  const [shopSel, setShopSel] = useState('');
+  const [sheet, setSheet] = useState(false);
+  const shopF = shop || shopSel;
+  const active = (min || max ? 1 : 0) + (!shop && shopSel ? 1 : 0);
 
   const qs = [
     `sort=${sort}`,
     dq ? `q=${encodeURIComponent(dq)}` : '',
     cat ? `c=${encodeURIComponent(cat)}` : '',
-    shop ? `shop=${encodeURIComponent(shop)}` : '',
+    shopF ? `shop=${encodeURIComponent(shopF)}` : '',
+    min ? `min=${min}` : '',
+    max ? `max=${max}` : '',
   ].filter(Boolean).join('&');
   const key = useMemo(() => ['market', 'listings', qs], [qs]);
   // Foydalanuvchi o'zi tortib yangiladi — oflayn holatda ham tarmoqqa chiqiladi
@@ -83,6 +94,13 @@ export function Catalog({ shop, title, subtitle, left, extra, listHeader }: Cata
     queryFn: () => api<{ items: { name: string; count: number }[] }>(
       `/api/market/categories${shop ? `?shop=${encodeURIComponent(shop)}` : ''}`, { token: null },
     ),
+    meta: { persist: false },
+  });
+
+  const shops = useQuery({
+    queryKey: ['market', 'shops'],
+    queryFn: () => api<{ items: { slug: string; name: string; count: number }[] }>('/api/market/shops', { token: null }),
+    enabled: !shop,
     meta: { persist: false },
   });
 
@@ -162,15 +180,33 @@ export function Catalog({ shop, title, subtitle, left, extra, listHeader }: Cata
           })}
         </ScrollView>
       ) : null}
-      <SegmentedControl<MarketSort>
-        options={[
-          { key: 'new', label: m.catalog.sort.new },
-          { key: 'cheap', label: m.catalog.sort.cheap },
-          { key: 'expensive', label: m.catalog.sort.expensive },
-        ]}
-        value={sort}
-        onChange={setSort}
-      />
+      <View style={s.sortRow}>
+        <View style={{ flex: 1 }}>
+          <SegmentedControl<MarketSort>
+            options={[
+              { key: 'new', label: m.catalog.sort.new },
+              { key: 'cheap', label: m.catalog.sort.cheap },
+              { key: 'expensive', label: m.catalog.sort.expensive },
+            ]}
+            value={sort}
+            onChange={setSort}
+          />
+        </View>
+        <Pressable
+          onPress={() => setSheet(true)}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={m.catalog.filter.title}
+          style={({ pressed }) => [s.fbtn, { backgroundColor: active ? c.tintSoft : c.fill }, pressed && { opacity: 0.5 }]}
+        >
+          <Ionicons name="options-outline" size={20} color={active ? c.tint : c.ink} />
+          {active ? (
+            <View style={[s.fbadge, { backgroundColor: c.tintFill }]}>
+              <Text style={[s.fbadgeT, { color: c.onTint }]}>{active}</Text>
+            </View>
+          ) : null}
+        </Pressable>
+      </View>
       {items.length > 0 ? (
         <Text style={[s.count, tabular, { color: c.ink3 }]}>{tr(m.catalog.results, { n: fmtMoney(total) })}</Text>
       ) : null}
@@ -197,7 +233,7 @@ export function Catalog({ shop, title, subtitle, left, extra, listHeader }: Cata
         ListEmptyComponent={
           loading ? <Loading />
             : error ? <ErrorState message={error} onRetry={refresh} />
-            : <EmptyState icon={dq ? 'search' : 'storefront-outline'} title={m.catalog.emptyTitle} message={dq || cat ? m.catalog.emptySearch : m.catalog.empty} />
+            : <EmptyState icon={dq ? 'search' : 'storefront-outline'} title={m.catalog.emptyTitle} message={dq || cat || active ? m.catalog.emptySearch : m.catalog.empty} />
         }
         ListFooterComponent={list.isFetchingNextPage ? <ActivityIndicator color={c.tint} style={{ marginVertical: 16 }} /> : null}
         renderItem={({ item }) => (
@@ -213,7 +249,91 @@ export function Catalog({ shop, title, subtitle, left, extra, listHeader }: Cata
           />
         )}
       />
+      <FilterSheet
+        visible={sheet}
+        onClose={() => setSheet(false)}
+        min={min}
+        max={max}
+        shop={shopSel}
+        shops={shop ? [] : shops.data?.items ?? []}
+        onApply={(f) => { setMin(f.min); setMax(f.max); setShopSel(f.shop); setSheet(false); }}
+      />
     </Screen>
+  );
+}
+
+/** Matndan narx: faqat raqamlar, 0 = filtrsiz */
+function toPrice(v: string): number {
+  const n = Number(v.replace(/\D/g, ''));
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 1e12) : 0;
+}
+
+/** Filtr varag'i: qoralama holat, «Ko'rsatish» bosilganda katalogga qo'llanadi */
+function FilterSheet({ visible, onClose, min, max, shop, shops, onApply }: {
+  visible: boolean; onClose: () => void; min: number; max: number; shop: string;
+  shops: { slug: string; name: string; count: number }[];
+  onApply: (f: { min: number; max: number; shop: string }) => void;
+}) {
+  const { c } = useTheme();
+  const m = useMarketDict();
+  const f = m.catalog.filter;
+  const [dMin, setDMin] = useState('');
+  const [dMax, setDMax] = useState('');
+  const [dShop, setDShop] = useState('');
+  // Har ochilganda joriy qiymatlardan boshlanadi
+  const [wasOpen, setWasOpen] = useState(false);
+  if (visible !== wasOpen) {
+    setWasOpen(visible);
+    if (visible) { setDMin(min ? String(min) : ''); setDMax(max ? String(max) : ''); setDShop(shop); }
+  }
+  const lo = toPrice(dMin);
+  const hi = toPrice(dMax);
+  const bad = lo > 0 && hi > 0 && lo > hi;
+  const dirty = !!(dMin || dMax || dShop);
+
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title={f.title}
+      footer={
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Button title={f.reset} variant="gray" size="lg" full disabled={!dirty} onPress={() => { setDMin(''); setDMax(''); setDShop(''); }} />
+          </View>
+          <View style={{ flex: 2 }}>
+            <Button title={f.apply} size="lg" full disabled={bad} onPress={() => onApply({ min: lo, max: hi, shop: dShop })} />
+          </View>
+        </View>
+      }
+    >
+      <View style={{ gap: 8 }}>
+        <Text style={[s.secT, { color: c.ink3 }]}>{f.price}</Text>
+        <View style={s.range}>
+          <View style={{ flex: 1 }}>
+            <Field value={dMin} onChangeText={(v) => setDMin(v.replace(/\D/g, ''))} placeholder={f.min} keyboardType="numeric" maxLength={12} accessibilityLabel={`${f.price} ${f.min}`} />
+          </View>
+          <Text style={{ color: c.ink3 }}>—</Text>
+          <View style={{ flex: 1 }}>
+            <Field value={dMax} onChangeText={(v) => setDMax(v.replace(/\D/g, ''))} placeholder={f.max} keyboardType="numeric" maxLength={12} accessibilityLabel={`${f.price} ${f.max}`} />
+          </View>
+        </View>
+        {bad ? <Text style={[s.bad, { color: c.bad }]}>{f.bad}</Text> : null}
+      </View>
+      {shops.length > 1 ? (
+        <Group header={f.shops}>
+          {[{ slug: '', name: f.allShops, count: 0 }, ...shops].map((x) => (
+            <Cell
+              key={x.slug || '__all'}
+              title={x.name}
+              value={x.count ? fmtMoney(x.count) : undefined}
+              checked={dShop === x.slug}
+              onPress={() => setDShop(x.slug)}
+            />
+          ))}
+        </Group>
+      ) : null}
+    </Sheet>
   );
 }
 
@@ -270,6 +390,13 @@ function ProductCard({ item, width, inCart, onOpen, onAdd, onQty, onRemove }: {
 const s = StyleSheet.create({
   chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 999, alignItems: 'center', justifyContent: 'center', maxWidth: 220 },
   chipT: { fontSize: 14, fontWeight: '600' },
+  sortRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  fbtn: { width: 44, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  fbadge: { position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+  fbadgeT: { fontSize: 11, fontWeight: '800' },
+  secT: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.3, paddingHorizontal: 4 },
+  range: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  bad: { fontSize: 13, fontWeight: '500', paddingHorizontal: 4 },
   count: { fontSize: 13.5, fontWeight: '600', paddingHorizontal: 4 },
   // Qatordagi ikki karta bir xil balandlikda — tugmalar pastda bir chiziqda
   card: { borderRadius: 20, padding: 8, gap: 8, justifyContent: 'space-between' },
