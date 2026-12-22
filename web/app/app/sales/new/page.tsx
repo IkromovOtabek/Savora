@@ -4,6 +4,7 @@ import { getTenantSession } from '@/lib/tenantSession';
 import { branchFilter } from '@/lib/branchScope';
 import { isPhoneShop } from '@/lib/businessTypes';
 import { sellableInfo } from '@/lib/productKinds';
+import { canBackdateSale } from '@/lib/sales/saleDay';
 import SaleForm from '@/components/tenant/SaleForm';
 import { requirePermission } from '@/lib/permissionGuard';
 import { getDict } from '@/lib/i18n/server';
@@ -43,6 +44,7 @@ export default async function NewSalePage({
       features={features}
       creditBanks={creditBanks}
       canAddBank={features.creditKassa && (user.role === 'admin' || (await userCan(user, 'creditKassa.manage')))}
+      canBackdate={canBackdateSale(user, org)}
       preselectId={sp.productId}
       preselectPayment={sp.payment}
       preselectCustomer={preCustomer ? { id: String(preCustomer._id), name: preCustomer.fullName, phone: preCustomer.phone } : undefined}

@@ -6,6 +6,7 @@ import { fmtDateTime, fmtMoney } from '@/lib/format';
 import Icon from '@/components/icons/Icon';
 import OnboardingChecklist from '@/components/tenant/OnboardingChecklist';
 import PlanLimitsBanner from '@/components/tenant/PlanLimitsBanner';
+import { canBackdateSale } from '@/lib/sales/saleDay';
 import QuickSaleTrigger from '@/components/tenant/QuickSaleTrigger';
 import QuickExpense from '@/components/tenant/QuickExpense';
 import { loadExpenseCategories } from '@/lib/financeCategories';
@@ -465,7 +466,7 @@ export default async function TenantDashboard({
 
       {quickCount > 0 && (
         <nav className="t-qa-row" aria-label={t.quickActions} data-n={quickCount} style={{ '--qa-n': quickCount } as React.CSSProperties}>
-          {showSaleCta && <QuickSaleTrigger />}
+          {showSaleCta && <QuickSaleTrigger canBackdate={canBackdateSale(user, org)} />}
           {canAddProduct && (
             <Link href="/app/products/new" className="t-qa">
               <span className="t-qa-ic"><Icon name="box" size={20} /></span>

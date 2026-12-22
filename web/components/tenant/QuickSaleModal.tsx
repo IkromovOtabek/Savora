@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { lookupProductByScan, quickSaleBatchAction, type ScannedProduct } from '@/app/actions/sales';
 import BarcodeInputField from '@/components/ui/BarcodeInputField';
 import Icon from '@/components/icons/Icon';
+import SaleDayField from '@/components/tenant/SaleDayField';
 import { fmtMoney } from '@/lib/format';
 import { toast } from '@/lib/toast';
 import { useDict } from '@/lib/i18n/client';
@@ -25,19 +26,22 @@ const badQty = (line: CartLine) => isFractionalLine(line) && line.qtyText !== un
 interface Props {
   open: boolean;
   onClose: () => void;
+  /** O'tgan kun bilan kiritish (telefon do'kon egasi — lib/sales/saleDay) */
+  canBackdate?: boolean;
 }
 
 function needsPrice(line: CartLine): boolean {
   return !line.salePrice || line.salePrice <= 0;
 }
 
-export default function QuickSaleModal({ open, onClose }: Props) {
+export default function QuickSaleModal({ open, onClose, canBackdate }: Props) {
   const router = useRouter();
   const d = useDict();
   const [cart, setCart] = useState<CartLine[]>([]);
   const [lookupError, setLookupError] = useState('');
   const [sellError, setSellError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saleDay, setSaleDay] = useState('');
   const [searching, startSearch] = useTransition();
 
   useEffect(() => {
@@ -51,6 +55,7 @@ export default function QuickSaleModal({ open, onClose }: Props) {
       setCart([]);
       setLookupError('');
       setSellError('');
+      setSaleDay('');
     }
   }, [open]);
 
@@ -155,7 +160,7 @@ export default function QuickSaleModal({ open, onClose }: Props) {
     }
 
     setBusy(true);
-    const res = await quickSaleBatchAction(lines);
+    const res = await quickSaleBatchAction(lines, saleDay || undefined);
     setBusy(false);
 
     if (res?.error) {
@@ -269,6 +274,8 @@ export default function QuickSaleModal({ open, onClose }: Props) {
               })}
             </ul>
           )}
+
+          {canBackdate && <SaleDayField id="quick-sale-day" value={saleDay} onChange={setSaleDay} disabled={busy} />}
 
           <div className="quick-sale-foot">
             <div className="sl-cart-total">

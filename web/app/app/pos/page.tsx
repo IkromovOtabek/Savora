@@ -8,6 +8,7 @@ import type { CategoryItem } from '@/lib/productCatalog';
 import { getDict } from '@/lib/i18n/server';
 import { getShopSettings } from '@/lib/shopSettings';
 import { saleRulesOf } from '@/lib/sales/saleRules';
+import { canBackdateSale } from '@/lib/sales/saleDay';
 import { listSellers } from '@/lib/sales/seller';
 import { markingModeOf } from '@/lib/marking';
 import { loadLoyaltySettings } from '@/lib/loyalty/ops';
@@ -83,6 +84,7 @@ export default async function PosPage() {
       sellers={sellers}
       loyaltyEnabled={loyalty.enabled}
       promosActive={!!anyPromo}
+      canBackdate={canBackdateSale(user, org)}
     />
   );
 }

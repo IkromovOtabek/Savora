@@ -6,6 +6,7 @@ import { Types } from 'mongoose';
 import { getTenantSession } from '@/lib/tenantSession';
 import { getSaleRules } from '@/lib/shopSettings';
 import { afterSales, checkSaleMarking, loadSaleLines, resolveCustomerFor, saleCoreErrorText, writeSales } from '@/lib/sales/createSales';
+import { canBackdateSale, resolveSaleDay, saleDayErrorText } from '@/lib/sales/saleDay';
 import { missingPriceRight, resolveSaleTerms, saleTermsErrorText } from '@/lib/sales/terms';
 import { branchFilter } from '@/lib/branchScope';
 import { reserveStock } from '@/lib/stock';
@@ -654,7 +655,7 @@ export async function updateProductAction(_prev: State, formData: FormData): Pro
 
 /** Ro'yxatdan tezkor: mahsulotni sotilgan deb belgilash (naqd) + Sotuv yozuvi (mijoz majburiy) */
 export async function quickMarkSoldAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, Product, Sale, Customer, ShopSettings, features } = await getTenantSession();
+  const { user, org, Product, Sale, Customer, ShopSettings, features } = await getTenantSession();
   { const denied = await checkPermission(user, 'sale.create'); if (denied) return denied; }
   const dict = await getDict();
   const m = dict.stock.msg;
@@ -662,6 +663,9 @@ export async function quickMarkSoldAction(_prev: State, formData: FormData): Pro
   const qtyRaw = String(formData.get('qty') || '1');
   const priceRaw = String(formData.get('salePrice') || '').trim();
   if (!productId || !Types.ObjectId.isValid(productId)) return { error: m.notFound };
+  // O'tgan kun bilan kiritish — faqat telefon do'kon egasi (lib/sales/saleDay)
+  const day = resolveSaleDay(formData.get('saleDay'), canBackdateSale(user, org));
+  if (!day.ok) return { error: saleDayErrorText(day.error, dict) };
 
   const found = await Product.findOne({ _id: productId, ...branchFilter(user) }).lean();
   if (!found) return { error: m.notFound };
@@ -709,7 +713,7 @@ export async function quickMarkSoldAction(_prev: State, formData: FormData): Pro
 
   const written = await writeSales({ Product, Sale }, user, {
     lines: [{ ...line, total, parts: [{ method: 'cash', amount: total }], soldUnitPrice: salePrice, marking: marking.lines[0] }],
-    terms: t.terms, customer: cust.customer, rules,
+    terms: t.terms, customer: cust.customer, rules, at: day.at,
     productSet: { soldPaymentType: 'cash' },
     stockDetail: (l) => `${qtyLabel(l.qty, l.product.unit)} · ${fmtSum(l.total)}`,
   });
@@ -719,7 +723,7 @@ export async function quickMarkSoldAction(_prev: State, formData: FormData): Pro
   }
   const priceChanged = found.salePrice > 0 && salePrice !== found.salePrice;
   await afterSales(user, written.sales, {
-    terms: t.terms, methods: ['cash'], source: 'mark',
+    terms: t.terms, methods: ['cash'], source: 'mark', at: day.at,
     extra: priceChanged ? `narx ${fmtSum(found.salePrice)} → ${fmtSum(salePrice)}` : undefined,
   });
   revalidatePath('/app');

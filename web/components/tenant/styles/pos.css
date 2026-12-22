@@ -147,12 +147,14 @@
   position: relative; display: flex; flex-direction: column; min-height: 0;
   border-radius: 22px; background: var(--surface); box-shadow: var(--shadow-sm); overflow: hidden;
 }
-.pos-cart-head { display: flex; align-items: flex-start; gap: 10px; padding: 16px 16px 10px; }
-.pos-cart-title { flex: 1; min-width: 0; }
+/* Tugmalar nom yoniga sig'masa — butun holda pastki qatorga tushadi (nom ustiga chiqmaydi) */
+.pos-cart-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 16px 16px 10px; }
+.pos-cart-title { flex: 1 1 150px; min-width: 0; }
 .pos-cart-title h1 { margin: 0; font-size: 24px; white-space: nowrap; font-weight: 800; letter-spacing: -.03em; }
 .pos-cart-title h1 span { font-weight: 700; color: var(--ink-2); }
 .pos-cart-title small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pos-head-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 70%; }
+.pos-head-acts { display: flex; gap: 6px; min-width: 0; max-width: 100%; }
+.pos-head-acts .pos-ib { flex: 0 1 40px; min-width: 0; }
 .pos-ib {
   position: relative; width: 40px; height: 40px; display: grid; place-items: center;
   border: 0; border-radius: 14px; background: var(--fill-2); color: var(--brand); cursor: pointer;

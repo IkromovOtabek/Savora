@@ -3,6 +3,7 @@ import { fmtQty } from '@/lib/qty';
 import { getStockQty } from '@/lib/productQuantity';
 import { loadBundleCandidates, sellableInfo, itemTypeOf } from '@/lib/productKinds';
 import { Types } from 'mongoose';
+import { canBackdateSale } from '@/lib/sales/saleDay';
 import { getTenantSession } from '@/lib/tenantSession';
 import { isImeiEnabled } from '@/lib/features';
 import { ProductStatus } from '@/lib/models/tenant/Product';
@@ -291,6 +292,7 @@ export default async function ProductDetailPage({
             canInstallment={!!(features.variant || features.nasiya)}
             canCredit={!!features.creditKassa}
             canSell={canSell}
+            canBackdate={canBackdateSale(user, org)}
             canTransfer={canTransfer}
             canEditPrice={perms.has('sale.editPrice')}
             canDiscount={perms.has('sale.discount')}

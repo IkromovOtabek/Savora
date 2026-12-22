@@ -77,4 +77,6 @@ export interface PosHandoff {
   customerName?: string;
   customerPhone?: string;
   note?: string;
+  /** O'tgan kun bilan kiritish (YYYY-MM-DD) */
+  saleDay?: string;
 }

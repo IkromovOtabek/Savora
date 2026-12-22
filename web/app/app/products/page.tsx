@@ -5,6 +5,7 @@ import { scanVariants } from '@/lib/scanCode';
 import { fmtQty } from '@/lib/qty';
 import { getStockQty } from '@/lib/productQuantity';
 import type { CSSProperties } from 'react';
+import { canBackdateSale } from '@/lib/sales/saleDay';
 import { getTenantSession } from '@/lib/tenantSession';
 import { branchFilter, isBranchScoped } from '@/lib/branchScope';
 import { escapeRegExp, searchPattern } from '@/lib/security';
@@ -552,6 +553,7 @@ export default async function ProductsPage({
                       canInstallment={canInstallment}
                       canCredit={canCredit}
                       canSell={features.sales && perms.has('sale.create')}
+                      canBackdate={canBackdateSale(user, org)}
                       canTransfer={perms.has('transfer.create') && p.kind !== 'service' && p.kind !== 'bundle'}
                       canEditPrice={perms.has('sale.editPrice')}
                       canDiscount={perms.has('sale.discount')}

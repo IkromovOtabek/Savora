@@ -21,6 +21,7 @@ import { isExpiredOn, isMarkingCode, localDateKey, parseGs1, type Gs1Code } from
 import { markingNeed, markingShortfall, productMatchesGtin, type MarkingMode } from '@/lib/marking';
 import { codeMatches } from '@/lib/scanCode';
 import { roundTotal, type SaleRules } from '@/lib/sales/saleRules';
+import SaleDayField from '@/components/tenant/SaleDayField';
 import type { SellerOption } from '@/lib/sales/seller';
 import { deleteParkedCartAction, listParkedCartsAction, parkCartAction, restoreParkedCartAction, type ParkedCartView } from '@/app/actions/parkedCarts';
 import { PARKED_CART_TTL_DAYS } from '@/lib/models/tenant/ParkedCart';
@@ -70,12 +71,14 @@ interface Check {
   note: string;
   /** Sotuvchi logini (bo'sh — kassirning o'zi) */
   seller?: string;
+  /** O'tgan kun bilan kiritish (YYYY-MM-DD; bo'sh — bugun) */
+  saleDay?: string;
   /** Biriktirilgan mijoz (karta / ro'yxat), promokod va bonus summasi */
   linked?: PosLinkedCustomer | null;
   promoCode?: string;
   bonus?: string;
 }
-type Panel = 'customer' | 'discount' | 'more' | 'seller' | 'parked' | 'keys' | 'promo' | null;
+type Panel = 'customer' | 'discount' | 'more' | 'seller' | 'day' | 'parked' | 'keys' | 'promo' | null;
 
 /** Tovar to'rida birdaniga chiziladigan kartochkalar ("Yana ko'rsatish" bilan ko'payadi) */
 const GRID_PAGE = 120;
@@ -139,7 +142,7 @@ function Thumb({ p, small }: { p: PosProduct; small?: boolean }) {
 
 export default function PosScreen({
   products, categories = [], canDiscount, canEditPrice, noShift, storageKey, shopName, canInstallment = false, markingMode = 'warn',
-  rules, sellers = [], loyaltyEnabled = false, promosActive = false,
+  rules, sellers = [], loyaltyEnabled = false, promosActive = false, canBackdate = false,
 }: {
   /** Sodiqlik dasturi yoqiq (bonus, daraja) */
   loyaltyEnabled?: boolean;
@@ -150,6 +153,8 @@ export default function PosScreen({
   rules: Pick<SaleRules, 'roundingStep' | 'roundingMode' | 'allowNegativeStock' | 'allowPriceChange'>;
   /** Sotuvchini tanlash (kassirdan boshqa xodim) — 1 tadan ko'p bo'lsa ko'rinadi */
   sellers?: SellerOption[];
+  /** O'tgan kun bilan kiritish (telefon do'kon egasi — lib/sales/saleDay) */
+  canBackdate?: boolean;
   /** Do'kon sozlamasi: warn — kodsiz ham sotiladi (ogohlantirish), require — kod skanerlanmaguncha to'lov yo'q */
   markingMode?: MarkingMode;
   /** «Nasiya» moduli — naqd yetmaganda qoldiqni nasiyaga o'tkazish (bitta tovarda) */
@@ -179,6 +184,7 @@ export default function PosScreen({
   const [customerPhone, setCustomerPhone] = useState('');
   const [note, setNote] = useState('');
   const [seller, setSeller] = useState('');
+  const [saleDay, setSaleDay] = useState('');
   // Sodiqlik: biriktirilgan mijoz, qo'llangan promokod, bonus summasi (matn)
   const [linked, setLinked] = useState<PosLinkedCustomer | null>(null);
   const [promoCode, setPromoCode] = useState('');
@@ -205,9 +211,9 @@ export default function PosScreen({
 
   const loadCheck = useCallback((c: Check) => {
     setCart(c.lines); setWholesale(c.wholesale); setDiscountKind(c.discountKind); setDiscountValue(c.discountValue);
-    setCustomerName(c.customerName); setCustomerPhone(c.customerPhone); setNote(c.note); setSeller(c.seller ?? ''); setSel(-1);
+    setCustomerName(c.customerName); setCustomerPhone(c.customerPhone); setNote(c.note); setSeller(c.seller ?? ''); setSaleDay(canBackdate ? c.saleDay ?? '' : ''); setSel(-1);
     setLinked(c.linked ?? null); setPromoCode(c.promoCode ?? ''); setBonusText(c.bonus ?? '');
-  }, []);
+  }, [canBackdate]);
 
   useEffect(() => {
     const list = loadChecks(storageKey);
@@ -237,8 +243,8 @@ export default function PosScreen({
 
   // Faol chek joriy holati bilan — tablar, saqlash va almashtirish shu ro'yxatdan
   const allChecks = useMemo(() => checks.map((c) => (c.id === activeId
-    ? { ...c, lines: cart, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller, linked, promoCode, bonus: bonusText }
-    : c)), [checks, activeId, cart, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller, linked, promoCode, bonusText]);
+    ? { ...c, lines: cart, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller, saleDay, linked, promoCode, bonus: bonusText }
+    : c)), [checks, activeId, cart, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller, saleDay, linked, promoCode, bonusText]);
   const activeNo = allChecks.find((c) => c.id === activeId)?.no ?? 1;
 
   // Har o'zgarishda qurilmaga yoziladi — sahifa yangilansa ham cheklar yo'qolmaydi
@@ -514,7 +520,7 @@ export default function PosScreen({
 
   const resetSale = useCallback(() => {
     setCart([]); setSel(-1); setDiscountValue(''); setDiscountKind('percent');
-    setCustomerName(''); setCustomerPhone(''); setNote(''); setWholesale(false); setSeller('');
+    setCustomerName(''); setCustomerPhone(''); setNote(''); setWholesale(false); setSeller(''); setSaleDay('');
     setLinked(null); setPromoCode(''); setBonusText('');
   }, []);
 
@@ -585,6 +591,7 @@ export default function PosScreen({
         ...(bonusNum > 0 ? { bonus: bonusNum } : {}),
         note: note.trim() || undefined,
         seller: seller || undefined,
+        saleDay: saleDay || undefined,
         payment,
       });
       if (res?.success) {
@@ -599,11 +606,13 @@ export default function PosScreen({
         toast(res.error, 'error');
       }
     });
-  }, [cart.length, pending, missingPrice, markBlocked, activeId, rows, wholesale, discountKind, discountValue, canDiscount, canEditPrice, customerName, customerPhone, linked, promoCode, bonusNum, note, seller, allChecks.length, dropCheck, resetSale, router]);
+  }, [cart.length, pending, missingPrice, markBlocked, activeId, rows, wholesale, discountKind, discountValue, canDiscount, canEditPrice, customerName, customerPhone, linked, promoCode, bonusNum, note, seller, saleDay, allChecks.length, dropCheck, resetSale, router]);
 
   // ── Kechiktirish (serverda; ombor band qilinmaydi) ──
   const parkCart = useCallback(async () => {
     if (!rows.length || parkBusy || pending) return;
+    // Kechiktirilgan savatchada sana saqlanmaydi — jimgina bugunga tushib qolmasin
+    if (saleDay) { toast(d.sales.saleDay.noPark, 'error'); return; }
     setParkBusy(true);
     try {
       const r = await parkCartAction({
@@ -621,7 +630,7 @@ export default function PosScreen({
     } catch {
       toast(d.sales.rules.parkFailed, 'error');
     } finally { setParkBusy(false); }
-  }, [rows, parkBusy, pending, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller, payTotal, resetSale, k.parkedSaved, d.sales.rules.parkFailed]);
+  }, [rows, parkBusy, pending, wholesale, discountKind, discountValue, customerName, customerPhone, note, seller, saleDay, payTotal, resetSale, k.parkedSaved, d.sales.rules.parkFailed, d.sales.saleDay.noPark]);
 
   /** Tiklash: joriy savatcha bo'sh — shu chekka, aks holda yangi chekka (cheklar to'lsa — xato) */
   const restoreParked = useCallback(async (id: string) => {
@@ -678,9 +687,10 @@ export default function PosScreen({
       customerName: customerName.trim() || undefined,
       customerPhone: customerPhone.trim() || undefined,
       note: note.trim() || undefined,
+      saleDay: saleDay || undefined,
     };
     try { sessionStorage.setItem(POS_HANDOFF_KEY, JSON.stringify(h)); } catch { /* xotira yo'q — forma bo'sh ochiladi */ }
-  }, [rows, total, customerName, customerPhone, note]);
+  }, [rows, total, customerName, customerPhone, note, saleDay]);
 
   const openPanel = useCallback((p: Exclude<Panel, null>) => {
     setPanel(p);
@@ -857,6 +867,7 @@ export default function PosScreen({
           <div className="pos-cart-title">
             <h1>{k.cart} <span>({rows.length})</span></h1>
             <small>
+              {saleDay ? `${d.sales.saleDay.label}: ${saleDay.split('-').reverse().join('.')} · ` : ''}
               {customerName.trim() ? `${customerName.trim()}${customerPhone ? ` · ${customerPhone}` : ''}` : shopName}
               {seller ? ` · ${rk.seller}: ${sellerName.get(seller) ?? seller}` : ''}
             </small>
@@ -873,6 +884,11 @@ export default function PosScreen({
             {sellers.length > 1 && (
               <button type="button" className={`pos-ib${seller ? ' is-set' : ''}`} aria-pressed={panel === 'seller'} onClick={() => (panel === 'seller' ? setPanel(null) : openPanel('seller'))} title={`${rk.seller} (S)`} aria-label={rk.seller}>
                 <Icon name="users" size={18} />
+              </button>
+            )}
+            {canBackdate && (
+              <button type="button" className={`pos-ib${saleDay ? ' is-set' : ''}`} aria-pressed={panel === 'day'} onClick={() => setPanel(panel === 'day' ? null : 'day')} title={d.sales.saleDay.label} aria-label={d.sales.saleDay.label}>
+                <Icon name="history" size={18} />
               </button>
             )}
             <button type="button" className="pos-ib" onClick={() => void parkCart()} disabled={!cart.length || parkBusy || pending} title={`${k.park} (P)`} aria-label={k.park}>
@@ -921,7 +937,7 @@ export default function PosScreen({
         </div>
 
         {panel && (
-          <div className="pos-pop" role="region" aria-label={{ customer: k.customer, discount: k.discount, more: k.more, seller: rk.seller, parked: k.parked, keys: rk.keysShow, promo: lk.promoCode }[panel]}>
+          <div className="pos-pop" role="region" aria-label={{ customer: k.customer, discount: k.discount, more: k.more, seller: rk.seller, day: d.sales.saleDay.label, parked: k.parked, keys: rk.keysShow, promo: lk.promoCode }[panel]}>
             {panel === 'seller' && (
               <>
                 <label className="pos-label" htmlFor="pos-seller">{rk.seller} {kbd('S')}</label>
@@ -932,6 +948,7 @@ export default function PosScreen({
                 <p className="pos-muted pos-small">{rk.sellerHint}</p>
               </>
             )}
+            {panel === 'day' && canBackdate && <SaleDayField id="pos-sale-day" value={saleDay} onChange={setSaleDay} />}
             {panel === 'parked' && (
               <>
                 <span className="pos-label">{k.parked} {kbd('R')}</span>

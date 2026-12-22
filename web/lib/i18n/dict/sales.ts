@@ -735,6 +735,17 @@ export const uz = {
     checksLocal: "Ochiq cheklar faqat shu qurilmada saqlanadi, mahsulot band qilinmaydi.",
   },
 
+  /** Sotuvni o'tgan kun bilan kiritish — telefon do'kon egasi (lib/sales/saleDay) */
+  saleDay: {
+    label: 'Sotuv sanasi',
+    todayHint: "Eski sotuvni kiritsangiz, o'sha kunni tanlang.",
+    pastHint: "Sotuv va to'lov {date} kuniga yoziladi.",
+    denied: "O'tgan kun bilan sotuvni faqat do'kon egasi kirita oladi.",
+    bad: "Sotuv sanasi noto'g'ri.",
+    future: "Sotuv sanasi kelajakda bo'lishi mumkin emas.",
+    noPark: "O'tgan kun tanlangan sotuv kechiktirilmaydi. Yakunlang yoki sanani bugunga qaytaring.",
+  },
+
   /** Sotuv qoidalari (Sozlamalar → Sotuv; lib/sales/saleRules) va kassaning yangi imkoniyatlari */
   rules: {
     belowCost: "«{name}» tannarxidan arzon sotilmaydi (do'kon sozlamasi).",
@@ -2161,6 +2172,16 @@ export const ru: typeof uz = {
     payMore: 'Все способы оплаты',
     outOfStock: 'Нет в наличии',
     checksLocal: 'Открытые чеки хранятся только на этом устройстве, товар не резервируется.',
+  },
+
+  saleDay: {
+    label: 'Дата продажи',
+    todayHint: 'Если вносите старую продажу, выберите тот день.',
+    pastHint: 'Продажа и оплата запишутся на {date}.',
+    denied: 'Продажу прошлым днём может внести только владелец магазина.',
+    bad: 'Неверная дата продажи.',
+    future: 'Дата продажи не может быть в будущем.',
+    noPark: 'Продажу с прошлой датой нельзя отложить. Завершите её или верните сегодняшнюю дату.',
   },
 
   rules: {

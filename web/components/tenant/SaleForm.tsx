@@ -17,6 +17,8 @@ import ImageUploadField from '@/components/ui/ImageUploadField';
 import PriceInput from '@/components/ui/PriceInput';
 import SelectAdd from '@/components/ui/SelectAdd';
 import CustomerPicker, { EMPTY_CUSTOMER, type PickedCustomer } from '@/components/tenant/CustomerPicker';
+import SaleDayField from '@/components/tenant/SaleDayField';
+import { SALE_DAY_MIN } from '@/lib/sales/saleDay';
 import { quickCreditBankAction } from '@/app/actions/finance';
 import Icon from '@/components/icons/Icon';
 import { PQ294_MAX_MONTHS } from '@/lib/pq294';
@@ -131,9 +133,11 @@ interface Props {
   preselectPayment?: string;
   /** «Yangi mijoz» formasidan qaytilganda (?customer=) — shu mijoz tanlangan holda */
   preselectCustomer?: PickedCustomer;
+  /** O'tgan kun bilan kiritish (telefon do'kon egasi — lib/sales/saleDay) */
+  canBackdate?: boolean;
 }
 
-export default function SaleForm({ isPhoneShop, products, mediaEnabled, features, creditBanks, canAddBank, preselectId, preselectPayment, preselectCustomer }: Props) {
+export default function SaleForm({ isPhoneShop, products, mediaEnabled, features, creditBanks, canAddBank, preselectId, preselectPayment, preselectCustomer, canBackdate }: Props) {
   const [state, formAction, isPending] = useActionState(createSaleAction, null);
   useToastOnState(state);
   const d = useDict();
@@ -176,6 +180,15 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
     setNow(n);
     setFirstPay((v) => v || isoDay(addMonthsClamped(n, 1)));
   }, []);
+  // Sotuv sanasi: bo'sh — bugun; o'tgan kun — muddatlar (nasiya, qarz) ham shu kundan hisoblanadi (server bilan bir xil)
+  const [saleDay, setSaleDay] = useState('');
+  const pastDay = (v: string) => (now && v >= SALE_DAY_MIN && v < isoDay(now) ? parseIsoDay(v) : null);
+  const base = pastDay(saleDay) ?? now;
+  function changeSaleDay(v: string) {
+    setSaleDay(v);
+    const from = pastDay(v) ?? now;
+    if (from) setFirstPay(isoDay(addMonthsClamped(from, 1)));
+  }
 
   // Kassadan (POS) «Nasiya / bank krediti» orqali kelinsa — savatcha va mijoz shu yerga o'tadi (IMEI qayta so'ralmaydi)
   useEffect(() => {
@@ -199,6 +212,11 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
     setTotalAmount(String(h.total && h.total > 0 ? h.total : cartTotal(next)));
     if (h.customerName || h.customerPhone) setCustomer({ id: '', name: h.customerName ?? '', phone: h.customerPhone ?? '' });
     if (h.note) setNotes(h.note);
+    if (canBackdate && h.saleDay) {
+      setSaleDay(h.saleDay);
+      const from = parseIsoDay(h.saleDay);
+      if (from) setFirstPay(isoDay(addMonthsClamped(from, 1)));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- faqat birinchi ochilishda
   }, []);
 
@@ -349,7 +367,7 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
   const firstPayAt = parseIsoDay(firstPay);
   const payDayN = firstPayAt?.getDate();
   // Jadval boshi: birinchi to'lov − 1 oy (server bilan bir xil — lib/sales/terms)
-  const schedStart = firstPayAt ? addMonthsClamped(firstPayAt, -1) : now;
+  const schedStart = firstPayAt ? addMonthsClamped(firstPayAt, -1) : base;
   const overpaid = paymentType !== 'cash' && paid > total && total > 0;
   const fieldsOff = isPending || !hasItems;
 
@@ -364,7 +382,7 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
   const bankInstallment = withNasiya && !bankDebtMode;
   const debtDaysN = Math.floor(Number(debtDays) || 0);
   const debtDaysBad = bankDebtMode && (debtDaysN < 1 || debtDaysN > MAX_BANK_DEBT_DAYS);
-  const bankDue = bankDebtMode && now && !debtDaysBad ? addDays(now, debtDaysN) : null;
+  const bankDue = bankDebtMode && base && !debtDaysBad ? addDays(base, debtDaysN) : null;
   const termPresets = TERM_PRESETS.filter((p) => canNasiya || p.unit === 'days');
   const nasiyaMonthly = bankInstallment && monthsN > 0 ? Math.floor(nasiyaN / monthsN) : 0;
   const nasiyaLastMonth = bankInstallment && monthsN > 0 ? nasiyaN - nasiyaMonthly * (monthsN - 1) : 0;
@@ -671,6 +689,7 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
           <section className="sl-card" aria-labelledby="sl-step2">
             <div className="sl-card-head"><h2 id="sl-step2"><span className="sl-step">2</span>{d.common.payment}</h2></div>
             <div className="sl-fields">
+              {canBackdate && <SaleDayField id="saleDay" name="saleDay" value={saleDay} onChange={changeSaleDay} disabled={isPending} />}
               <fieldset className="sl-payseg">
                 <legend>{d.sales.paymentType}</legend>
                 {paymentTypes.map((t) => (
@@ -908,10 +927,10 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                         name="firstPayAt"
                         type="date"
                         value={firstPay}
-                        min={now ? isoDay(now) : undefined}
-                        max={now ? isoDay(addMonthsClamped(now, FIRST_PAY_MAX_MONTHS)) : undefined}
+                        min={base ? isoDay(base) : undefined}
+                        max={base ? isoDay(addMonthsClamped(base, FIRST_PAY_MAX_MONTHS)) : undefined}
                         onChange={(e) => setFirstPay(e.target.value)}
-                        disabled={fieldsOff || !now}
+                        disabled={fieldsOff || !base}
                         required
                       />
                       {payDayN && <input type="hidden" name="payDay" value={payDayN} />}
@@ -928,10 +947,10 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                     name="firstPayAt"
                     type="date"
                     value={firstPay}
-                    min={now ? isoDay(now) : undefined}
-                    max={now ? isoDay(addMonthsClamped(now, FIRST_PAY_MAX_MONTHS)) : undefined}
+                    min={base ? isoDay(base) : undefined}
+                    max={base ? isoDay(addMonthsClamped(base, FIRST_PAY_MAX_MONTHS)) : undefined}
                     onChange={(e) => setFirstPay(e.target.value)}
-                    disabled={fieldsOff || !now}
+                    disabled={fieldsOff || !base}
                     required
                   />
                   {payDayN && <input type="hidden" name="payDay" value={payDayN} />}
@@ -947,7 +966,7 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                   {/* Tez tanlov — brauzer sana oynasi (ko'pincha ruscha) ikkilamchi bo'lib qoladi */}
                   <div className="sl-due-quick" role="group" aria-label={k.quickDueAria}>
                     {DUE_PRESETS.map((p) => {
-                      const v = now ? isoDay('days' in p ? addDays(now, p.days) : addMonthsClamped(now, p.months)) : '';
+                      const v = base ? isoDay('days' in p ? addDays(base, p.days) : addMonthsClamped(base, p.months)) : '';
                       return (
                         <button
                           key={p.key}
@@ -955,7 +974,7 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                           className="sl-quick"
                           aria-pressed={!!v && dueDate === v}
                           onClick={() => setDueDate(v)}
-                          disabled={fieldsOff || !now}
+                          disabled={fieldsOff || !base}
                         >
                           {d.sales.duePresets[p.key]}
                         </button>

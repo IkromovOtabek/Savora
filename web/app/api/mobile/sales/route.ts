@@ -5,7 +5,9 @@ import { mobilePermissionDenied, userCan } from '@/lib/permissionGuard';
 import { permissionDeniedError } from '@/lib/permissions';
 import { getTenantModels } from '@/lib/tenantDb';
 import { branchFilter } from '@/lib/branchScope';
+import { getMasterModels } from '@/lib/masterDb';
 import { getMobileFeatures } from '@/lib/mobileOrg';
+import { canBackdateSale, resolveSaleDay, saleDayErrorText } from '@/lib/sales/saleDay';
 import { parseQty } from '@/lib/qty';
 import { splitSale } from '@/lib/saleSplit';
 import { parseIntegerSum } from '@/lib/security';
@@ -168,6 +170,8 @@ export async function POST(req: Request) {
      * aks holda 409 { code: 'priceChanged', total }. Qatorlarda `items[].price` — qo'lda birlik narxi. Yo'q — eski hisob.
      */
     pricing?: unknown;
+    /** O'tgan kun bilan kiritish (YYYY-MM-DD) — faqat telefon do'kon egasi (me.canBackdateSale); yo'q — hozir */
+    saleDay?: unknown;
   };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Noto\'g\'ri so\'rov.' }, { status: 400 }); }
 
@@ -175,6 +179,16 @@ export async function POST(req: Request) {
   if (clientSaleId !== undefined && !isClientSaleId(clientSaleId)) {
     return NextResponse.json({ error: 'Sotuv kaliti noto\'g\'ri.' }, { status: 400 });
   }
+
+  // O'tgan kun bilan kiritish — do'kon turi faqat sana yuborilganda o'qiladi
+  let canBackdate = false;
+  if (body.saleDay && user.role === 'admin') {
+    const { Organization } = await getMasterModels();
+    const org = await Organization.findById(user.organizationId, { businessType: 1 }).lean();
+    canBackdate = !!org && canBackdateSale(user, org);
+  }
+  const day = resolveSaleDay(body.saleDay, canBackdate);
+  if (!day.ok) return NextResponse.json({ error: saleDayErrorText(day.error, getDictionary(mobileLocale(req))) }, { status: day.error === 'denied' ? 403 : 400 });
 
   const productId = String(body.productId || '');
   const requestedType = (PAYMENT_TYPES.includes(body.paymentType as PaymentType) ? body.paymentType : 'cash') as PaymentType;
@@ -295,7 +309,7 @@ export async function POST(req: Request) {
     paymentType: requestedType, total: totalAmount, paid: paidAmountRaw, lineCount: lines.length,
     months: installmentMonthsRaw, payDay: body.payDay, dueDate: dueParsed && !Number.isNaN(dueParsed.getTime()) ? dueParsed : undefined,
     bankParts: body.bankParts, bankName, nasiyaAmount: nasiyaParsed, bankTermUnit: body.bankTermUnit,
-    debtDays: Number(body.debtDays), features,
+    debtDays: Number(body.debtDays), features, now: day.at,
   }, async (names) => (await CreditBank.countDocuments({ name: { $in: names }, active: true })) === names.length);
   if (!t.ok) {
     const status = t.error.code === 'nasiyaDisabled' || t.error.code === 'creditKassaDisabled' ? 403 : 400;
@@ -340,7 +354,7 @@ export async function POST(req: Request) {
         bonusRedeemed: pl[i].bonus || undefined, allowBelowCost: pl[i].allowBelowCost || undefined,
       } : {}),
     })),
-    terms: t.terms, customer: cust.customer, checkoutId, clientSaleId: clientSaleId as string | undefined, notes, rules,
+    terms: t.terms, customer: cust.customer, checkoutId, clientSaleId: clientSaleId as string | undefined, notes, rules, at: day.at,
   });
   if (!written.ok) {
     if (release) await release();
@@ -360,7 +374,7 @@ export async function POST(req: Request) {
       logError('mobile bonus redeem ledger failed', err, { dbName: user.dbName, checkoutId });
     }
   }
-  await afterSales(user, written.sales, { terms: t.terms, methods: [payMethod], source: 'mobile', checkoutId });
+  await afterSales(user, written.sales, { terms: t.terms, methods: [payMethod], source: 'mobile', checkoutId, at: day.at });
 
   return NextResponse.json({
     id: sale.saleId, saleNo: sale.saleNo, totalAmount, remainingAmount: written.sales.reduce((a, x) => a + x.remaining, 0),

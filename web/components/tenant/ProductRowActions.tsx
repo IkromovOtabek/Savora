@@ -7,6 +7,7 @@ import { quickMarkSoldAction } from '@/app/actions/products';
 import { transferProductAction } from '@/app/actions/transfer';
 import { toast } from '@/lib/toast';
 import Icon from '@/components/icons/Icon';
+import SaleDayField from '@/components/tenant/SaleDayField';
 import ReviewModal from '@/components/tenant/ReviewModal';
 import PriceInput from '@/components/ui/PriceInput';
 import CustomerPicker, { EMPTY_CUSTOMER, type PickedCustomer } from '@/components/tenant/CustomerPicker';
@@ -33,6 +34,8 @@ interface Props {
   canCredit?: boolean;
   /** Huquqlar: sotish ("sale.create") va filialga berish ("transfer.create") */
   canSell?: boolean;
+  /** O'tgan kun bilan kiritish (telefon do'kon egasi — lib/sales/saleDay) */
+  canBackdate?: boolean;
   canTransfer?: boolean;
   /** Sotishda narxni o'zgartirish ("sale.editPrice") va arzonlatish ("sale.discount") — server ham tekshiradi */
   canEditPrice?: boolean;
@@ -47,7 +50,7 @@ type View = 'menu' | 'sellType' | 'sellQty' | 'branches' | 'branchQty';
 
 export default function ProductRowActions({
   productId, productName, status, branches, currentBranchId, trackQuantity = false, available = 1, unit = null, salePrice = 0, canInstallment = false, canCredit = false,
-  canSell = true, canTransfer = true, canEditPrice = false, canDiscount = false, purchasePrice = 0, variant = 'row',
+  canSell = true, canBackdate = false, canTransfer = true, canEditPrice = false, canDiscount = false, purchasePrice = 0, variant = 'row',
 }: Props) {
   const d = useDict();
   const t = d.stock.rowActions;
@@ -62,6 +65,7 @@ export default function ProductRowActions({
   const [branch, setBranch] = useState<{ id: string; name: string } | null>(null);
   // Mijoz — har qanday to'lov turida majburiy (naqd ham); nasiya/kredit — sotuv formasida
   const [customer, setCustomer] = useState<PickedCustomer>(EMPTY_CUSTOMER);
+  const [saleDay, setSaleDay] = useState('');
   const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; maxHeight: number } | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -93,6 +97,7 @@ export default function ProductRowActions({
     setPrice('');
     setBranch(null);
     setCustomer(EMPTY_CUSTOMER);
+    setSaleDay('');
   }
 
   useEffect(() => {
@@ -167,6 +172,7 @@ export default function ProductRowActions({
       customerId: customer.id,
       customerName: customer.name.trim(),
       customerPhone: customer.phone.trim(),
+      ...(saleDay ? { saleDay } : {}),
     };
     // Narx faqat o'zgargan (yoki mahsulotda narx yo'q) bo'lsa yuboriladi
     if (price.trim() && (needPrice || Number(price) !== salePrice)) extra.salePrice = price.trim();
@@ -280,6 +286,7 @@ export default function ProductRowActions({
                   confirmBlocked={!customerOk}
                 >
                   <CustomerPicker value={customer} onChange={setCustomer} disabled={busy} compact />
+                  {canBackdate && <SaleDayField id={`sale-day-${productId}`} value={saleDay} onChange={setSaleDay} disabled={busy} />}
                 </QtyStep>
               )}
 

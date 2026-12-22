@@ -57,7 +57,8 @@ export async function reserveStock(
     allowNegative?: boolean;
   } = {}
 ): Promise<(IProduct & { _id: Types.ObjectId }) | null> {
-  const now = new Date();
+  // Sotuv vaqti: o'tgan kun bilan kiritilgan / oflayn sotuvda — tarixdagi vaqt
+  const now = opts.history?.at ?? new Date();
   const push = opts.history ? { $push: { history: opts.history } } : {};
   qty = roundQty(qty);
   if (!(qty > 0)) return null;

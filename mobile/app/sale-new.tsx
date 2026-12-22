@@ -18,6 +18,8 @@ import { useDict, tr } from '@/lib/i18n';
 import { CustomerPicker, EMPTY_CUSTOMER, type PickedCustomer } from '@/components/CustomerPicker';
 import { fmtQty, isFractionalUnit, parseQty, priceTimesQty, qtyWithUnit } from '@/lib/qty';
 import { roundTotal, saleRulesOf } from '@/lib/saleRules';
+import { fromDayKey, toDayKey, type DayKey } from '@/lib/homePeriod';
+import { DayFilter } from '@/components/DayFlow';
 import {
   Screen, NavBar, LargeTitle, SearchField, Group, Cell, AmountColumn, Pill, Button, IconButton, SegmentedControl,
   Field, Chips, Stepper, Loading, EmptyState, ErrorState, InlineError,
@@ -119,6 +121,10 @@ export default function SaleNew() {
   // Mijoz — har qanday to'lov turida majburiy (naqd ham, web bilan bir xil); F.I.O katagida mavjud mijozlardan tanlanadi
   const [customer, setCustomer] = useState<PickedCustomer>(EMPTY_CUSTOMER);
   const [notes, setNotes] = useState('');
+  // Sotuv sanasi (telefon do'kon egasi): null — bugun; o'tgan kun — sotuv, to'lov va muddatlar shu kundan (server hisoblaydi)
+  const canBackdate = !!me?.canBackdateSale;
+  const [saleDay, setSaleDay] = useState<DayKey | null>(null);
+  const pastDay = canBackdate && saleDay && saleDay < toDayKey(new Date()) ? saleDay : null;
   // Server narxlash: promokod (qo'llanganda), bonus summasi, oxirgi narx javobi
   const [promoInput, setPromoInput] = useState('');
   const [promoCode, setPromoCode] = useState('');
@@ -278,7 +284,7 @@ export default function SaleNew() {
   const unallocated = bankRest - bankTotal;
   const bankList = banks.data?.banks ?? [];
   const partDue = partDebt && debtDaysN >= 1 && debtDaysN <= MAX_BANK_DEBT_DAYS
-    ? new Date(Date.now() + debtDaysN * 86_400_000) : null;
+    ? new Date((pastDay ? fromDayKey(pastDay).getTime() : Date.now()) + debtDaysN * 86_400_000) : null;
 
   const errors = {
     qty: fractional && (fracQty === null || (!allowNeg && fracQty > (picked?.available ?? 0))) ? d.saleNew.errQty : null,
@@ -404,6 +410,7 @@ export default function SaleNew() {
       customerPhone: customer.id ? customer.phone : uzPhoneE164(customer.phone),
       ...(cartItems ? {} : { saleQty: picked.trackQuantity ? saleQty ?? undefined : undefined }),
       notes: notes.trim() || undefined,
+      saleDay: pastDay ?? undefined,
       payMethod: paidN > 0 ? method : undefined,
     };
     const offlineQty = picked.trackQuantity ? saleQty ?? 1 : 1;
@@ -419,6 +426,8 @@ export default function SaleNew() {
     const offlineRound = multi ? splitSigned(offlineWeights, roundingAdj) : [roundingAdj];
     /** Naqd sotuv telefondagi navbatga (o'sha kalit bilan — server uni ikki marta yozmaydi) */
     async function saveOffline() {
+      // Oflayn navbat sotuvni hozirgi vaqt bilan yozadi — tanlangan kun yo'qolmasin
+      if (pastDay) { Alert.alert(d.offline.bannerTitle, d.saleNew.saleDayOnline); return; }
       try {
         for (const [i, l] of offlineLines.entries()) {
           await pos.enqueue({
@@ -572,6 +581,14 @@ export default function SaleNew() {
       footer={<Button title={d.saleNew.finish} value={fmtMoney(totalN)} size="lg" full loading={busy} onPress={submit} />}
     >
       <LargeTitle title={d.saleNew.title} />
+
+      {canBackdate ? (
+        <View style={{ gap: 8 }}>
+          <Text style={[s.label, { color: c.ink3 }]}>{d.saleNew.saleDay}</Text>
+          <DayFilter day={pastDay ?? toDayKey(new Date())} onChange={(v) => setSaleDay(v === toDayKey(new Date()) ? null : v)} />
+          {pastDay ? <Text style={[s.hint, { color: c.warn }]}>{tr(d.saleNew.saleDayPast, { date: fmtDate(fromDayKey(pastDay)) })}</Text> : null}
+        </View>
+      ) : null}
 
       <Group>
         <Cell

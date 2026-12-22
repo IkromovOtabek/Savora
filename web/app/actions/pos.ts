@@ -18,6 +18,7 @@ import { tr } from '@/lib/i18n/fmt';
 import { MARKING_MAX_PER_LINE } from '@/lib/marking';
 import { getSaleRules } from '@/lib/shopSettings';
 import { resolveSeller } from '@/lib/sales/seller';
+import { canBackdateSale, resolveSaleDay, saleDayErrorText } from '@/lib/sales/saleDay';
 import { commitRedeem, posPricingErrorText, reservePricing, serverPriceCart } from '@/lib/sales/posPricing';
 import { logError } from '@/lib/logger';
 
@@ -61,6 +62,8 @@ export interface PosSaleInput {
   note?: string;
   /** Sotuvchi logini (kassirdan boshqa xodim sotgan bo'lsa); bo'sh — kassirning o'zi */
   seller?: string;
+  /** O'tgan kun bilan kiritish (YYYY-MM-DD) — faqat telefon do'kon egasi; bo'sh — hozir */
+  saleDay?: string;
   /**
    * full — to'liq to'lov (aralash bo'lishi mumkin); debt — qarzga (qisman to'lov bilan, qaytarish sanasi);
    * installment — qolgani nasiyaga (oyma-oy, `months`) — faqat bitta tovarli savatchada
@@ -104,6 +107,7 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
     bonus: zMoney(k.badPayment, { optional: true }),
     note: zText(300),
     seller: zText(60),
+    saleDay: zText(10),
     payment: z.object({
       mode: zOneOf(['full', 'debt', 'installment'] as const, k.badPayment),
       parts: z.array(z.object({
@@ -124,6 +128,9 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
   const isDebt = payment.mode !== 'full';
   const customerId = parsed.data.customerId;
   if (isDebt && !customerId && (!customerName || !customerPhone)) return { error: k.debtNeedsCustomer };
+
+  const day = resolveSaleDay(parsed.data.saleDay, canBackdateSale(user, org));
+  if (!day.ok) return { error: saleDayErrorText(day.error, d) };
 
   const rules = await getSaleRules(ShopSettings);
   // Sotuvchi: kassirdan boshqa faol xodim (filial kassiri — o'z filiali xodimlari va egasi)
@@ -178,7 +185,7 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
   // To'lov shartlari (nasiya oylari, PQ-294, muddat) — lib/sales/terms (web va mobil bilan bir qoida)
   const t = await resolveSaleTerms({
     paymentType: isInstall ? 'installment' : isDebt ? 'debt' : 'cash', total: grandTotal, paid: settled.paid, lineCount: prepared.length,
-    months: payment.months, dueDate: payment.dueDate, features, locale,
+    months: payment.months, dueDate: payment.dueDate, features, locale, now: day.at,
   }, async () => false);
   if (!t.ok) return { error: t.error.code === 'installmentOneItem' ? d.crm.money.restOneItem : saleTermsErrorText(t.error, d) };
 
@@ -200,7 +207,7 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
         bonusRedeemed: pl.bonus || undefined, allowBelowCost: pl.allowBelowCost || undefined,
       };
     }),
-    terms: t.terms, customer: cust.customer, checkoutId, notes: note, rules, seller,
+    terms: t.terms, customer: cust.customer, checkoutId, notes: note, rules, seller, at: day.at,
     productSet: { soldPaymentType: isDebt ? 'debt' : 'cash' },
     stockDetail: (l) => `${qtyLabel(l.qty, l.product.unit)} · ${l.total.toLocaleString('uz-UZ')} so'm`,
   });
@@ -221,7 +228,7 @@ export async function posSaleAction(input: PosSaleInput): Promise<State> {
     ? `qarz (${settled.paid.toLocaleString('uz-UZ')} to'landi)`
     : settled.parts.map((p) => `${p.method} ${p.amount.toLocaleString('uz-UZ')}`).join(' + ');
   await afterSales(user, results, {
-    terms: t.terms, methods: settled.parts.map((p) => p.method), source: 'pos', checkoutId,
+    terms: t.terms, methods: settled.parts.map((p) => p.method), source: 'pos', checkoutId, at: day.at,
     extra: `Kassa${wholesale ? ' (ulgurji)' : ''} · ${payLabel}${seller ? ` · sotuvchi ${seller}` : ''}`,
   });
 

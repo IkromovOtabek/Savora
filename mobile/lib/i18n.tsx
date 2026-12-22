@@ -526,6 +526,9 @@ const uz = {
     settingsHint: 'O\'lcham, maydonlar va avto-chop etish — web\'da: Sozlamalar → Barkod yorlig\'i.',
   },
   saleNew: {
+    saleDay: 'Sotuv sanasi',
+    saleDayPast: "Sotuv va to'lov {date} kuniga yoziladi.",
+    saleDayOnline: "O'tgan kun bilan sotuvni kiritish uchun internet kerak. Sotuv saqlanmadi.",
     /** Savat (bir nechta tovar) */
     addItem: 'Tovar qo\'shish',
     addItemSub: 'Savatga yana tovar tanlang',
@@ -2102,6 +2105,9 @@ const ru: Dict = {
     settingsHint: 'Размер, поля и автопечать — в веб-версии: Настройки → Этикетка (штрихкод).',
   },
   saleNew: {
+    saleDay: 'Дата продажи',
+    saleDayPast: 'Продажа и оплата запишутся на {date}.',
+    saleDayOnline: 'Чтобы внести продажу прошлым днём, нужен интернет. Продажа не сохранена.',
     addItem: 'Добавить товар',
     addItemSub: 'Выберите ещё товар в корзину',
     removeItem: 'Убрать',

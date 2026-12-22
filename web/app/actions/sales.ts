@@ -22,6 +22,7 @@ import { checkPermission, userCan } from '@/lib/permissionGuard';
 import { missingPriceRight, resolveSaleTerms, saleTermsErrorText } from '@/lib/sales/terms';
 import { addSalePayment, salePaymentErrorText } from '@/lib/sales/addPayment';
 import { cancelSale, returnSaleItems, saleUndoErrorText } from '@/lib/sales/undoSale';
+import { canBackdateSale, resolveSaleDay, saleDayErrorText } from '@/lib/sales/saleDay';
 import { afterSales, checkSaleMarking, loadSaleLines, resolveCustomerFor, saleCoreErrorText, writeSales } from '@/lib/sales/createSales';
 import { permissionDeniedError } from '@/lib/permissions';
 import { getI18n } from '@/lib/i18n/server';
@@ -168,8 +169,8 @@ export async function lookupProductByScan(code: string): Promise<ScannedProduct 
 export type QuickSaleLine = { productId: string; qty: number; salePrice?: number };
 
 /** Tez sotuv — bir nechta mahsulotni naqd sotish */
-export async function quickSaleBatchAction(items: QuickSaleLine[]): Promise<State> {
-  const { user, Product, Sale, ShopSettings, features } = await getTenantSession();
+export async function quickSaleBatchAction(items: QuickSaleLine[], saleDay?: string): Promise<State> {
+  const { user, org, Product, Sale, ShopSettings, features } = await getTenantSession();
   const { locale, d } = await getI18n();
   const m = d.sales.actions;
   if (!features.sales) return featureDisabledError('sales');
@@ -186,6 +187,9 @@ export async function quickSaleBatchAction(items: QuickSaleLine[]): Promise<Stat
   );
   if (!parsed.ok) return { error: parsed.error };
   const lines = parsed.data;
+  // O'tgan kun bilan kiritish — faqat telefon do'kon egasi (lib/sales/saleDay)
+  const day = resolveSaleDay(saleDay, canBackdateSale(user, org));
+  if (!day.ok) return { error: saleDayErrorText(day.error, d) };
 
   // Tovarlar (filial doirasi, omborda, miqdor) va narx — lib/sales/createSales (barcha sotuv yo'llari bilan bir yadro)
   const rules = await getSaleRules(ShopSettings);
@@ -213,13 +217,13 @@ export async function quickSaleBatchAction(items: QuickSaleLine[]): Promise<Stat
 
   const written = await writeSales({ Product, Sale }, user, {
     lines: priced.map((p, i) => ({ ...p, parts: [{ method: 'cash' as const, amount: p.total }], soldUnitPrice: p.unit, marking: marking.lines[i] })),
-    terms: t.terms, customer: null, rules,
+    terms: t.terms, customer: null, rules, at: day.at,
     productSet: { soldPaymentType: 'cash' },
     stockDetail: (l) => `${qtyLabel(l.qty, l.product.unit)} · ${l.total.toLocaleString('uz-UZ')} so'm`,
   });
   if (!written.ok) return { error: 'error' in written ? saleCoreErrorText(written.error, d) : m.sellFailed };
   const results = written.sales;
-  await afterSales(user, results, { terms: t.terms, methods: ['cash'], source: 'quick' });
+  await afterSales(user, results, { terms: t.terms, methods: ['cash'], source: 'quick', at: day.at });
 
   // Birliklar aralash bo'lsa (kg + dona) miqdorlarni qo'shib bo'lmaydi — unda qatorlar soni
   const soldCount = results.some((r) => isFractionalUnit(r.product.unit))
@@ -244,7 +248,7 @@ export async function searchSaleCustomersAction(q: string): Promise<SaleCustomer
 }
 
 export async function createSaleAction(_prev: State, formData: FormData): Promise<State> {
-  const { user, Product, Customer, Sale, CreditBank, ShopSettings, features } = await getTenantSession();
+  const { user, org, Product, Customer, Sale, CreditBank, ShopSettings, features } = await getTenantSession();
   const { locale, d } = await getI18n();
   const m = d.sales.actions;
   if (!features.sales) return featureDisabledError('sales');
@@ -268,6 +272,8 @@ export async function createSaleAction(_prev: State, formData: FormData): Promis
     payDay: zOptInt(m.badPayDay, 1, 31),
     // Nasiya: birinchi to'lov sanasi (kalendar, YYYY-MM-DD) — to'lov kuni va jadval boshi shundan
     firstPayAt: zText(10),
+    // O'tgan kun bilan kiritish (YYYY-MM-DD) — faqat telefon do'kon egasi
+    saleDay: zText(10),
     notes: zText(1000, tooLong),
     photoUrl: zText(500, m.badPhotoUrl),
     bankName: zText(120, tooLong),
@@ -282,6 +288,8 @@ export async function createSaleAction(_prev: State, formData: FormData): Promis
   }), formToObject(formData), d.common.invalidInput);
   if (!parsed.ok) return { error: parsed.error };
   const { customerName, customerPhone, totalAmount, notes, photoUrl, bankName } = parsed.data;
+  const day = resolveSaleDay(parsed.data.saleDay, canBackdateSale(user, org));
+  if (!day.ok) return { error: saleDayErrorText(day.error, d) };
   // Tovar qatorlari: yangi forma — items, eski (bitta tovar) — productId + saleQty
   let rawLines: unknown = [];
   if (parsed.data.items) {
@@ -343,7 +351,7 @@ export async function createSaleAction(_prev: State, formData: FormData): Promis
     paymentType: parsed.data.paymentType, total: totalAmount, paid: parsed.data.paidAmount, lineCount: lines.length,
     months: parsed.data.installmentMonths, payDay: parsed.data.payDay, firstPayAt: parsed.data.firstPayAt, dueDate: parsed.data.dueDate,
     bankParts: parsed.data.bankParts, bankName, nasiyaAmount: parsed.data.nasiyaAmount, bankTermUnit: parsed.data.bankTermUnit,
-    debtDays: parsed.data.debtDays, features, locale,
+    debtDays: parsed.data.debtDays, features, locale, now: day.at,
   }, async (names) => (await CreditBank.countDocuments({ name: { $in: names }, active: true })) === names.length);
   if (!t.ok) return { error: saleTermsErrorText(t.error, d) };
   const { paymentType, paid: paidAmount, bankParts, bankNasiya, months: installmentMonths, payDay, dueDate } = t.terms;
@@ -364,11 +372,11 @@ export async function createSaleAction(_prev: State, formData: FormData): Promis
   const checkoutId = multi ? newCheckoutId() : undefined;
   const written = await writeSales({ Product, Sale }, user, {
     lines: prepared.map((p, i) => ({ ...p, total: split[i].total, parts: [{ method: 'cash' as const, amount: split[i].paid }], bankParts: split[i].bankParts, marking: marking.lines[i] })),
-    terms: t.terms, customer: cust.customer, checkoutId, notes, photoUrl, rules,
+    terms: t.terms, customer: cust.customer, checkoutId, notes, photoUrl, rules, at: day.at,
   });
   if (!written.ok) return { error: 'error' in written ? saleCoreErrorText(written.error, d) : m.saleFailed };
   const results = written.sales;
-  await afterSales(user, results, { terms: t.terms, methods: ['cash'], source: 'web', checkoutId });
+  await afterSales(user, results, { terms: t.terms, methods: ['cash'], source: 'web', checkoutId, at: day.at });
 
   const saleNos = results.map((r) => r.saleNo).sort();
   const noLabel = saleNos.length > 1 ? `${saleNos[0]} – ${saleNos[saleNos.length - 1]}` : saleNos[0];

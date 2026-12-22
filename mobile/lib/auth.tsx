@@ -69,6 +69,8 @@ export interface MeResponse {
     forbidBelowCost: boolean;
     allowNegativeStock: boolean;
   };
+  /** Sotuvni o'tgan kun bilan kiritish — telefon do'kon egasi (server: web/lib/sales/saleDay.ts). Eski serverda yo'q */
+  canBackdateSale?: boolean;
 }
 
 /** Standart atamalar — me hali yuklanmagan bo'lsa. */

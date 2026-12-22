@@ -8,6 +8,7 @@ import { termsFor, orgProductFields, orderedUnits, BUSINESS_TYPES } from '@/lib/
 import { getTenantModels } from '@/lib/tenantDb';
 import { ensureMainBranchId } from '@/lib/mainBranch';
 import { getSaleRules } from '@/lib/shopSettings';
+import { canBackdateSale } from '@/lib/sales/saleDay';
 import { DEFAULT_SALE_RULES, type SaleRules } from '@/lib/sales/saleRules';
 
 export async function GET(req: Request) {
@@ -52,6 +53,8 @@ export async function GET(req: Request) {
     stockBranch,
     // Do'kon sotuv qoidalari (lib/sales/saleRules): yaxlitlash, narxni o'zgartirish, tannarx taqiqi, minus qoldiq
     saleRules,
+    // Sotuvni o'tgan kun bilan kiritish — telefon do'kon egasi (lib/sales/saleDay)
+    canBackdateSale: canBackdateSale(user, org),
     features: resolveOrgFeatures(org),
     // Xodim huquqlari (lib/permissions.ts) — ilova tugmalarni yashirishi uchun
     permissions: [...(await loadUserPermissions(user))],

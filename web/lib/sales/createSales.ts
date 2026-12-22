@@ -245,7 +245,7 @@ export async function writeSales(
     stockDetail?: (line: SaleLineWrite) => string;
     /** Tovarga qo'shimcha belgi (POS: soldPaymentType) */
     productSet?: Record<string, unknown>;
-    /** Sotuv vaqti (oflayn sotuv — qurilmadagi vaqt); to'lov ham shu vaqtda */
+    /** Sotuv vaqti (oflayn — qurilmadagi vaqt, egasi tanlagan o'tgan kun — lib/sales/saleDay); to'lov ham shu vaqtda */
     at?: Date;
     /** Sotuv yozuviga qo'shimcha maydonlar (oflayn: offline, syncedAt) */
     saleExtra?: Record<string, unknown>;
@@ -370,7 +370,11 @@ export async function writeSales(
 export async function afterSales(
   user: SessionUser,
   sales: readonly WrittenSale[],
-  info: { terms: SaleTerms; methods: string[]; source: 'web' | 'pos' | 'mobile' | 'quick' | 'mark' | 'offline'; checkoutId?: string; extra?: string },
+  info: {
+    terms: SaleTerms; methods: string[]; source: 'web' | 'pos' | 'mobile' | 'quick' | 'mark' | 'offline'; checkoutId?: string; extra?: string;
+    /** O'tgan kun bilan kiritilgan sotuv vaqti (lib/sales/saleDay) — auditda ko'rinadi */
+    at?: Date;
+  },
 ): Promise<void> {
   const { terms, source } = info;
   const total = sales.reduce((s, r) => s + r.total, 0);
@@ -383,13 +387,15 @@ export async function afterSales(
         + `${sales.length > 1 ? ` · xarid ${sales.length} ta tovar` : ''}${r.discount ? ` · chegirma ${r.discount.toLocaleString('uz-UZ')}` : ''}`
         + `${r.roundingAdjustment ? ` · yaxlitlash ${r.roundingAdjustment > 0 ? '+' : ''}${r.roundingAdjustment.toLocaleString('uz-UZ')}` : ''}`
         + `${r.promoDiscount ? ` · aksiya ${r.promoDiscount.toLocaleString('uz-UZ')}` : ''}${r.bonusRedeemed ? ` · bonus ${r.bonusRedeemed.toLocaleString('uz-UZ')}` : ''}`
-        + `${r.ruleFlags?.includes('belowCost') ? ' · TANNARXDAN ARZON' : ''}${info.extra ? ` · ${info.extra}` : ''} [${source}]`,
+        + `${r.ruleFlags?.includes('belowCost') ? ' · TANNARXDAN ARZON' : ''}${info.extra ? ` · ${info.extra}` : ''}`
+        + `${info.at ? ` · O'TGAN KUN: ${localDateKey(info.at).split('-').reverse().join('.')}` : ''} [${source}]`,
       meta: {
         saleQty: r.qty, totalAmount: r.total, paymentType: terms.paymentType, methods: info.methods, source,
         ...(r.roundingAdjustment ? { roundingAdjustment: r.roundingAdjustment } : {}),
         ...(r.promoDiscount ? { promoDiscount: r.promoDiscount } : {}),
         ...(r.bonusRedeemed ? { bonusRedeemed: r.bonusRedeemed } : {}),
         ...(r.ruleFlags ? { ruleFlags: r.ruleFlags } : {}),
+        ...(info.at ? { soldAt: info.at } : {}),
         ...(r.bankParts ? { bankParts: r.bankParts } : {}), ...(info.checkoutId ? { checkoutId: info.checkoutId } : {}),
       },
     });
