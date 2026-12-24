@@ -2,7 +2,7 @@ import { createHash } from 'crypto';
 import type { getTenantModels } from '../tenantDb';
 import type { SessionUser } from '../session';
 import { branchAggMatch, branchFilter } from '../branchScope';
-import { computeInstallmentPlan } from '../installment';
+import { computeInstallmentPlan, installmentMonthsEq, normInstallmentUnit } from '../installment';
 import { dayBoundaries } from '../weekBuckets';
 import type { AiSnapshot } from './types';
 
@@ -73,6 +73,7 @@ type SaleForNasiya = {
   paidAmount: number;
   installmentMonths?: number;
   downPayment?: number;
+  installmentUnit?: 'day' | 'week';
   payDay?: number;
   installmentAmounts?: number[];
   payments?: { amount: number; paidAt: Date; note?: string }[];
@@ -96,7 +97,7 @@ export function nasiyaPortfolio(sales: SaleForNasiya[], now: Date = new Date()) 
     totalRemaining += s.remainingAmount;
     if (s.paymentType === 'installment') {
       installmentCount += 1;
-      maxMonths = Math.max(maxMonths, s.installmentMonths ?? 0);
+      maxMonths = Math.max(maxMonths, installmentMonthsEq(s.installmentMonths ?? 0, normInstallmentUnit(s.installmentUnit)));
       const plan = computeInstallmentPlan(s as Parameters<typeof computeInstallmentPlan>[0], now);
       if (!plan) continue;
       const unpaid = plan.schedule.filter((m) => !m.paid);
@@ -214,7 +215,7 @@ export async function buildSnapshot(
     }),
     // Faqat hisob uchun maydonlar — mijoz ma'lumoti so'ralmaydi
     Sale.find({ ...scope, status: 'partial', remainingAmount: { $gt: 0 } })
-      .select('paymentType remainingAmount totalAmount paidAmount installmentMonths downPayment installmentStartAt payDay installmentAmounts bankParts payments.amount payments.paidAt payments.note createdAt dueDate')
+      .select('paymentType remainingAmount totalAmount paidAmount installmentMonths downPayment installmentStartAt installmentUnit payDay installmentAmounts bankParts payments.amount payments.paidAt payments.note createdAt dueDate')
       .limit(5000)
       .lean<SaleForNasiya[]>(),
     Branch.find(user.role === 'user' && user.branchId ? { _id: user.branchId } : { active: true })

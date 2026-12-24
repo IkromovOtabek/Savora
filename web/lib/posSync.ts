@@ -132,7 +132,7 @@ export async function applyOfflineSale(
   }
 
   // Ombordan ayirish + sotuv yozuvi — sotuv yadrosi (lib/sales/createSales), sotuv vaqti — qurilmadagi vaqt
-  const terms: SaleTerms = { paymentType: 'cash', paid: item.totalAmount, bankSplit: false, bankDebt: false, bankNasiya: false };
+  const terms: SaleTerms = { paymentType: 'cash', paid: item.totalAmount, bankSplit: false, bankDebt: false, bankNasiya: false, unit: 'month' };
   const written = await writeSales({ Product, Sale }, user as SessionUser, {
     lines: [{ product, qty, listTotal, total: item.totalAmount, parts: [{ method: 'cash', amount: item.totalAmount }], roundingAdjustment: roundingAdj || undefined }],
     terms, customer, clientSaleId: item.clientSaleId, notes: item.notes, at: soldAt,

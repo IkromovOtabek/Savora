@@ -13,8 +13,11 @@ import { useTheme } from '@/lib/theme';
 import { fmtMoney, digits, grouped, startOfToday, payMethodLabel, PAY_METHODS, type PayMethod } from '@/lib/format';
 import { uzPhoneE164 } from '@/lib/phone';
 import { useDict, tr } from '@/lib/i18n';
+import { dayToDmy, dmyToIso, maskDmy } from '@/lib/dmy';
+import { fromDayKey, toDayKey, type DayKey } from '@/lib/homePeriod';
+import { INSTALLMENT_DEFAULT, INSTALLMENT_MAX, INSTALLMENT_UNITS, addInstallmentUnits, type InstallmentUnit } from '@/lib/installment';
 import { CustomerPicker, EMPTY_CUSTOMER, type PickedCustomer } from '@/components/CustomerPicker';
-import { Screen, NavBar, LargeTitle, Field, Chips, Button, Loading, ErrorState, EmptyState, SearchField, Group, Cell, AmountColumn } from '@/components/ui';
+import { Screen, NavBar, LargeTitle, Field, Chips, Button, Loading, ErrorState, EmptyState, SearchField, SegmentedControl, Group, Cell, AmountColumn } from '@/components/ui';
 
 /** GET /api/mobile/sales/[id] — tahrirlash uchun kerakli maydonlar */
 interface Sale {
@@ -25,29 +28,18 @@ interface Sale {
   // Server 94e8b1b+ (eski serverda yo'q — almashtirish/muddat bloklari ko'rinmaydi)
   qty?: number; unit?: string | null; productId?: string | null; branchId?: string; swapBlocked?: boolean;
   bank?: number; down?: number; installmentMonths?: number | null; payDay?: number | null;
+  // Kunlik / haftalik nasiya (eski serverda yo'q — faqat oylik tahrirlanadi)
+  installmentUnit?: InstallmentUnit; firstPay?: string | null; saleDay?: DayKey;
 }
 
 type DuePreset = '7' | '14' | '30' | 'none';
 const DAY = 24 * 60 * 60 * 1000;
 
-/** "05.11.2026" → "2026-11-05"; noto'g'ri — null */
-function dmyToIso(v: string): string | null {
-  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(v.trim());
-  if (!m) return null;
-  const [dd, mm, yyyy] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const dt = new Date(Date.UTC(yyyy, mm - 1, dd));
-  return dt.getUTCFullYear() === yyyy && dt.getUTCMonth() === mm - 1 && dt.getUTCDate() === dd ? `${m[3]}-${m[2]}-${m[1]}` : null;
-}
 /** Server sanasi (UTC kun) → "05.11.2026" */
 function isoToDmy(v: string | null): string {
   if (!v) return '';
   const [y, mo, da] = new Date(v).toISOString().slice(0, 10).split('-');
   return `${da}.${mo}.${y}`;
-}
-/** Yozish paytida nuqtalarni o'zi qo'yadi: 05112026 → 05.11.2026 */
-function maskDmy(v: string): string {
-  const x = digits(v).slice(0, 8);
-  return [x.slice(0, 2), x.slice(2, 4), x.slice(4, 8)].filter(Boolean).join('.');
 }
 /** Bugun + N kun (mahalliy) → "KK.OO.YYYY" */
 function inDays(n: number): string {
@@ -106,6 +98,19 @@ function EditForm({ sale: s }: { sale: Sale }) {
   const initialPayDay = s.payDay ? String(s.payDay) : '';
   const [months, setMonths] = useState(initialMonths);
   const [payDay, setPayDay] = useState(initialPayDay);
+  const initialUnit: InstallmentUnit = s.installmentUnit ?? 'month';
+  const initialFirst = s.firstPay ? dayToDmy(s.firstPay) : '';
+  const [unit, setUnit] = useState<InstallmentUnit>(initialUnit);
+  const [firstPay, setFirstPay] = useState(initialFirst);
+  const w = d.installment[unit];
+  /** Tartib almashsa — odatdagi son va sotuv kunidan bir davr keyingi birinchi to'lov */
+  function pickUnit(u: InstallmentUnit) {
+    if (u === unit) return;
+    setUnit(u);
+    const back = u === initialUnit;
+    setMonths(back ? initialMonths : INSTALLMENT_DEFAULT[u]);
+    setFirstPay(back || !s.saleDay ? initialFirst : dayToDmy(toDayKey(addInstallmentUnits(fromDayKey(s.saleDay), 1, u))));
+  }
 
   const list = usePaged<PickedProduct>(searching && s.branchId
     ? `/api/mobile/products?inStock=1&branch=${encodeURIComponent(s.branchId)}&q=${encodeURIComponent(dq)}`
@@ -133,9 +138,12 @@ function EditForm({ sale: s }: { sale: Sale }) {
   const dueIso = due ? dmyToIso(due) : null;
   const dueBad = !!due && !dueIso;
   const monthsN = Number(months);
-  const monthsBad = termsOn && months !== initialMonths && !(Number.isInteger(monthsN) && monthsN >= 1 && monthsN <= 60);
+  const monthsBad = termsOn && (months !== initialMonths || unit !== initialUnit) && !(Number.isInteger(monthsN) && monthsN >= 1 && monthsN <= INSTALLMENT_MAX[unit]);
   const payDayN = Number(payDay);
-  const payDayBad = termsOn && !!payDay && !(Number.isInteger(payDayN) && payDayN >= 1 && payDayN <= 31);
+  const firstIso = firstPay ? dmyToIso(firstPay) : null;
+  // Oylikda to'lov kuni tanlanadi, kunlik / haftalikda — birinchi to'lov sanasi
+  const firstBad = termsOn && unit !== 'month' && (!firstIso || (!!s.saleDay && firstIso < s.saleDay));
+  const payDayBad = termsOn && unit === 'month' && !!payDay && !(Number.isInteger(payDayN) && payDayN >= 1 && payDayN <= 31);
   const financed = Math.max(0, (calc ? calc.newTotal : s.totalAmount) - bankTotal - (calc?.newDown ?? s.down ?? 0));
   const monthly = termsOn && monthsN > 0 ? Math.round(financed / monthsN) : 0;
 
@@ -188,7 +196,10 @@ function EditForm({ sale: s }: { sale: Sale }) {
     }
     if (termsOn) {
       if (months !== initialMonths) body.installmentMonths = monthsN;
-      if (payDay !== initialPayDay) body.payDay = payDay ? payDayN : null;
+      if (unit !== initialUnit) body.installmentUnit = unit;
+      if (unit !== 'month') {
+        if (firstPay !== initialFirst || unit !== initialUnit) body.firstPayAt = firstIso;
+      } else if (payDay !== initialPayDay) body.payDay = payDay ? payDayN : null;
     }
     if (Object.keys(body).length === 0) { Alert.alert(k.title, k.noChanges); return; }
 
@@ -255,7 +266,7 @@ function EditForm({ sale: s }: { sale: Sale }) {
     );
   }
 
-  const blocked = busy || dueBad || !!calcErr || monthsBad || payDayBad || (!!picked && !(priceN > 0));
+  const blocked = busy || dueBad || !!calcErr || monthsBad || payDayBad || firstBad || (!!picked && !(priceN > 0));
   const box = (txt: string, tone: 'ok' | 'bad' | 'mut') => (
     <View style={{ padding: 14, borderRadius: 12, gap: 6, backgroundColor: tone === 'bad' ? c.badSoft : c.fill2 }}>
       {calc ? (
@@ -361,16 +372,23 @@ function EditForm({ sale: s }: { sale: Sale }) {
       {termsOn ? (
         <View style={{ gap: 8 }}>
           <Text style={{ color: c.ink3, fontSize: 13, fontWeight: '600' }}>{k.terms}</Text>
+          {s.installmentUnit ? (
+            <SegmentedControl options={INSTALLMENT_UNITS.map((u) => ({ key: u, label: d.installment[u].name }))} value={unit} onChange={pickUnit} />
+          ) : null}
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <View style={{ flex: 1 }}>
-              <Field label={k.months} value={months} onChangeText={(v) => setMonths(digits(v).slice(0, 2))} keyboardType="numeric" maxLength={2} error={monthsBad ? k.badMonths : null} />
+              <Field label={k.months} value={months} onChangeText={(v) => setMonths(digits(v).slice(0, unit === 'day' ? 3 : 2))} keyboardType="numeric" maxLength={unit === 'day' ? 3 : 2} suffix={w.suffix} error={monthsBad ? w.bad : null} />
             </View>
             <View style={{ flex: 1 }}>
-              <Field label={k.payDay} value={payDay} onChangeText={(v) => setPayDay(digits(v).slice(0, 2))} keyboardType="numeric" maxLength={2} placeholder={k.payDayPh} error={payDayBad ? k.badPayDay : null} />
+              {unit === 'month' ? (
+                <Field label={k.payDay} value={payDay} onChangeText={(v) => setPayDay(digits(v).slice(0, 2))} keyboardType="numeric" maxLength={2} placeholder={k.payDayPh} error={payDayBad ? k.badPayDay : null} />
+              ) : (
+                <Field label={d.saleNew.firstPay} value={firstPay} onChangeText={(v) => setFirstPay(maskDmy(v))} keyboardType="numeric" maxLength={10} placeholder={k.duePh} error={firstBad ? k.dueBad : null} />
+              )}
             </View>
           </View>
           <Text style={{ color: c.ink3, fontSize: 13 }}>
-            {monthly > 0 ? `${tr(k.monthly, { v: fmtMoney(monthly, { suffix: true }) })}. ` : ''}{k.termsHint}
+            {monthly > 0 ? `${tr(w.preview, { v: fmtMoney(monthly, { suffix: true }) })}. ` : ''}{k.termsHint}
           </Text>
         </View>
       ) : null}

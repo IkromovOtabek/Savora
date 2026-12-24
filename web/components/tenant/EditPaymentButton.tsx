@@ -8,6 +8,7 @@ import PriceInput from '@/components/ui/PriceInput';
 import Icon from '@/components/icons/Icon';
 import { useDict } from '@/lib/i18n/client';
 import { tr } from '@/lib/i18n/fmt';
+import type { InstallmentUnit } from '@/lib/installment';
 
 interface Props {
   saleId: string;
@@ -16,9 +17,13 @@ interface Props {
   /** To'lov nomi va sanasi — qaysi to'lov tuzatilayotgani ko'rinsin */
   label: string;
   when: string;
+  /** To'lov kuni va ruxsat etilgan oraliq (YYYY-MM-DD) — lib/sales/editPayment paymentDateRange */
+  day: string;
+  minDay: string;
+  maxDay: string;
   remaining: number;
   /** Nasiya oylik to'lovi: oy summalari va oylarga tushgan pul — navbatdagi oy qoldig'i uchun; boshqa hollarda null */
-  months: { amounts: number[]; paid: number } | null;
+  months: { unit: InstallmentUnit; amounts: number[]; paid: number } | null;
 }
 
 /** Navbatdagi (birinchi yopilmagan) oy va unga qolgan summa */
@@ -31,7 +36,10 @@ function nextMonth(amounts: number[], paid: number): { n: number; left: number }
   return null;
 }
 
-/** Xato kiritilgan to'lov summasini tuzatish (lib/sales/editPayment) — to'lovlar tarixidagi qalam tugmasi */
+/** YYYY-MM-DD → DD.MM.YYYY */
+const dayText = (v: string) => v.split('-').reverse().join('.');
+
+/** Xato kiritilgan to'lov summasi va sanasini tuzatish (lib/sales/editPayment) — to'lovlar tarixidagi qalam tugmasi */
 export default function EditPaymentButton(p: Props) {
   const [state, formAction, isPending] = useActionState(editSalePaymentAction, null);
   useToastOnState(state);
@@ -39,8 +47,9 @@ export default function EditPaymentButton(p: Props) {
   const t = d.sales.payEdit;
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(String(p.amount));
+  const [day, setDay] = useState(p.day);
 
-  const show = () => { setAmount(String(p.amount)); setOpen(true); };
+  const show = () => { setAmount(String(p.amount)); setDay(p.day); setOpen(true); };
   useEffect(() => { if (state?.success) setOpen(false); }, [state]);
   // Ochiqda: sahifa aylanmaydi, Esc — yopish
   useEffect(() => {
@@ -55,8 +64,11 @@ export default function EditPaymentButton(p: Props) {
   const delta = n - p.amount;
   const max = p.amount + p.remaining;
   const tooMuch = n > max;
-  const valid = amount !== '' && n >= 1 && !tooMuch && delta !== 0;
-  const next = valid && p.months ? nextMonth(p.months.amounts, p.months.paid + delta) : null;
+  const dayBad = day < p.minDay || day > p.maxDay;
+  const amountOk = amount !== '' && n >= 1 && !tooMuch;
+  const valid = amountOk && !dayBad && (delta !== 0 || day !== p.day);
+  const showDiff = amountOk && delta !== 0;
+  const next = showDiff && p.months ? nextMonth(p.months.amounts, p.months.paid + delta) : null;
 
   return (
     <>
@@ -82,13 +94,18 @@ export default function EditPaymentButton(p: Props) {
                 <PriceInput id="payedit-amount" name="amount" required disabled={isPending} value={amount} onValueChange={setAmount} />
                 <small className="sl-edit-hint">{t.hint}</small>
               </div>
+              <div className="auth-field">
+                <label htmlFor="payedit-day">{t.date}</label>
+                <input id="payedit-day" name="paidOn" type="date" required min={p.minDay} max={p.maxDay} value={day} onChange={(e) => setDay(e.target.value)} disabled={isPending} aria-invalid={dayBad || undefined} />
+                <small className="sl-edit-hint">{tr(t.dateHint, { from: dayText(p.minDay), to: dayText(p.maxDay) })}</small>
+              </div>
               {tooMuch && <div className="auth-alert auth-alert--error">{tr(d.sales.actions.payEditTooMuch, { sum: fmtMoney(max) })}</div>}
-              {valid && (
+              {showDiff && (
                 <div className="sl-remain-box sl-swap-box" role="status">
                   <ul className="sl-swap-rows">
                     <li><span>{t.was}</span><b>{fmtMoney(p.amount)}</b></li>
                     <li><span>{t.diff}</span><b>{delta > 0 ? '+' : '−'}{fmtMoney(Math.abs(delta))}</b></li>
-                    {next && <li><span>{tr(t.monthLeft, { n: next.n })}</span><b>{fmtMoney(next.left)}</b></li>}
+                    {next && p.months && <li><span>{tr(d.sales.periods[p.months.unit].leftOf, { n: next.n })}</span><b>{fmtMoney(next.left)}</b></li>}
                   </ul>
                   <strong>{tr(t.remaining, { sum: fmtMoney(p.remaining - delta) })}</strong>
                 </div>

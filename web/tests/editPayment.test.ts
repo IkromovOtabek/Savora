@@ -7,7 +7,7 @@ import mongoose, { Types } from 'mongoose';
 
 vi.mock('@/lib/audit', () => ({ recordAudit: vi.fn(async () => {}) }));
 
-import { computePaymentEdit } from '@/lib/sales/editPayment';
+import { computePaymentEdit, isDownPayment, paymentDateRange } from '@/lib/sales/editPayment';
 import { computeInstallmentPlan } from '@/lib/installment';
 
 const at = new Date('2026-12-24T12:39:00Z');
@@ -78,6 +78,41 @@ describe('computePaymentEdit', () => {
     expect(computePaymentEdit(nasiya(), 1, 5_700_001)).toEqual({ ok: false, error: { code: 'tooMuch', max: 5_700_000 } });
     for (const bad of [0, -5, 1.5, NaN]) expect(computePaymentEdit(nasiya(), 1, bad)).toEqual({ ok: false, error: { code: 'badAmount' } });
     expect(computePaymentEdit(nasiya(), 1, 2_000_000)).toEqual({ ok: false, error: { code: 'noChanges' } });
+  });
+
+  it("sana: qo'shni to'lovlar oralig'ida ko'chadi, soati va summasi o'zgarmaydi; tashqarida — rad", () => {
+    const now = new Date(2026, 5, 20, 12);
+    const day = (x: number) => new Date(2026, 5, x, 15, 30);
+    const s = nasiya({ createdAt: day(1) });
+    s.payments[0].paidAt = day(5);
+    s.payments[1].paidAt = day(15);
+    const r = computePaymentEdit(s, 1, 2_000_000, '2026-06-10', now);
+    if (!r.ok) throw new Error(r.error.code);
+    expect(r.calc.payments[1]).toEqual({ ...s.payments[1], paidAt: day(10) });
+    expect(r.calc).toMatchObject({ paidAmount: 3_200_000, remainingAmount: 3_700_000 });
+    // Bugunga ko'chsa — hozirgi vaqtdan oshmaydi
+    const today = computePaymentEdit(s, 1, 2_000_000, '2026-06-20', now);
+    expect(today.ok && today.calc.payments[1].paidAt).toEqual(now);
+    expect(computePaymentEdit(s, 1, 2_000_000, '2026-06-04', now)).toEqual({ ok: false, error: { code: 'badDay', from: '2026-06-05', to: '2026-06-20' } });
+    expect(computePaymentEdit(s, 0, 1_200_000, '2026-06-16', now)).toEqual({ ok: false, error: { code: 'badDay', from: '2026-06-01', to: '2026-06-15' } });
+    expect(computePaymentEdit(s, 1, 2_000_000, '2026-06-15', now)).toEqual({ ok: false, error: { code: 'noChanges' } });
+    expect(computePaymentEdit(s, 1, 2_000_000, '2026-06-31', now).ok).toBe(false);
+    // Summa va sana birga
+    const both = computePaymentEdit(s, 1, 1_950_000, '2026-06-10', now);
+    expect(both.ok && both.calc.payments[1]).toMatchObject({ amount: 1_950_000, paidAt: day(10), balanceAfter: 3_750_000 });
+  });
+
+  it("boshlang'ich to'lov: birinchi to'lov sanasi kechroq tanlangan sotuvda erta to'lov — oylik; keyin nasiyaga o'tkazilganda — boshlang'ich", () => {
+    const p = { paidAt: new Date(2026, 5, 5), note: "1-oy to'lovi" };
+    const later = { paymentType: 'installment' as const, installmentStartAt: new Date(2026, 5, 20), edits: [] };
+    expect(isDownPayment(later, p)).toBe(false);
+    const conv = { paymentType: 'installment' as const, createdAt: new Date(2026, 5, 1), edits: [{ at: new Date(2026, 5, 10), by: 'a', changes: [{ field: 'paymentType' as const, from: 'debt', to: 'installment' }] }] };
+    expect(isDownPayment(conv, { ...p, note: 'x' })).toBe(true);
+    expect(isDownPayment(conv, { ...p, paidAt: new Date(2026, 5, 11) })).toBe(false);
+    // O'tkazilgan kundan o'tib ketmaydi
+    const pays = [{ ...p, note: 'x' }, { ...p, paidAt: new Date(2026, 5, 15) }];
+    expect(paymentDateRange({ ...conv, payments: pays }, 0, new Date(2026, 5, 20)).to).toEqual(new Date(2026, 5, 10));
+    expect(paymentDateRange({ ...conv, payments: pays }, 1, new Date(2026, 5, 20)).from).toEqual(new Date(2026, 5, 10));
   });
 
   it('bekor qilingan, bank krediti, restoran — rad; mijozsiz naqdda qarz paydo bo\'lmaydi', () => {

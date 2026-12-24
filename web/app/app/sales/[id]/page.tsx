@@ -9,13 +9,14 @@ import { isImeiEnabled } from '@/lib/features';
 import { fmtDate, fmtDateTime, fmtMoney } from '@/lib/format';
 import { computeDebtInfo } from '@/lib/debts';
 import { bankPartsTotal, isBankDebt, isBankNasiya, saleBankParts } from '@/lib/bankCredit';
-import { computeInstallmentPlan } from '@/lib/installment';
+import { computeInstallmentPlan, normInstallmentUnit, type InstallmentUnit } from '@/lib/installment';
 import InstallmentPlan from '@/components/tenant/InstallmentPlan';
 import SalePaymentForm from '@/components/tenant/SalePaymentForm';
 import CancelSaleButton from '@/components/tenant/CancelSaleButton';
 import ReturnSaleForm from '@/components/tenant/ReturnSaleForm';
 import EditPaymentButton from '@/components/tenant/EditPaymentButton';
-import { canEditPayments, isDownPayment } from '@/lib/sales/editPayment';
+import { localDateKey } from '@/lib/gs1';
+import { canEditPayments, isDownPayment, paymentDateRange } from '@/lib/sales/editPayment';
 import EditSaleForm from '@/components/tenant/EditSaleForm';
 import type { ISaleEditChange } from '@/lib/models/tenant/Sale';
 import { qtyStep } from '@/lib/qty';
@@ -34,11 +35,14 @@ export async function generateMetadata() {
 }
 
 /** Tahrir tarixi qiymati: narx — so'm, sana — kun, bo'sh — «yo'q» */
-function editValueOf(c: ISaleEditChange, side: 'from' | 'to', none: string, sum: string, types: Record<string, string>): string {
+function editValueOf(c: ISaleEditChange, side: 'from' | 'to', none: string, sum: string, types: Record<string, string>, units: Record<InstallmentUnit, { name: string }>): string {
   const v = c[side] ?? '';
   if (!v) return none;
   if (c.field === 'paymentType') return types[v] ?? v;
   if (c.field === 'totalAmount' || c.field === 'payment') return `${fmtMoney(Number(v))} ${sum}`;
+  if (c.field === 'installmentUnit') return units[normInstallmentUnit(v)].name;
+  // Kun kaliti (YYYY-MM-DD) — vaqt mintaqasi surmasin
+  if (c.field === 'firstPay' || c.field === 'paymentDate') return v.split('-').reverse().join('.');
   if (c.field === 'dueDate') return fmtDate(new Date(v));
   return c.field === 'notes' ? `«${v}»` : v;
 }
@@ -121,7 +125,11 @@ export default async function SaleDetailPage({
     id: String(x._id), name: x.name, imei: x.imei || undefined, barcode: x.barcode || undefined, salePrice: x.salePrice,
     tracked: sellOf(x).tracked, available: sellOf(x).available, unit: x.unit ?? null,
   }));
-  const editValue = (c: ISaleEditChange, side: 'from' | 'to') => editValueOf(c, side, d.sales.editForm.none, d.common.sum, d.sales.editForm.typeCodes);
+  const payDayRange = (i: number) => {
+    const r = paymentDateRange(sale, i);
+    return { minDay: localDateKey(r.from), maxDay: localDateKey(r.to) };
+  };
+  const editValue = (c: ISaleEditChange, side: 'from' | 'to') => editValueOf(c, side, d.sales.editForm.none, d.common.sum, d.sales.editForm.typeCodes, d.sales.periods);
   // Turni almashtirish (lib/saleTypeChange): «sale.editPrice» bilan; dona qaytarilgan sotuvda — yo'q
   const typeChangeOn = canEdit && perms.has('sale.editPrice') && !returns.some((r) => r.kind !== 'price');
   const typeKinds = (['cash', 'debt', 'installment', 'bank_credit'] as const).filter((k) =>
@@ -237,7 +245,7 @@ export default async function SaleDetailPage({
                   <strong>{fmtMoney(isBank ? bankParts.reduce((a, p) => a + p.amount, 0) : sale.remainingAmount)}</strong>
                 </div>
                 <div className="sl-hero-cell">
-                  <span>{plan ? d.sales.monthlyPayment : k.term}</span>
+                  <span>{plan ? d.sales.periods[plan.unit].payment : k.term}</span>
                   <strong>
                     {plan ? fmtMoney(plan.monthly) : sale.dueDate ? fmtDate(sale.dueDate) : '—'}
                   </strong>
@@ -300,8 +308,10 @@ export default async function SaleDetailPage({
                               amount={p.amount}
                               label={payNote(p.note)}
                               when={fmtDateTime(p.paidAt)}
+                              day={localDateKey(new Date(p.paidAt))}
+                              {...payDayRange(i)}
                               remaining={sale.remainingAmount}
-                              months={plan && !isDownPayment(sale, p) ? { amounts: plan.schedule.map((x) => x.amount), paid: Math.max(0, plan.paid - plan.down) } : null}
+                              months={plan && !isDownPayment(sale, p) ? { unit: plan.unit, amounts: plan.schedule.map((x) => x.amount), paid: Math.max(0, plan.paid - plan.down) } : null}
                             />
                           )}
                           <Link
@@ -407,7 +417,7 @@ export default async function SaleDetailPage({
                 <li><span /><Link href="/app/kredit-kassa">{k.bankMoneyInKassa} →</Link></li>
               )}
               {bankNasiya && <li><span>{d.sales.newSale.restInstallment}</span><span>{fmtMoney(customerTotal - (sale.downPayment ?? 0))} {d.common.sum}</span></li>}
-              {sale.installmentMonths && <li><span>{d.common.installment}</span><span>{tr(d.common.nMonths, { n: sale.installmentMonths })}</span></li>}
+              {sale.installmentMonths && <li><span>{d.common.installment}</span><span>{tr(d.sales.periods[normInstallmentUnit(sale.installmentUnit)].count, { n: sale.installmentMonths })}</span></li>}
               {sale.payDay && <li><span>{d.sales.newSale.payDayLabel}</span><span>{tr(d.sales.newSale.payDayEvery, { n: sale.payDay })}</span></li>}
               {debtInfo?.dueDate && (
                 <li>
@@ -465,6 +475,9 @@ export default async function SaleDetailPage({
               canEditPrice={perms.has('sale.editPrice')}
               downPayment={sale.paymentType === 'installment' ? plan?.down ?? computeInstallmentPlan({ ...sale, installmentMonths: 1 })?.down ?? 0 : 0}
               installmentMonths={sale.installmentMonths ?? 0}
+              installmentUnit={normInstallmentUnit(sale.installmentUnit)}
+              firstPay={plan ? localDateKey(plan.schedule[0].dueDate) : ''}
+              saleDay={localDateKey(new Date(sale.createdAt ?? Date.now()))}
               payDay={sale.payDay ?? 0}
               checkoutItems={Math.max(1, siblings.length)}
               swapProducts={swapProducts}

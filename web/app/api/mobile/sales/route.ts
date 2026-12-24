@@ -11,6 +11,7 @@ import { canBackdateSale, resolveSaleDay, saleDayErrorText } from '@/lib/sales/s
 import { parseQty } from '@/lib/qty';
 import { splitSale } from '@/lib/saleSplit';
 import { parseIntegerSum } from '@/lib/security';
+import { normInstallmentUnit } from '@/lib/installment';
 import { missingPriceRight, resolveSaleTerms, saleTermsErrorText } from '@/lib/sales/terms';
 import { afterSales, checkSaleMarking, loadSaleLines, resolveCustomerFor, saleCoreErrorText, writeSales, type SaleCoreError } from '@/lib/sales/createSales';
 import { getDictionary } from '@/lib/i18n/dict';
@@ -112,6 +113,7 @@ export async function GET(req: Request) {
       paidAmount: s.paidAmount,
       remainingAmount: s.remainingAmount,
       installmentMonths: s.installmentMonths ?? null,
+      installmentUnit: normInstallmentUnit(s.installmentUnit),
       dueDate: s.dueDate ?? null,
       status: s.status,
       createdAt: s.createdAt,
@@ -141,6 +143,10 @@ export async function POST(req: Request) {
     customerId?: unknown;
     /** Nasiya: har oyning qaysi kuni to'laydi (1–31); eski ilova yubormaydi — sotuv sanasi + N oy */
     payDay?: number | string;
+    /** Nasiya tartibi: 'day' | 'week' | 'month' (yo'q — oylik); installmentMonths — to'lovlar soni */
+    installmentUnit?: string;
+    /** Birinchi to'lov sanasi (YYYY-MM-DD) */
+    firstPayAt?: string;
     dueDate?: string; bankName?: string; saleQty?: number | string; notes?: string;
     /** Bir nechta bank: [{ bankName, amount }] — yo'q bo'lsa bankName ga qolgan summa to'liq */
     bankParts?: unknown;
@@ -307,7 +313,7 @@ export async function POST(req: Request) {
   const dueParsed = dueDateRaw ? new Date(dueDateRaw) : undefined;
   const t = await resolveSaleTerms({
     paymentType: requestedType, total: totalAmount, paid: paidAmountRaw, lineCount: lines.length,
-    months: installmentMonthsRaw, payDay: body.payDay, dueDate: dueParsed && !Number.isNaN(dueParsed.getTime()) ? dueParsed : undefined,
+    months: installmentMonthsRaw, installmentUnit: body.installmentUnit, payDay: body.payDay, firstPayAt: typeof body.firstPayAt === 'string' ? body.firstPayAt : undefined, dueDate: dueParsed && !Number.isNaN(dueParsed.getTime()) ? dueParsed : undefined,
     bankParts: body.bankParts, bankName, nasiyaAmount: nasiyaParsed, bankTermUnit: body.bankTermUnit,
     debtDays: Number(body.debtDays), features, now: day.at,
   }, async (names) => (await CreditBank.countDocuments({ name: { $in: names }, active: true })) === names.length);

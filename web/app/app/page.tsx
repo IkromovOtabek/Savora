@@ -245,6 +245,7 @@ export default async function TenantDashboard({
         product: s.productSnapshot.name,
         customer: s.customerSnapshot?.fullName ?? null,
         months: overdue.length,
+        unit: plan.unit,
         // Qisman to'langan oyning faqat qolgan qismi (to'langani kechikkan summaga kirmaydi)
         sum: overdue.reduce((a, m) => a + m.left, 0),
         dueDate: overdue[0].dueDate,

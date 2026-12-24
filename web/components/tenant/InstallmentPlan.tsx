@@ -15,6 +15,7 @@ export default async function InstallmentPlan({
   canPay: boolean;
 }) {
   const d = await getDict();
+  const w = d.sales.periods[plan.unit];
   const financed = Math.max(0, plan.total - plan.down);
   const paidMonthly = Math.max(0, plan.paid - plan.down);
   const downPct = plan.total > 0 ? (plan.down / plan.total) * 100 : 0;
@@ -27,7 +28,7 @@ export default async function InstallmentPlan({
     <section className="sl-card" aria-labelledby="sl-plan-h">
       <div className="sl-card-head">
         <h2 id="sl-plan-h">{d.sales.installment.planTitle}</h2>
-        <small>{tr(d.sales.installment.paidOf, { paid: plan.monthsPaid, total: plan.months })}</small>
+        <small>{tr(w.paidOf, { paid: plan.monthsPaid, total: plan.months })}</small>
       </div>
 
       {/* To'langan / qoldiq / oylik summa hero kartada bor — bu yerda faqat jadvalga xos ma'lumot */}
@@ -39,12 +40,12 @@ export default async function InstallmentPlan({
         <div className="sl-plan-stat sl-plan-stat--gold">
           <span>{d.sales.nextPayment}</span>
           <strong>{next ? fmtMoney(nextLeft) : d.sales.installment.closed}</strong>
-          {next && <small>{tr(d.sales.monthN, { n: next.month })} · {fmtDate(next.dueDate)}</small>}
+          {next && <small>{tr(w.nth, { n: next.month })} · {fmtDate(next.dueDate)}</small>}
         </div>
         {plan.overdueCount > 0 && (
           <div className="sl-plan-stat sl-plan-stat--danger">
             <span>{d.sales.installment.overdue}</span>
-            <strong>{tr(d.common.nMonths, { n: plan.overdueCount })}</strong>
+            <strong>{tr(w.count, { n: plan.overdueCount })}</strong>
           </div>
         )}
       </div>
@@ -56,6 +57,7 @@ export default async function InstallmentPlan({
 
       <InstallmentMonths
         saleId={saleId}
+        unit={plan.unit}
         schedule={plan.schedule}
         remaining={plan.remaining}
         canPay={canPay}

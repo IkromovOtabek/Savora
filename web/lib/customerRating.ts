@@ -12,7 +12,7 @@ import type { ISale } from './models/tenant/Sale';
 export type CustomerGrade = 'good' | 'mid' | 'bad' | 'none';
 
 export type RatingSale = Pick<ISale, 'paymentType' | 'status' | 'totalAmount' | 'paidAmount' | 'remainingAmount' | 'payments' | 'createdAt'
-  | 'installmentMonths' | 'downPayment' | 'payDay' | 'installmentAmounts' | 'dueDate'> & Partial<Pick<ISale, 'bankParts' | 'installmentStartAt'>>;
+  | 'installmentMonths' | 'downPayment' | 'payDay' | 'installmentAmounts' | 'dueDate'> & Partial<Pick<ISale, 'bankParts' | 'installmentStartAt' | 'installmentUnit'>>;
 
 export interface CustomerRating {
   grade: CustomerGrade;
@@ -70,15 +70,20 @@ function saleLateness(s: RatingSale, now: Date): { now: number; events: number[]
       }
     }
     let lateNow = 0;
+    // Kunlik / haftalik: ketma-ket kechikkan to'lovlar — bitta kechikish (bir hafta to'lamagan mijoz «7 marta» emas)
+    const streaks = plan.unit !== 'month';
+    let run = 0;
+    const endRun = () => { if (run > 0) events.push(run); run = 0; };
     plan.schedule.forEach((m, i) => {
       const due = m.dueDate.getTime();
       if (closedAt[i] !== undefined) {
         const late = days(closedAt[i] - due);
-        if (late > GRACE) events.push(late);
+        if (late > GRACE) { if (streaks) run = Math.max(run, late); else events.push(late); } else endRun();
       } else if (!m.paid && due < nowT) {
         lateNow = Math.max(lateNow, days(nowT - due));
       }
     });
+    endRun();
     return { now: lateNow, events };
   }
 
@@ -124,4 +129,4 @@ export function rateCustomer(sales: RatingSale[], now: Date = new Date()): Custo
 }
 
 /** Reyting uchun sotuvdan o'qiladigan maydonlar (Mongo proyeksiya) */
-export const RATING_SALE_FIELDS = 'customerId paymentType status totalAmount paidAmount remainingAmount payments.amount payments.paidAt payments.note createdAt installmentMonths downPayment payDay installmentAmounts dueDate bankParts installmentStartAt';
+export const RATING_SALE_FIELDS = 'customerId paymentType status totalAmount paidAmount remainingAmount payments.amount payments.paidAt payments.note createdAt installmentMonths downPayment payDay installmentAmounts dueDate bankParts installmentStartAt installmentUnit';

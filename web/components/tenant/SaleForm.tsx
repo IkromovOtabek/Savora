@@ -11,7 +11,9 @@ import { MAX_BANK_DEBT_DAYS, MAX_BANK_PARTS } from '@/lib/bankCredit';
 import { POS_HANDOFF_KEY, POS_HANDOFF_TTL_MS, percentOff, priceAfterPercent, type PosHandoff } from '@/lib/posCart';
 import { fmtDate, fmtMoney } from '@/lib/format';
 import { addMonthsClamped } from '@/lib/dates';
-import { FIRST_PAY_MAX_MONTHS, installmentDueDate } from '@/lib/installment';
+import {
+  FIRST_PAY_MAX_MONTHS, INSTALLMENT_MAX, INSTALLMENT_UNITS, addInstallmentUnits, installmentDueDate, installmentMonthsEq, type InstallmentUnit,
+} from '@/lib/installment';
 import BackLink from '@/components/ui/BackLink';
 import ImageUploadField from '@/components/ui/ImageUploadField';
 import PriceInput from '@/components/ui/PriceInput';
@@ -57,6 +59,9 @@ const IMEI_SUGGEST_LIMIT = 8;
 function normImei(v: string): string {
   return v.trim().replace(/\s/g, '').toUpperCase();
 }
+
+/** Nasiya tartibi tanlanganda taklif qilinadigan to'lovlar soni */
+const INST_UNIT_DEFAULT: Record<InstallmentUnit, string> = { day: '30', week: '12', month: '12' };
 
 /** To'lov muddati uchun tez tanlovlar (yorliqlar: d.sales.duePresets) */
 const DUE_PRESETS = [
@@ -158,6 +163,9 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
   // Jonli hisob-kitob uchun (forma maydon nomlari o'zgarmagan)
   const [paidAmount, setPaidAmount] = useState('0');
   const [months, setMonths] = useState('12');
+  // Nasiya tartibi: kunlik / haftalik / oylik (bank + nasiyada — oylik)
+  const [instUnit, setInstUnit] = useState<InstallmentUnit>('month');
+  const unit: InstallmentUnit = paymentType === 'installment' ? instUnit : 'month';
   const [query, setQuery] = useState('');
   const [dueDate, setDueDate] = useState('');
   // Nasiya: birinchi to'lov sanasi (kalendar) — to'lov kuni shu sananing kuni, jadval shu sanadan (standart — bir oydan keyin)
@@ -187,7 +195,14 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
   function changeSaleDay(v: string) {
     setSaleDay(v);
     const from = pastDay(v) ?? now;
-    if (from) setFirstPay(isoDay(addMonthsClamped(from, 1)));
+    if (from) setFirstPay(isoDay(addInstallmentUnits(from, 1, unit)));
+  }
+  /** Tartib almashsa — odatdagi muddat va birinchi to'lov (ertaga / bir hafta / bir oydan keyin) */
+  function pickInstUnit(u: InstallmentUnit) {
+    if (u === instUnit) return;
+    setInstUnit(u);
+    setMonths(INST_UNIT_DEFAULT[u]);
+    if (base) setFirstPay(isoDay(addInstallmentUnits(base, 1, u)));
   }
 
   // Kassadan (POS) «Nasiya / bank krediti» orqali kelinsa — savatcha va mijoz shu yerga o'tadi (IMEI qayta so'ralmaydi)
@@ -361,13 +376,15 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
   const total = Number(totalAmount) || 0;
   const paid = paymentType === 'cash' ? total : Number(paidAmount) || 0;
   const rest = Math.max(0, total - paid);
-  const monthsN = Math.min(60, Math.max(0, Math.floor(Number(months) || 0)));
+  const monthsN = Math.min(INSTALLMENT_MAX[unit], Math.max(0, Math.floor(Number(months) || 0)));
   const monthly = monthsN > 0 ? Math.floor(rest / monthsN) : 0;
   const lastMonth = monthsN > 0 ? rest - monthly * (monthsN - 1) : 0;
   const firstPayAt = parseIsoDay(firstPay);
-  const payDayN = firstPayAt?.getDate();
-  // Jadval boshi: birinchi to'lov − 1 oy (server bilan bir xil — lib/sales/terms)
-  const schedStart = firstPayAt ? addMonthsClamped(firstPayAt, -1) : base;
+  const payDayN = unit === 'month' ? firstPayAt?.getDate() : undefined;
+  const w = d.sales.periods[unit];
+  // Jadval boshi: birinchi to'lov − 1 davr (server bilan bir xil — lib/sales/terms)
+  const schedStart = firstPayAt ? addInstallmentUnits(firstPayAt, -1, unit) : base;
+  const pq294Over = installmentMonthsEq(monthsN, unit) > PQ294_MAX_MONTHS;
   const overpaid = paymentType !== 'cash' && paid > total && total > 0;
   const fieldsOff = isPending || !hasItems;
 
@@ -712,6 +729,17 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                 <PriceInput id="totalAmount" name="totalAmount" required value={totalAmount} onValueChange={setTotalAmount} disabled={fieldsOff} />
               </div>
 
+              {paymentType === 'installment' && (
+                <div className="auth-field" role="group" aria-labelledby="sl-unit-l">
+                  <span id="sl-unit-l" className="sl-pm-l">{k.schedule}</span>
+                  <input type="hidden" name="installmentUnit" value={unit} />
+                  <div className="sl-due-quick">
+                    {INSTALLMENT_UNITS.map((u) => (
+                      <button key={u} type="button" className="sl-quick" aria-pressed={unit === u} onClick={() => pickInstUnit(u)} disabled={fieldsOff}>{d.sales.periods[u].name}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {paymentType !== 'cash' && (
                 <div className={paymentType === 'installment' ? 'sl-fields-2' : undefined}>
                   <div className="auth-field">
@@ -720,19 +748,19 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                   </div>
                   {paymentType === 'installment' && (
                     <div className="auth-field">
-                      <label htmlFor="installmentMonths">{k.months}</label>
+                      <label htmlFor="installmentMonths">{w.term}</label>
                       <input
                         id="installmentMonths"
                         name="installmentMonths"
                         type="number"
                         min={1}
-                        max={60}
+                        max={INSTALLMENT_MAX[unit]}
                         value={months}
                         onChange={(e) => setMonths(e.target.value)}
                         disabled={fieldsOff}
                         inputMode="numeric"
                       />
-                      {Number(months) > PQ294_MAX_MONTHS && (
+                      {pq294Over && (
                         <small className="field-hint" style={{ color: 'var(--warn)' }}>
                           {tr(k.pq294Warn, { n: PQ294_MAX_MONTHS })}
                         </small>
@@ -890,7 +918,7 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                         name={bankDebtMode ? 'debtDays' : 'installmentMonths'}
                         type="number"
                         min={1}
-                        max={bankDebtMode ? MAX_BANK_DEBT_DAYS : 60}
+                        max={bankDebtMode ? MAX_BANK_DEBT_DAYS : INSTALLMENT_MAX.month}
                         value={bankDebtMode ? debtDays : months}
                         onChange={(e) => (bankDebtMode ? setDebtDays(e.target.value) : setMonths(e.target.value))}
                         disabled={fieldsOff}
@@ -911,7 +939,7 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                     {debtDaysBad && (
                       <small className="field-hint sl-bank-sum--bad">{tr(d.sales.actions.debtDaysRequired, { n: MAX_BANK_DEBT_DAYS })}</small>
                     )}
-                    {bankInstallment && Number(months) > PQ294_MAX_MONTHS && (
+                    {bankInstallment && pq294Over && (
                       <small className="field-hint" style={{ color: 'var(--warn)' }}>
                         {tr(k.pq294Warn, { n: PQ294_MAX_MONTHS })}
                       </small>
@@ -955,7 +983,7 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                   />
                   {payDayN && <input type="hidden" name="payDay" value={payDayN} />}
                   <small className="field-hint">
-                    {payDayN ? `${k.payDayLabel}: ${tr(k.payDayEvery, { n: payDayN })}. ` : ''}{k.firstPayHint}{(payDayN ?? 0) >= 29 ? ` ${k.payDayEndHint}` : ''}
+                    {payDayN ? `${k.payDayLabel}: ${tr(k.payDayEvery, { n: payDayN })}. ` : ''}{w.firstPayHint}{(payDayN ?? 0) >= 29 ? ` ${k.payDayEndHint}` : ''}
                   </small>
                 </div>
               )}
@@ -997,23 +1025,23 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
               {hasItems && paymentType === 'installment' && (
                 <div className="sl-preview" aria-live="polite">
                   <div className="sl-preview-big">
-                    <span>{d.sales.monthlyPayment}</span>
+                    <span>{w.payment}</span>
                     <strong>{monthsN > 0 ? `${fmtMoney(monthly)} ${d.common.sum}` : '—'}</strong>
                   </div>
                   <div className="sl-preview-row"><span>{k.restInstallment}</span><strong>{fmtMoney(rest)} {d.common.sum}</strong></div>
                   {monthsN > 1 && lastMonth !== monthly && (
-                    <div className="sl-preview-row"><span>{tr(k.lastMonth, { n: monthsN })}</span><strong>{fmtMoney(lastMonth)} {d.common.sum}</strong></div>
+                    <div className="sl-preview-row"><span>{tr(w.lastN, { n: monthsN })}</span><strong>{fmtMoney(lastMonth)} {d.common.sum}</strong></div>
                   )}
                   {monthsN > 0 && schedStart && (
                     <div className="sl-preview-row">
                       <span>{k.firstPayment}</span>
-                      <strong>{fmtDate(installmentDueDate(schedStart, 1, payDayN))}</strong>
+                      <strong>{fmtDate(installmentDueDate(schedStart, 1, payDayN, unit))}</strong>
                     </div>
                   )}
                   {monthsN > 1 && schedStart && (
                     <div className="sl-preview-row">
                       <span>{k.lastPayment}</span>
-                      <strong>{fmtDate(installmentDueDate(schedStart, monthsN, payDayN))}</strong>
+                      <strong>{fmtDate(installmentDueDate(schedStart, monthsN, payDayN, unit))}</strong>
                     </div>
                   )}
                   {overpaid && <div className="sl-preview-warn">{k.overpaidDown}</div>}
@@ -1043,16 +1071,16 @@ export default function SaleForm({ isPhoneShop, products, mediaEnabled, features
                     <>
                       <div className="sl-preview-row"><span>{k.restInstallment}</span><strong>{fmtMoney(nasiyaN)} {d.common.sum}</strong></div>
                       <div className="sl-preview-row">
-                        <span>{d.sales.monthlyPayment}</span>
+                        <span>{w.payment}</span>
                         <strong>{monthsN > 0 && nasiyaN > 0 ? `${fmtMoney(nasiyaMonthly)} ${d.common.sum}` : '—'}</strong>
                       </div>
                       {monthsN > 1 && nasiyaN > 0 && nasiyaLastMonth !== nasiyaMonthly && (
-                        <div className="sl-preview-row"><span>{tr(k.lastMonth, { n: monthsN })}</span><strong>{fmtMoney(nasiyaLastMonth)} {d.common.sum}</strong></div>
+                        <div className="sl-preview-row"><span>{tr(w.lastN, { n: monthsN })}</span><strong>{fmtMoney(nasiyaLastMonth)} {d.common.sum}</strong></div>
                       )}
                       {monthsN > 0 && schedStart && (
                         <div className="sl-preview-row">
                           <span>{k.firstPayment}</span>
-                          <strong>{fmtDate(installmentDueDate(schedStart, 1, payDayN))}</strong>
+                          <strong>{fmtDate(installmentDueDate(schedStart, 1, payDayN, unit))}</strong>
                         </div>
                       )}
                     </>

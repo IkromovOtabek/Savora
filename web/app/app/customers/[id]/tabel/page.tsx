@@ -73,7 +73,7 @@ export default async function CustomerTabelPage({ params }: { params: Promise<{ 
       ) : sales.map((s, i) => {
         const plan = s.paymentType === 'installment' ? computeInstallmentPlan(s) : null;
         const typeLabel = d.sales.paymentTypes[s.paymentType] ?? s.paymentType;
-        const payDay = plan?.schedule[0]?.dueDate.getDate();
+        const payDay = plan?.unit === 'month' ? plan.schedule[0]?.dueDate.getDate() : undefined;
         return (
           <article key={String(s._id)} className="cl-card act-doc tb-doc">
             <header className="act-head">
@@ -95,7 +95,7 @@ export default async function CustomerTabelPage({ params }: { params: Promise<{ 
               <div><dt>{t.product}</dt><dd>{s.productSnapshot?.name}{s.productSnapshot?.imei ? ` · ${s.productSnapshot.imei}` : ''}</dd></div>
               <div><dt>{t.total}</dt><dd>{fmtMoney(s.totalAmount)} {d.common.sum}</dd></div>
               {plan && plan.down > 0 && <div><dt>{t.down}</dt><dd>{fmtMoney(plan.down)} {d.common.sum}</dd></div>}
-              {plan && <div><dt>{t.monthly}</dt><dd>{fmtMoney(plan.monthly)} {d.common.sum} × {plan.months}</dd></div>}
+              {plan && <div><dt>{d.sales.periods[plan.unit].payment}</dt><dd>{fmtMoney(plan.monthly)} {d.common.sum} × {plan.months}</dd></div>}
               {payDay && <div><dt>{t.payDay}</dt><dd><b>{tr(t.payDayEvery, { n: payDay })}</b></dd></div>}
               {!plan && s.dueDate && <div><dt>{t.dueDate}</dt><dd>{fmtDate(s.dueDate)}</dd></div>}
               <div><dt>{t.remaining}</dt><dd><b>{fmtMoney(s.remainingAmount)} {d.common.sum}</b></dd></div>
@@ -145,7 +145,7 @@ export default async function CustomerTabelPage({ params }: { params: Promise<{ 
               </table>
             </div>
 
-            <p className="tb-note">{plan ? tr(t.noteInstallment, { n: payDay ?? '' }) : t.noteDebt}</p>
+            <p className="tb-note">{plan ? d.sales.periods[plan.unit].note : t.noteDebt}</p>
             <div className="act-signs">
               <div><span>{t.signShop}</span><i /></div>
               <div><span>{t.signCustomer}</span><i /></div>

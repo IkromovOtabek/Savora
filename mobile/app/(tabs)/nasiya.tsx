@@ -5,6 +5,7 @@ import { useDebounced, usePaged } from '@/lib/hooks';
 import { useCan } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
 import { fmtMoney, fmtCompact, isOverdue, isToday, digits } from '@/lib/format';
+import type { InstallmentUnit } from '@/lib/installment';
 import { useDict, tr, type Dict } from '@/lib/i18n';
 import {
   Screen, useLayout, TopBar, SearchField, SegmentedControl, Cell, Avatar, AmountColumn, Pill, ProgressBar, Button,
@@ -13,7 +14,7 @@ import {
 
 interface Sale {
   id: string; saleNo: string; product: string; customer: string | null; phone: string | null;
-  totalAmount: number; paidAmount: number; remainingAmount: number; installmentMonths: number | null;
+  totalAmount: number; paidAmount: number; remainingAmount: number; installmentMonths: number | null; installmentUnit?: InstallmentUnit;
   dueDate: string | null; status: string;
 }
 type Seg = 'all' | 'today' | 'late';
@@ -109,7 +110,7 @@ export default function Nasiya() {
               style={listCellStyle(c, index, shown.length)}
               left={<Avatar name={item.customer ?? item.product} />}
               title={item.customer ?? item.product}
-              subtitle={[item.installmentMonths ? tr(d.common.months, { n: item.installmentMonths }) : null, item.product].filter(Boolean).join(' · ')}
+              subtitle={[item.installmentMonths ? tr(d.installment[item.installmentUnit ?? 'month'].count, { n: item.installmentMonths }) : null, item.product].filter(Boolean).join(' · ')}
               right={<AmountColumn amount={fmtMoney(item.remainingAmount)} color={st.tone === 'bad' ? c.bad : undefined}><Pill label={st.label} tone={st.tone} /></AmountColumn>}
               onPress={() => router.push(`/sale/${item.id}`)}
             >

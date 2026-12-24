@@ -44,6 +44,23 @@ describe('resolveSaleTerms', () => {
     }
   });
 
+  it("nasiya kunlik / haftalik: birinchi to'lov va oxirgi muddat, chegara, PQ-294 umumiy muddat bo'yicha", async () => {
+    const run = (over: object) => resolveSaleTerms({ paymentType: 'installment', total: 1000, lineCount: 1, features: ALL, now: NOW, ...over }, yes);
+    const w = await run({ installmentUnit: 'week', months: 4, firstPayAt: '2026-03-12', payDay: 5 });
+    if (!w.ok) throw new Error('kutilmagan');
+    expect(w.terms).toMatchObject({ unit: 'week', months: 4, payDay: undefined });
+    expect(isoLocal(installmentDueDate(w.terms.installmentStartAt!, 1, undefined, 'week'))).toBe(isoLocal(new Date(2026, 2, 12)));
+    expect(isoLocal(w.terms.dueDate!)).toBe(isoLocal(new Date(2026, 3, 2)));
+    const day = await run({ installmentUnit: 'day', months: 10 });
+    expect(day.ok && isoLocal(day.terms.dueDate!)).toBe(isoLocal(new Date(2026, 2, 20)));
+    expect(await run({ installmentUnit: 'week', months: 53 })).toEqual({ ok: false, error: { code: 'partsRequired', max: 52 } });
+    expect(await run({ installmentUnit: 'day', months: 0 })).toEqual({ ok: false, error: { code: 'partsRequired', max: 365 } });
+    // 2027 dan keyin ham 365 kun = 12 oy — ruxsat
+    expect((await run({ installmentUnit: 'day', months: 365, now: new Date('2027-02-01') })).ok).toBe(true);
+    // Noma'lum birlik — oylik
+    expect(await run({ installmentUnit: 'yil', months: 3 })).toMatchObject({ ok: true, terms: { unit: 'month' } });
+  });
+
   it('nasiya — bir nechta tovar rad, modul o\'chiq rad', async () => {
     expect(await resolveSaleTerms({ paymentType: 'installment', total: 1000, lineCount: 2, months: 3, features: ALL }, yes))
       .toEqual({ ok: false, error: { code: 'installmentOneItem' } });

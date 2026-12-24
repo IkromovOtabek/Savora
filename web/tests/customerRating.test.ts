@@ -60,4 +60,14 @@ describe('rateCustomer', () => {
     const r = rateCustomer([{ paymentType: 'debt', status: 'partial', totalAmount: 1000, paidAmount: 0, remainingAmount: 1000, dueDate: d(2026, 11, 1), payments: [] } as unknown as RatingSale], now);
     expect(r).toMatchObject({ grade: 'mid', lateNow: 18, debt: 1000 });
   });
+
+  it("kunlik nasiya: ketma-ket kechikkan kunlar — bitta kechikish", () => {
+    // 10 kun × 100 000, 5 kun to'lamay, keyin hammasini yopgan
+    const s = (unit?: 'day') => ({
+      paymentType: 'installment', status: 'paid', totalAmount: 1_000_000, paidAmount: 1_000_000, remainingAmount: 0,
+      installmentMonths: 10, installmentUnit: unit, downPayment: 0, createdAt: d(2026, 10, 1),
+      payments: [{ amount: 1_000_000, paidAt: d(2026, 10, 25), note: '' }],
+    }) as unknown as RatingSale;
+    expect(rateCustomer([s('day')], now)).toMatchObject({ lateCount: 1, maxLate: 22 });
+  });
 });

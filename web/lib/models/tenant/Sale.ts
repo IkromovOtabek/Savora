@@ -59,7 +59,7 @@ export interface ISaleBankPart {
 }
 
 /** Sotuvni tahrirlash yozuvi (lib/saleEditOps) — sotuv sahifasida «Tahrirlash tarixi» */
-export type SaleEditField = 'customer' | 'notes' | 'dueDate' | 'totalAmount' | 'product' | 'installmentMonths' | 'payDay' | 'paymentType' | 'bank' | 'payment';
+export type SaleEditField = 'customer' | 'notes' | 'dueDate' | 'totalAmount' | 'product' | 'installmentMonths' | 'installmentUnit' | 'firstPay' | 'payDay' | 'paymentType' | 'bank' | 'payment' | 'paymentDate';
 export interface ISaleEditChange {
   field: SaleEditField;
   /** Ko'rsatish uchun: summa — raqam satri, sana — YYYY-MM-DD, mijoz — «Ism · telefon» */
@@ -105,7 +105,10 @@ export interface ISale {
   totalAmount: number;
   paidAmount: number;
   remainingAmount: number;
+  /** Nasiya to'lovlari soni — `installmentUnit` birligida (yo'q — oy) */
   installmentMonths?: number;
+  /** Nasiya tartibi: kunlik / haftalik; yo'q — oylik */
+  installmentUnit?: 'day' | 'week';
   /** Nasiya: har oyning qaysi kuni to'lanadi (1–31; qisqa oyda — oy oxiri). Yo'q — sotuv sanasi + N oy */
   payDay?: number;
   /**
@@ -115,7 +118,7 @@ export interface ISale {
   installmentAmounts?: number[];
   /** Nasiya boshlang'ich to'lovi (sotuv paytida) — oy jadvali shu asosda hisoblanadi */
   downPayment?: number;
-  /** Nasiya jadvali boshlanishi — sotuv keyin nasiyaga o'tkazilganda (lib/saleTypeChange); yo'q — sotuv sanasi */
+  /** Nasiya jadvali boshi: birinchi to'lov sanasi − 1 davr yoki nasiyaga o'tkazilgan kun; yo'q — sotuv sanasi */
   installmentStartAt?: Date;
   dueDate?: Date;
   status: SaleStatus;
@@ -231,7 +234,8 @@ export const saleSchema = new Schema<ISale>(
     totalAmount: { type: Number, required: true, min: 0 },
     paidAmount: { type: Number, required: true, min: 0, default: 0 },
     remainingAmount: { type: Number, required: true, min: 0, default: 0 },
-    installmentMonths: { type: Number, min: 1, max: 60 },
+    installmentMonths: { type: Number, min: 1, max: 365 },
+    installmentUnit: { type: String, enum: ['day', 'week'] },
     payDay: { type: Number, min: 1, max: 31 },
     installmentAmounts: { type: [Number], default: undefined },
     downPayment: { type: Number, min: 0 },
@@ -277,7 +281,7 @@ export const saleSchema = new Schema<ISale>(
         by: { type: String, required: true, trim: true },
         changes: [{
           _id: false,
-          field: { type: String, enum: ['customer', 'notes', 'dueDate', 'totalAmount', 'product', 'installmentMonths', 'payDay', 'paymentType', 'bank', 'payment'], required: true },
+          field: { type: String, enum: ['customer', 'notes', 'dueDate', 'totalAmount', 'product', 'installmentMonths', 'installmentUnit', 'firstPay', 'payDay', 'paymentType', 'bank', 'payment', 'paymentDate'], required: true },
           from: { type: String, maxlength: 300 },
           to: { type: String, maxlength: 300 },
         }],

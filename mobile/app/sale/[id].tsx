@@ -9,6 +9,8 @@ import { useResource } from '@/lib/hooks';
 import { useTheme, tabular, MONO } from '@/lib/theme';
 import { fmtMoney, fmtDate, fmtDayMonth, payLabel, payMethodLabel, digits, grouped, PAY_METHODS, type PayMethod } from '@/lib/format';
 import { useDict, tr } from '@/lib/i18n';
+import { dayToDmy } from '@/lib/dmy';
+import type { InstallmentUnit } from '@/lib/installment';
 import { parseQty, qtyWithUnit } from '@/lib/qty';
 import {
   Screen, NavBar, LargeTitle, Group, Cell, Pill, Ring, Button, Field, Chips, Loading, ErrorState, InlineError, CacheStamp, useLayout, type Tone, type IconName,
@@ -17,7 +19,7 @@ import {
 /** left — shu oydan qolgan qism (eski server bermasa amount − paidAmount) */
 interface Month { month: number; amount: number; paidAmount: number; left?: number; paid: boolean; state: string; dueDate: string }
 const monthLeft = (m: Month) => m.left ?? Math.max(0, m.amount - m.paidAmount);
-interface Plan { total: number; down: number; monthly: number; months: number; monthsPaid: number; remaining: number; overdueCount: number; schedule: Month[] }
+interface Plan { total: number; down: number; monthly: number; months: number; /** eski server bermaydi — oylik */ unit?: InstallmentUnit; monthsPaid: number; remaining: number; overdueCount: number; schedule: Month[] }
 interface Payment { amount: number; paidAt: string; note: string | null; recordedBy: string | null; method?: PayMethod }
 interface Sale {
   id: string; saleNo: string; product: string; imei: string | null; customer: string | null; phone: string | null;
@@ -36,7 +38,7 @@ interface Sale {
   unit?: string | null;
   itemReturns?: { qty: number; amount: number; refund: number; at: string; by: string; reason: string | null }[];
 }
-type EditField = 'customer' | 'notes' | 'dueDate' | 'totalAmount' | 'product' | 'installmentMonths' | 'payDay' | 'payment';
+type EditField = 'customer' | 'notes' | 'dueDate' | 'totalAmount' | 'product' | 'installmentMonths' | 'installmentUnit' | 'firstPay' | 'payDay' | 'payment' | 'paymentDate';
 
 /** Oy holati ko'rinishi — matni lug'atda (d.saleDetail.monthState) */
 const MONTH_STATE: Record<string, { tone: Tone; icon: IconName; sq: 'o' | 'a' | 'g' | 'r' | 'b' }> = {
@@ -101,6 +103,8 @@ export default function SaleDetail() {
   /** Tahrir tarixi qiymati: narx — so'm, sana — kun, bo'sh — «yo'q» */
   const editValue = (f: EditField, v: string) => !v ? d.saleDetail.none
     : f === 'totalAmount' || f === 'payment' ? fmtMoney(Number(v), { suffix: true })
+    : f === 'installmentUnit' ? d.installment[v as InstallmentUnit]?.name ?? v
+    : f === 'firstPay' || f === 'paymentDate' ? dayToDmy(v)
     : f === 'dueDate' ? fmtDate(v)
     : f === 'notes' ? `«${v}»` : v;
   const nextMonth = s.plan?.schedule.find((m) => !m.paid);
@@ -108,7 +112,8 @@ export default function SaleDetail() {
   const statusLabels: Record<string, string> = d.saleDetail.status;
   const monthLabels: Record<string, string> = d.saleDetail.monthState;
   const st = { label: statusLabels[s.status] ?? s.status, tone: STATUS_TONE[s.status] ?? ('mut' as Tone) };
-  const metaLine = [`№${s.saleNo}`, s.customer ? s.product : null, s.plan ? tr(d.saleDetail.monthsMeta, { a: s.plan.monthsPaid, b: s.plan.months }) : payLabel(s.paymentType)].filter(Boolean).join(' · ');
+  const w = d.installment[s.plan?.unit ?? 'month'];
+  const metaLine = [`№${s.saleNo}`, s.customer ? s.product : null, s.plan ? tr(w.meta, { a: s.plan.monthsPaid, b: s.plan.months }) : payLabel(s.paymentType)].filter(Boolean).join(' · ');
 
   return (
     <Screen
@@ -140,7 +145,7 @@ export default function SaleDetail() {
       <Group header={d.common.info}>
         <Cell title={d.saleDetail.payType} value={payLabel(s.paymentType)} />
         {s.bankName ? <Cell title={d.saleDetail.bank} value={s.bankName} /> : null}
-        {s.plan ? <Cell title={d.saleDetail.monthly} value={fmtMoney(s.plan.monthly, { suffix: true })} /> : null}
+        {s.plan ? <Cell title={w.payment} value={fmtMoney(s.plan.monthly, { suffix: true })} /> : null}
         {s.plan && s.plan.down > 0 ? <Cell title={d.saleDetail.down} value={fmtMoney(s.plan.down, { suffix: true })} /> : null}
         {s.dueDate ? <Cell title={d.saleDetail.due} value={fmtDate(s.dueDate)} /> : null}
         {s.customer ? <Cell title={d.common.customer} value={s.customer} /> : null}
@@ -162,7 +167,7 @@ export default function SaleDetail() {
                 icon={meta.icon}
                 iconColor={c.sq[meta.sq]}
                 title={fmtDayMonth(m.dueDate)}
-                subtitle={m.state === 'partial' ? tr(d.saleDetail.monthPartial, { n: m.month, v: fmtMoney(m.paidAmount), a: fmtMoney(m.amount) }) : tr(d.saleDetail.monthN, { n: m.month })}
+                subtitle={m.state === 'partial' ? tr(w.partial, { n: m.month, v: fmtMoney(m.paidAmount), a: fmtMoney(m.amount) }) : tr(w.nth, { n: m.month })}
                 right={
                   <View style={st2.col}>
                     {/* Qisman to'langan oy — qolgan qismi */}
@@ -359,7 +364,7 @@ function PaySheet({ visible, onClose, sale, suggested, onPaid }: {
   }
 
   const quick = [
-    ...(sale.plan && suggested > 0 && suggested < sale.remainingAmount ? [{ key: suggested, label: tr(d.saleDetail.oneMonth, { v: fmtMoney(suggested) }) }] : []),
+    ...(sale.plan && suggested > 0 && suggested < sale.remainingAmount ? [{ key: suggested, label: tr(d.installment[sale.plan.unit ?? 'month'].one, { v: fmtMoney(suggested) }) }] : []),
     { key: sale.remainingAmount, label: tr(d.saleDetail.full, { v: fmtMoney(sale.remainingAmount) }) },
   ];
 

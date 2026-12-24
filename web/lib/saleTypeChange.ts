@@ -12,6 +12,7 @@ import { recordAudit } from './audit';
 import { resolveSaleCustomer, type SaleCustomerError } from './saleCustomer';
 import { computeTypeChange, saleKindOf, type SaleKind, type TypeChangeCalc, type TypeChangeError } from './saleEdit';
 import { resolveSaleTerms, type SaleTermsError } from './sales/terms';
+import { normInstallmentUnit, type InstallmentUnit } from './installment';
 import { bankPartsLabel, bankPartsTotal, saleBankParts } from './bankCredit';
 import { SALE_NOTES_MAX } from './saleEditOps';
 
@@ -24,7 +25,7 @@ import { SALE_NOTES_MAX } from './saleEditOps';
  * to'langandan kam bo'lsa — ortig'i naqd qaytariladi (`returns` kind 'price').
  * Shartlar yangi sotuv bilan BIR qoida: lib/sales/terms resolveSaleTerms (nasiya/kredit kassa yoqilgani, banklar
  * faolligi, ulushlar yig'indisi, PQ-294 oy chegarasi, muddatlar).
- * Nasiya jadvali o'tkazilgan kundan boshlanadi (`installmentStartAt`), boshlang'ich to'lov — shu paytgacha to'langan.
+ * Nasiya jadvali o'tkazilgan kundan (yoki tanlangan birinchi to'lov sanasidan) boshlanadi (`installmentStartAt`), boshlang'ich to'lov — shu paytgacha to'langan.
  * Bank tushumlari sotuvga bog'lanmagan: bank ulushi olib tashlansa Kredit kassada shu bankning «Kiritilgan»i kamayadi.
  * Tovar almashtirish bu yerda yo'q (lib/saleEditOps) — avval tur, keyin tovar alohida saqlanadi.
  */
@@ -39,6 +40,9 @@ export interface SaleTypeChangeInput {
   method?: PayMethod;
   /** Nasiya / bank + nasiya: oylar va to'lov kuni */
   months?: number;
+  installmentUnit?: InstallmentUnit;
+  /** Birinchi to'lov sanasi (YYYY-MM-DD); yo'q — bugundan 1 davr keyin */
+  firstPayAt?: string;
   payDay?: number | null;
   /** Qarz muddati */
   dueDate?: Date | null;
@@ -118,6 +122,8 @@ export async function changeSaleType(
     paid: calc.newPaid,
     lineCount: 1,
     months: input.months,
+    installmentUnit: input.installmentUnit,
+    firstPayAt: input.firstPayAt,
     payDay: input.payDay ?? undefined,
     dueDate: input.dueDate ?? undefined,
     bankParts: isBank ? rawParts : undefined,
@@ -162,7 +168,10 @@ export async function changeSaleType(
   if (terms.paymentType === 'installment') {
     set.installmentMonths = terms.months;
     set.downPayment = calc.newPaid;
-    set.installmentStartAt = now;
+    set.installmentStartAt = terms.installmentStartAt ?? now;
+    if (terms.unit !== 'month') set.installmentUnit = terms.unit;
+    else unset.installmentUnit = '';
+    if (terms.unit !== normInstallmentUnit(sale.installmentUnit)) changes.push({ field: 'installmentUnit', from: normInstallmentUnit(sale.installmentUnit), to: terms.unit });
     if (terms.payDay) set.payDay = terms.payDay;
     else unset.payDay = '';
     changes.push({ field: 'installmentMonths', from: String(sale.installmentMonths ?? ''), to: String(terms.months ?? '') });
@@ -171,6 +180,7 @@ export async function changeSaleType(
     }
   } else {
     unset.installmentMonths = '';
+    unset.installmentUnit = '';
     unset.payDay = '';
     unset.downPayment = '';
     unset.installmentStartAt = '';

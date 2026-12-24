@@ -37,7 +37,7 @@ export default async function PublicReceiptPage({ params }: { params: Promise<{ 
   const [sales, settings] = await Promise.all([
     // Proyeksiya: tannarx, mijoz telefoni va ichki maydonlar umuman o'qilmaydi (productId — faqat serverda MXIK uchun)
     Sale.find({ checkoutId: ref.checkoutId, status: { $ne: 'cancelled' } })
-      .select('-_id saleNo createdAt soldBy seller roundingAdjustment tableNumber forTableNumber paymentType bankName bankParts totalAmount paidAmount remainingAmount installmentMonths downPayment installmentStartAt payDay installmentAmounts dueDate discount listTotal productId productSnapshot.name productSnapshot.imei productSnapshot.saleQuantity productSnapshot.unit productSnapshot.ikpu markingCodes customerSnapshot.fullName payments.amount payments.paidAt payments.note payments.method returns.kind returns.qty returns.amount returns.refundAmount returns.bonusRefund promoDiscount bonusRedeemed branchId')
+      .select('-_id saleNo createdAt soldBy seller roundingAdjustment tableNumber forTableNumber paymentType bankName bankParts totalAmount paidAmount remainingAmount installmentMonths downPayment installmentStartAt installmentUnit payDay installmentAmounts dueDate discount listTotal productId productSnapshot.name productSnapshot.imei productSnapshot.saleQuantity productSnapshot.unit productSnapshot.ikpu markingCodes customerSnapshot.fullName payments.amount payments.paidAt payments.note payments.method returns.kind returns.qty returns.amount returns.refundAmount returns.bonusRefund promoDiscount bonusRedeemed branchId')
       .sort({ saleNo: 1 }).limit(100).lean(),
     getShopSettings(ShopSettings),
   ]);
@@ -59,6 +59,8 @@ export default async function PublicReceiptPage({ params }: { params: Promise<{ 
     remainingAmount: s.remainingAmount,
     installmentMonths: s.installmentMonths,
     downPayment: s.downPayment,
+    installmentUnit: s.installmentUnit,
+    installmentStartAt: s.installmentStartAt,
     payDay: s.payDay,
     installmentAmounts: s.installmentAmounts,
     dueDate: s.dueDate,

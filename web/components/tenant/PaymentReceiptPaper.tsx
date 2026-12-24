@@ -1,7 +1,7 @@
 import type { ISale, ISalePayment } from '@/lib/models/tenant/Sale';
 import type { ShopSettings } from '@/lib/shopSettings';
 import { fmtDate, fmtDateTime, fmtMoney } from '@/lib/format';
-import { computeInstallmentPlan } from '@/lib/installment';
+import { computeInstallmentPlan, normInstallmentUnit } from '@/lib/installment';
 import type { Dict } from '@/lib/i18n/server';
 import { qtyWithUnit, tr } from '@/lib/i18n/fmt';
 import { methodOf } from '@/lib/payMethods';
@@ -32,6 +32,7 @@ export default function PaymentReceiptPaper({ sale, payment, index, org, receipt
   const plan = isInst && isLast ? computeInstallmentPlan(sale) : null;
   const next = plan?.schedule.find((m) => !m.paid);
 
+  const w = d.sales.periods[normInstallmentUnit(sale.installmentUnit)];
   // To'lov maqsadi: oylar (yangi yozuv) → izoh (eski yozuv) → turi
   const isDown = payment.note === DOWN_NOTE;
   const mo = payment.months;
@@ -39,8 +40,8 @@ export default function PaymentReceiptPaper({ sale, payment, index, org, receipt
     ? k.downPaid
     : mo
       ? mo.from === mo.to
-        ? tr(mo.partialLast ? k.forMonthPartial : k.forMonth, { n: mo.from })
-        : tr(mo.partialLast ? k.forRangePartial : k.forRange, { from: mo.from, to: mo.to })
+        ? tr(mo.partialLast ? w.payPartial : w.payTitle, { n: mo.from })
+        : tr(mo.partialLast ? w.payRangePartial : w.payRange, { from: mo.from, to: mo.to })
       : payment.note || (isInst ? k.forInstallment : k.forDebt);
   const carry = payment.carry;
 
@@ -90,7 +91,7 @@ export default function PaymentReceiptPaper({ sale, payment, index, org, receipt
       {carry && carry.amount > 0 && (
         <div className="sl-rc-line">
           <span />
-          <span>{tr(carry.from === carry.to ? k.carryOne : k.carryLine, { sum: fmtMoney(carry.amount), from: carry.from, to: carry.to })}</span>
+          <span>{tr(carry.from === carry.to ? w.carryOne : w.carryLine, { sum: fmtMoney(carry.amount), from: carry.from, to: carry.to })}</span>
         </div>
       )}
       <div className="sl-rc-line"><span>{d.sales.payForm.method}</span><span>{d.sales.payMethods[methodOf(payment)]}</span></div>
@@ -112,7 +113,7 @@ export default function PaymentReceiptPaper({ sale, payment, index, org, receipt
         <div className="sl-rc-line sl-rc-rem"><span>{k.balance}</span><span>{fmtMoney(balance)} {d.common.sum}</span></div>
       )}
       {plan && (
-        <div className="sl-rc-line"><span>{k.monthsPaid}</span><span>{plan.monthsPaid} / {plan.months}</span></div>
+        <div className="sl-rc-line"><span>{w.paidCount}</span><span>{plan.monthsPaid} / {plan.months}</span></div>
       )}
       {next && (balance ?? 0) > 0 && (
         <div className="sl-rc-line">

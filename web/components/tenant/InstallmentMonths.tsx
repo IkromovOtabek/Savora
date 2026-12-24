@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { addSalePaymentAction } from '@/app/actions/sales';
 import { useToastOnState } from '@/lib/useToastOnState';
 import { fmtMoney, fmtDate } from '@/lib/format';
-import { InstallmentMonth, INSTALLMENT_STATE_META, leftUpToMonth } from '@/lib/installment';
+import { InstallmentMonth, INSTALLMENT_STATE_META, leftUpToMonth, type InstallmentUnit } from '@/lib/installment';
 import PriceInput from '@/components/ui/PriceInput';
 import PayMethodPicker from '@/components/tenant/PayMethodPicker';
 import type { PayMethod } from '@/lib/payMethods';
@@ -27,11 +27,14 @@ import { tr } from '@/lib/i18n/fmt';
  */
 export default function InstallmentMonths({
   saleId,
+  unit,
   schedule,
   remaining,
   canPay,
 }: {
   saleId: string;
+  /** To'lov tartibi: kunlik / haftalik / oylik */
+  unit: InstallmentUnit;
   schedule: InstallmentMonth[];
   remaining: number;
   canPay: boolean;
@@ -46,6 +49,7 @@ export default function InstallmentMonths({
   useToastOnState(state);
   const d = useDict();
   const k = d.sales.installment;
+  const w = d.sales.periods[unit];
 
   function close() {
     setOpenMonth(null);
@@ -86,7 +90,7 @@ export default function InstallmentMonths({
 
   return (
     <>
-      <ol className="sl-tl" aria-label={d.sales.installment.monthsAria}>
+      <ol className="sl-tl" aria-label={w.listAria}>
         {schedule.map((m) => {
           const clickable = canPay && !m.paid;
           const isNext = m.month === nextMonth;
@@ -96,12 +100,12 @@ export default function InstallmentMonths({
           const inner = (
             <>
               <span className="sl-tl-t">
-                <b>{tr(d.sales.monthN, { n: m.month })}{isNext && <em className="sl-tl-next">{d.sales.installment.nextTag}</em>}</b>
+                <b>{tr(w.nth, { n: m.month })}{isNext && <em className="sl-tl-next">{d.sales.installment.nextTag}</em>}</b>
                 <span>
                   {fmtDate(m.dueDate)}
                   {m.state === 'partial' ? ` · ${tr(d.sales.installment.paidOfAmount, { paid: fmtMoney(m.paidAmount), amount: fmtMoney(m.amount) })}` : ''}
                   {/* Qisman to'lovda yopilgan oy / qoldiq qo'shilgan oy */}
-                  {m.paid && m.amount < m.planned ? ` · ${tr(k.shiftedOut, { sum: fmtMoney(m.planned - m.amount) })}` : ''}
+                  {m.paid && m.amount < m.planned ? ` · ${tr(w.shiftedOut, { sum: fmtMoney(m.planned - m.amount) })}` : ''}
                   {m.amount > m.planned ? ` · ${tr(k.shiftedIn, { sum: fmtMoney(m.amount - m.planned) })}` : ''}
                 </span>
               </span>
@@ -125,7 +129,7 @@ export default function InstallmentMonths({
                   type="button"
                   className="sl-tl-body"
                   onClick={() => { setOpenMonth(m); setPartial(false); }}
-                  aria-label={tr(d.sales.installment.monthAria, { month: m.month, sum: fmtMoney(m.left), state: stateLabel })}
+                  aria-label={tr(w.cellAria, { n: m.month, sum: fmtMoney(m.left), state: stateLabel })}
                 >
                   {inner}
                 </button>
@@ -143,8 +147,8 @@ export default function InstallmentMonths({
             <div className="inst-modal-head">
               <h3 id="inst-modal-title">
                 {rangeFrom
-                  ? tr(d.sales.installment.rangePayment, { from: rangeFrom, to: openMonth.month })
-                  : tr(d.sales.installment.monthPayment, { month: openMonth.month })}
+                  ? tr(w.payRange, { from: rangeFrom, to: openMonth.month })
+                  : tr(w.payTitle, { n: openMonth.month })}
               </h3>
               <button type="button" className="inst-modal-close" onClick={close} aria-label={d.common.close}><Icon name="close" size={16} /></button>
             </div>
@@ -171,17 +175,17 @@ export default function InstallmentMonths({
             <>
             <div className="inst-modal-rows">
               <div className="inst-modal-row">
-                <span>{d.sales.monthlyPayment}</span>
+                <span>{w.payment}</span>
                 <strong>{fmtMoney(openMonth.amount)} {d.common.sum}</strong>
               </div>
               {!rangeFrom && openMonth.paidAmount > 0 && (
                 <div className="inst-modal-row">
-                  <span>{d.sales.installment.paidThisMonth}</span>
+                  <span>{w.paidThis}</span>
                   <strong style={{ color: 'var(--accent)' }}>{fmtMoney(openMonth.paidAmount)} {d.common.sum}</strong>
                 </div>
               )}
               <div className="inst-modal-row">
-                <span>{rangeFrom ? tr(d.sales.installment.leftUpTo, { month: openMonth.month }) : d.sales.installment.leftThisMonth}</span>
+                <span>{rangeFrom ? tr(w.leftUpTo, { n: openMonth.month }) : w.leftThis}</span>
                 <strong>{fmtMoney(fullAmount)} {d.common.sum}</strong>
               </div>
               <div className="inst-modal-row">
@@ -190,7 +194,7 @@ export default function InstallmentMonths({
               </div>
             </div>
             {/* Qisman to'lov oydan kam bo'lsa — pastdagi «qoladi / bo'lish» bloki tushuntiradi */}
-            {nextMonth && (rangeFrom || (partial && shortOf === 0)) && <p className="inst-modal-hint">{tr(d.sales.installment.fifoHint, { month: nextMonth })}</p>}
+            {nextMonth && (rangeFrom || (partial && shortOf === 0)) && <p className="inst-modal-hint">{tr(w.fifoHint, { n: nextMonth })}</p>}
 
             {state?.error && <div className="rv-error" style={{ margin: '0 22px' }}>{state.error}</div>}
 
@@ -227,11 +231,11 @@ export default function InstallmentMonths({
                 {shortOf > 0 && nextM && (
                   <div className="inst-short" aria-live="polite">
                     <div className="inst-short-row">
-                      <span>{k.leftAfterPay} <small>({tr(d.sales.monthN, { n: nextM.month })})</small></span>
+                      <span>{w.leftAfterPay} <small>({tr(w.nth, { n: nextM.month })})</small></span>
                       <strong>{fmtMoney(shortOf)} {d.common.sum}</strong>
                     </div>
                     {/* Oy to'liq yopilmaguncha ochiq turadi — qoldiq keyingi oylarga bo'linmaydi */}
-                    <p className="inst-short-hint">{k.staysHint}</p>
+                    <p className="inst-short-hint">{w.staysHint}</p>
                   </div>
                 )}
                 <div className="inst-partial-actions">

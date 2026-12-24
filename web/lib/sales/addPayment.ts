@@ -14,7 +14,7 @@ import type { PayMethod } from '../payMethods';
 import { tr } from '../i18n/fmt';
 import { branchFilter } from '../branchScope';
 import { applySalePayment } from '../salePayment';
-import { computeInstallmentPlan, installmentPaymentMonths, installmentPaymentNote, spreadShortfall } from '../installment';
+import { UNIT_WORD, computeInstallmentPlan, installmentPaymentMonths, installmentPaymentNote, spreadShortfall } from '../installment';
 import { recordAudit } from '../audit';
 import { getTenantModels } from '../tenantDb';
 import { syncSaleLoyalty } from '../loyalty/ops';
@@ -60,12 +60,14 @@ export async function addSalePayment(
   if (sale.paymentType === 'bank_credit') return { ok: false, error: { code: 'bankSalePayment' } };
   if (amount > sale.remainingAmount) return { ok: false, error: { code: 'remainingIs', remaining: sale.remainingAmount } };
 
-  const schedule = sale.paymentType === 'installment' ? computeInstallmentPlan(sale)?.schedule ?? [] : [];
+  const plan = sale.paymentType === 'installment' ? computeInstallmentPlan(sale) : null;
+  const schedule = plan?.schedule ?? [];
+  const unit = plan?.unit ?? 'month';
   const spread = schedule.length > 0 && input.spread ? spreadShortfall(schedule, amount) : null;
   const months = schedule.length > 0 ? installmentPaymentMonths(schedule, amount) : undefined;
   const note = input.note?.trim();
   const plainNote = !note || note === input.defaultNote;
-  const autoNote = plainNote && schedule.length > 0 ? installmentPaymentNote(schedule, amount, spread) : undefined;
+  const autoNote = plainNote && schedule.length > 0 ? installmentPaymentNote(schedule, amount, spread, unit) : undefined;
 
   // Atomik: qoldiq sharti bilan bitta yozuv. expectPaid: jadval/izoh/qoldiq shu holatdan hisoblandi —
   // orada boshqa to'lov tushsa, yozilmaydi (qayta urinish)
@@ -95,7 +97,7 @@ export async function addSalePayment(
       entity: 'sale',
       entityId: saleId,
       summary: `To'lov qabul qilindi: ${sale.saleNo} · ${amount.toLocaleString('uz-UZ')} so'm, ${method} (qoldiq ${res.remainingAmount.toLocaleString('uz-UZ')} so'm)`
-        + (spread ? ` · ${spread.month}-oydan ${spread.carry.toLocaleString('uz-UZ')} so'm ${spread.from}–${spread.to}-oylarga bo'lindi` : '')
+        + (spread ? ` · ${spread.month}-${UNIT_WORD[unit]}dan ${spread.carry.toLocaleString('uz-UZ')} so'm ${spread.from}–${spread.to}-${UNIT_WORD[unit]}larga bo'lindi` : '')
         + ` [${input.source}]`,
       meta: { amount, method, remaining: res.remainingAmount, status: res.status, source: input.source, ...(spread ? { carry: spread.carry, carryFrom: spread.from, carryTo: spread.to } : {}) },
     });

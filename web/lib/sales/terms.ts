@@ -9,14 +9,17 @@
 import type { PaymentType, ISaleBankPart } from '../models/tenant/Sale';
 import type { Locale } from '../i18n/config';
 import { MAX_BANK_DEBT_DAYS, MAX_BANK_PARTS, bankPartsTotal, parseBankPartsInput, validateBankParts, type BankPartsError } from '../bankCredit';
-import { FIRST_PAY_MAX_MONTHS, installmentDueDate, normPayDay } from '../installment';
+import {
+  FIRST_PAY_MAX_MONTHS, INSTALLMENT_MAX, addInstallmentUnits, installmentDueDate, installmentMonthsEq, normInstallmentUnit, normPayDay,
+  type InstallmentUnit,
+} from '../installment';
 import { addMonthsClamped } from '../dates';
 import { pq294MonthsError } from '../pq294';
 import type { Dict } from '../i18n/dict';
 import { tr } from '../i18n/fmt';
 
 /** Nasiya oylari chegarasi (kirish validatsiyasi ham shu) */
-export const SALE_MAX_MONTHS = 60;
+export const SALE_MAX_MONTHS = INSTALLMENT_MAX.month;
 
 export interface SaleTermsInput {
   /** Foydalanuvchi tanlagan tur (bank + mijoz qismida — haqiqiy tur shu yerda aniqlanadi) */
@@ -26,11 +29,14 @@ export interface SaleTermsInput {
   paid?: number;
   /** Sotuvdagi tovar qatorlari soni (nasiya va bank + mijoz qismi — bitta tovar) */
   lineCount: number;
+  /** Nasiya to'lovlari soni — `installmentUnit` birligida */
   months?: number;
+  /** Nasiya tartibi: 'day' | 'week' | 'month' (yo'q yoki noma'lum — oylik) */
+  installmentUnit?: unknown;
   payDay?: unknown;
   /**
    * Nasiya: birinchi to'lov sanasi (kalendardan, `YYYY-MM-DD`). Berilsa — to'lov kuni shu sananing kuni,
-   * jadval shu sanadan boshlanadi (`installmentStartAt` = sana − 1 oy, 1-oy aynan shu sana).
+   * jadval shu sanadan boshlanadi (`installmentStartAt` = sana − 1 davr, 1-to'lov aynan shu sana).
    */
   firstPayAt?: unknown;
   /** Qarz muddati (kiritilgan sana) */
@@ -54,6 +60,7 @@ export interface SaleTerms {
   bankDebt: boolean;
   bankNasiya: boolean;
   months?: number;
+  unit: InstallmentUnit;
   payDay?: number;
   /** Nasiya jadvali boshi (birinchi to'lov sanasi tanlangan bo'lsa) */
   installmentStartAt?: Date;
@@ -63,7 +70,7 @@ export interface SaleTerms {
 
 export type SaleTermsError =
   | { code: 'installmentOneItem' | 'bankNasiyaOneItem' | 'paidExceeds' | 'nasiyaDisabled' | 'creditKassaDisabled' | 'bankRequired' | 'bankNotFound' | 'monthsRequired' | 'badFirstPay' }
-  | { code: 'debtDaysRequired'; max: number }
+  | { code: 'debtDaysRequired' | 'partsRequired'; max: number }
   | { code: 'nasiyaPartTooBig'; rest: number }
   | { code: 'bankParts'; reason: BankPartsError; financed: number }
   | { code: 'pq294'; message: string };
@@ -119,21 +126,24 @@ export async function resolveSaleTerms(
   let months: number | undefined;
   let payDay: number | undefined;
   let installmentStartAt: Date | undefined;
+  const unit: InstallmentUnit = paymentType === 'installment' ? normInstallmentUnit(input.installmentUnit) : 'month';
   if (paymentType === 'installment') {
-    payDay = normPayDay(input.payDay);
+    payDay = unit === 'month' ? normPayDay(input.payDay) : undefined;
     const first = parseFirstPayDay(input.firstPayAt);
     if (first === 'bad') return { ok: false, error: { code: 'badFirstPay' } };
     if (first) {
       // Bugundan oldin yoki 3 oydan uzoq — xato (adashib tanlangan sana)
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       if (first < today || first > addMonthsClamped(today, FIRST_PAY_MAX_MONTHS)) return { ok: false, error: { code: 'badFirstPay' } };
-      payDay = first.getDate();
-      installmentStartAt = addMonthsClamped(first, -1);
+      if (unit === 'month') payDay = first.getDate();
+      installmentStartAt = addInstallmentUnits(first, -1, unit);
     }
     const raw = Number(input.months);
-    months = Number.isFinite(raw) && raw >= 1 ? Math.min(SALE_MAX_MONTHS, Math.floor(raw)) : undefined;
+    // Kunlik / haftalikda chegaradan ko'p — xato (jimgina qisqartirilsa, to'lov summasi kutilgandan katta chiqadi)
+    if (unit !== 'month' && !(raw >= 1 && Math.floor(raw) <= INSTALLMENT_MAX[unit])) return { ok: false, error: { code: 'partsRequired', max: INSTALLMENT_MAX[unit] } };
+    months = Number.isFinite(raw) && raw >= 1 ? Math.min(INSTALLMENT_MAX[unit], Math.floor(raw)) : undefined;
     if (!months) return { ok: false, error: { code: 'monthsRequired' } };
-    const pq = pq294MonthsError(months, now, input.locale);
+    const pq = pq294MonthsError(installmentMonthsEq(months, unit), now, input.locale);
     if (pq) return { ok: false, error: { code: 'pq294', message: pq } };
   }
 
@@ -141,15 +151,15 @@ export async function resolveSaleTerms(
   let dueDate: Date | undefined;
   if (total > paid && paymentType !== 'cash') {
     if (input.dueDate && !Number.isNaN(input.dueDate.getTime())) dueDate = input.dueDate;
-    if (paymentType === 'installment' && months) dueDate = installmentDueDate(installmentStartAt ?? now, months, payDay);
+    if (paymentType === 'installment' && months) dueDate = installmentDueDate(installmentStartAt ?? now, months, payDay, unit);
     if (bankDebt && !dueDate) dueDate = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + debtDays!));
   }
 
-  return { ok: true, terms: { paymentType, paid, bankParts, bankSplit, bankDebt, bankNasiya, months, payDay, installmentStartAt, dueDate } };
+  return { ok: true, terms: { paymentType, paid, bankParts, bankSplit, bankDebt, bankNasiya, months, unit, payDay, installmentStartAt, dueDate } };
 }
 
 /** `YYYY-MM-DD` → mahalliy kun boshi; bo'sh — null, noto'g'ri — 'bad' */
-function parseFirstPayDay(v: unknown): Date | null | 'bad' {
+export function parseFirstPayDay(v: unknown): Date | null | 'bad' {
   const s = typeof v === 'string' ? v.trim() : '';
   if (!s) return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
@@ -164,6 +174,7 @@ export function saleTermsErrorText(e: SaleTermsError, d: Dict): string {
   const sum = (n: number) => n.toLocaleString('uz-UZ');
   switch (e.code) {
     case 'debtDaysRequired': return tr(m.debtDaysRequired, { n: e.max });
+    case 'partsRequired': return tr(m.partsRequired, { n: e.max });
     case 'nasiyaPartTooBig': return tr(m.nasiyaPartTooBig, { sum: sum(e.rest) });
     case 'pq294': return e.message;
     case 'bankParts':

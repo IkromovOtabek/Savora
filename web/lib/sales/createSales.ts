@@ -311,6 +311,7 @@ export async function writeSales(
         paidAmount: paid,
         remainingAmount: remaining,
         installmentMonths: terms.months,
+        ...(terms.unit !== 'month' ? { installmentUnit: terms.unit } : {}),
         payDay: terms.payDay,
         ...(terms.installmentStartAt ? { installmentStartAt: terms.installmentStartAt } : {}),
         // Nasiya boshlang'ich to'lovi = sotuv paytidagi to'langan (oy jadvali shu asosda)

@@ -1,6 +1,34 @@
 import { ISale } from './models/tenant/Sale';
 import { addMonthsClamped } from './dates';
 
+/**
+ * Nasiya to'lov tartibi: kunlik / haftalik / oylik. Sotuvda `installmentUnit` yo'q — oylik (barcha eski sotuvlar).
+ * `installmentMonths` — to'lovlar soni (shu birlikda), «month» nomlari ham «davr» ma'nosida.
+ */
+export type InstallmentUnit = 'day' | 'week' | 'month';
+export const INSTALLMENT_UNITS: readonly InstallmentUnit[] = ['day', 'week', 'month'];
+/** To'lovlar soni chegarasi: 1 yil (oylikda — 60 oy) */
+export const INSTALLMENT_MAX: Record<InstallmentUnit, number> = { day: 365, week: 52, month: 60 };
+/** O'zbekcha so'z (DB izohlari, Telegram, audit): 3-kun, 3-haftaga, 2–4-oylarga */
+export const UNIT_WORD: Record<InstallmentUnit, string> = { day: 'kun', week: 'hafta', month: 'oy' };
+
+export function normInstallmentUnit(v: unknown): InstallmentUnit {
+  return v === 'day' || v === 'week' ? v : 'month';
+}
+
+/** Muddat oyda (yuqoriga yaxlitlangan) — PQ-294 chegarasi va hisobotlar uchun: 365 kun = 52 hafta = 12 oy */
+export function installmentMonthsEq(n: number, unit: InstallmentUnit): number {
+  return unit === 'month' ? n : Math.ceil((n * 12) / INSTALLMENT_MAX[unit]);
+}
+
+/** Sana + N davr (kun/hafta — kalendar bo'yicha, oy — oy oxiridan oshmaydi) */
+export function addInstallmentUnits(d: Date, n: number, unit: InstallmentUnit): Date {
+  if (unit === 'month') return addMonthsClamped(d, n);
+  const x = new Date(d.getTime());
+  x.setDate(x.getDate() + n * (unit === 'week' ? 7 : 1));
+  return x;
+}
+
 /** Oy holati: to'landi / qisman / muddati kelmagan / muddati o'tgan. */
 export type InstallmentState = 'paid' | 'partial' | 'upcoming' | 'overdue';
 
@@ -22,7 +50,8 @@ export interface InstallmentPlan {
   bank: number; // banklar to'lagan qism (oddiy nasiyada 0) — Kredit kassada hisoblanadi
   down: number; // boshlang'ich to'lov
   monthly: number; // asosiy oylik to'lov (yaxlitlangan)
-  months: number; // oylar soni
+  months: number; // to'lovlar soni (kun / hafta / oy — unit)
+  unit: InstallmentUnit; // to'lov tartibi
   monthsPaid: number; // to'langan oylar soni
   paid: number; // jami to'langan
   remaining: number; // qoldiq
@@ -36,7 +65,7 @@ type SaleForPlan = Pick<
   ISale,
   'totalAmount' | 'paidAmount' | 'remainingAmount' | 'installmentMonths' | 'payments' | 'downPayment' | 'createdAt'
   | 'payDay' | 'installmentAmounts'
-> & Partial<Pick<ISale, 'bankParts' | 'installmentStartAt'>>;
+> & Partial<Pick<ISale, 'bankParts' | 'installmentStartAt' | 'installmentUnit'>>;
 
 /** Nasiya: birinchi to'lov sanasi tanlovi chegarasi (bugundan, oy) — forma va lib/sales/terms */
 export const FIRST_PAY_MAX_MONTHS = 3;
@@ -51,8 +80,14 @@ export function normPayDay(v: unknown): number | undefined {
  * N-oy to'lov sanasi. To'lov kuni tanlangan bo'lsa — sotuvdan keyingi N-oyning shu kuni
  * (qisqa oyda — oy oxiri), kun oxirigacha muddat (shu kuni to'lasa — kechikkan emas).
  * Tanlanmagan (eski sotuv) — sotuv sanasi + N oy.
+ * Kunlik / haftalik: boshlanish + N kun / hafta, kun oxirigacha (`payDay` ishlatilmaydi).
  */
-export function installmentDueDate(start: Date, month: number, payDay?: number | null): Date {
+export function installmentDueDate(start: Date, month: number, payDay?: number | null, unit: InstallmentUnit = 'month'): Date {
+  if (unit !== 'month') {
+    const d = addInstallmentUnits(start, month, unit);
+    d.setHours(23, 59, 59, 999);
+    return d;
+  }
   const day = normPayDay(payDay);
   if (!day) return addMonthsClamped(start, month);
   const y = start.getFullYear();
@@ -120,6 +155,7 @@ export function computeInstallmentPlan(sale: SaleForPlan, now: Date = new Date()
   const startAt = sale.installmentStartAt ?? sale.createdAt;
   const start = startAt ? new Date(startAt) : now;
   const nowT = now.getTime();
+  const unit = normInstallmentUnit(sale.installmentUnit);
 
   const schedule: InstallmentMonth[] = [];
   for (let i = 1; i <= months; i++) {
@@ -130,7 +166,7 @@ export function computeInstallmentPlan(sale: SaleForPlan, now: Date = new Date()
     const paid = amount > 0 && paidAmount >= amount;
 
     // 31-yanvar + 1 oy → fevral oxiri (setMonth kabi 3-martga "sakrab" ketmaydi)
-    const dueDate = installmentDueDate(start, i, sale.payDay);
+    const dueDate = installmentDueDate(start, i, sale.payDay, unit);
     const overdue = dueDate.getTime() <= nowT;
 
     // Holat: to'liq → paid; qisman to'langan → partial; aks holda muddat bo'yicha
@@ -150,6 +186,7 @@ export function computeInstallmentPlan(sale: SaleForPlan, now: Date = new Date()
     down,
     monthly: baseMonthly,
     months,
+    unit,
     monthsPaid: schedule.filter((s) => s.paid).length,
     paid: sale.paidAmount,
     remaining: sale.remainingAmount,
@@ -227,16 +264,22 @@ export function spreadShortfall(schedule: InstallmentMonth[], amount: number): S
  * "2-oy to'lovi", "2-oy (qisman)", "2–3-oy to'lovi", "2–4-oy (4-oy qisman)".
  * Izoh DB'da o'zbekcha saqlanadi (boshqa avtomatik izohlar kabi).
  */
-export function installmentPaymentNote(schedule: InstallmentMonth[], amount: number, spread?: ShortfallSpread | null): string | undefined {
+export function installmentPaymentNote(
+  schedule: InstallmentMonth[],
+  amount: number,
+  spread?: ShortfallSpread | null,
+  unit: InstallmentUnit = 'month',
+): string | undefined {
   const r = installmentPaymentMonths(schedule, amount);
   if (!r) return undefined;
   const { from: first, to: last } = r;
   const lastFull = !r.partialLast;
+  const w = UNIT_WORD[unit];
   const base = first === last
-    ? (lastFull ? `${first}-oy to'lovi` : `${first}-oy (qisman)`)
-    : (lastFull ? `${first}–${last}-oy to'lovi` : `${first}–${last}-oy (${last}-oy qisman)`);
+    ? (lastFull ? `${first}-${w} to'lovi` : `${first}-${w} (qisman)`)
+    : (lastFull ? `${first}–${last}-${w} to'lovi` : `${first}–${last}-${w} (${last}-${w} qisman)`);
   if (!spread) return base;
-  const target = spread.from === spread.to ? `${spread.from}-oyga o'tkazildi` : `${spread.from}–${spread.to}-oylarga bo'lindi`;
+  const target = spread.from === spread.to ? `${spread.from}-${w}ga o'tkazildi` : `${spread.from}–${spread.to}-${w}larga bo'lindi`;
   return `${base} · ${spread.carry.toLocaleString('uz-UZ')} so'm ${target}`;
 }
 

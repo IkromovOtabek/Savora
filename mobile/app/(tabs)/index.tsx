@@ -8,6 +8,7 @@ import { useAuth, useCan } from '@/lib/auth';
 import { useResource } from '@/lib/hooks';
 import { useTheme, tabular } from '@/lib/theme';
 import { fmtMoney, fmtCompact, fmtDayMonth, greeting, isOverdue, isToday, payLabel } from '@/lib/format';
+import type { InstallmentUnit } from '@/lib/installment';
 import { useDict, tr } from '@/lib/i18n';
 import {
   Screen, TopBar, IconButton, Group, GroupLink, Cell, Avatar, AmountColumn, Pill, StatCard, TileGrid, BrandMark, EmptyState, ErrorState, InlineError, Loading,
@@ -26,7 +27,7 @@ interface Summary {
 }
 interface Sale {
   id: string; saleNo: string; product: string; customer: string | null; paymentType: string;
-  totalAmount: number; remainingAmount: number; installmentMonths: number | null; dueDate: string | null;
+  totalAmount: number; remainingAmount: number; installmentMonths: number | null; installmentUnit?: InstallmentUnit; dueDate: string | null;
 }
 
 export default function Home() {
@@ -219,7 +220,7 @@ export default function Home() {
               key={x.id}
               left={<Avatar name={x.customer ?? x.product} />}
               title={x.customer ?? x.product}
-              subtitle={[x.installmentMonths ? tr(d.common.months, { n: x.installmentMonths }) : payLabel(x.paymentType), x.product].join(' · ')}
+              subtitle={[x.installmentMonths ? tr(d.installment[x.installmentUnit ?? 'month'].count, { n: x.installmentMonths }) : payLabel(x.paymentType), x.product].join(' · ')}
               right={<AmountColumn amount={fmtMoney(x.remainingAmount)}><Pill label={isOverdue(x.dueDate) ? d.common.overdue : d.common.today} tone={isOverdue(x.dueDate) ? 'bad' : 'warn'} /></AmountColumn>}
               onPress={() => router.push(`/sale/${x.id}`)}
             />

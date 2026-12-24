@@ -7,10 +7,15 @@ import type { SessionUser } from './session';
 import type { ISaleEditChange, ISaleReturn } from './models/tenant/Sale';
 import { branchFilter } from './branchScope';
 import { recordAudit } from './audit';
-import { computeInstallmentPlan } from './installment';
+import {
+  FIRST_PAY_MAX_MONTHS, INSTALLMENT_MAX, UNIT_WORD, addInstallmentUnits, computeInstallmentPlan, normInstallmentUnit, type InstallmentUnit,
+} from './installment';
+import { addMonthsClamped } from './dates';
+import { localDateKey } from './gs1';
+import { relabelInstallmentPayments } from './sales/editPayment';
 import { resolveSaleCustomer, type SaleCustomerError } from './saleCustomer';
 import { computeProductSwap, respreadInstallmentAmounts, type PriceEditError, type SwapCalc, type SwapError, type SwapSettle } from './saleEdit';
-import { SALE_MAX_MONTHS } from './sales/terms';
+import { parseFirstPayDay } from './sales/terms';
 import type { IProduct } from './models/tenant/Product';
 import type { PayMethod } from './payMethods';
 import { bankPartsTotal, saleBankParts } from './bankCredit';
@@ -50,14 +55,18 @@ export interface SaleEditInput {
   method?: PayMethod;
   /** Nasiya muddati: oylar soni (to'langan oylar saqlanadi, jadval teng bo'linadi) */
   installmentMonths?: number;
-  /** Nasiya to'lov kuni (1–31); null — sotuv sanasi bo'yicha */
+  /** Nasiya tartibi: kunlik / haftalik / oylik */
+  installmentUnit?: InstallmentUnit;
+  /** Birinchi to'lov sanasi (YYYY-MM-DD) — butun jadval shu kundan suriladi (oylikda to'lov kuni ham shu kun) */
+  firstPayAt?: string;
+  /** Nasiya to'lov kuni (1–31); null — sotuv sanasi bo'yicha (faqat oylikda) */
   payDay?: number | null;
 }
 
 export type SaleEditError =
   | 'notFound' | 'noChanges' | 'conflict' | 'pricePerm' | 'customerRequired' | 'dueNotAllowed' | 'badDate'
   | Exclude<PriceEditError, 'same'> | SwapError | SaleCustomerError
-  | 'swapSame' | 'swapNotInStock' | 'swapQty' | 'swapMarked' | 'swapNoPrice' | 'termsNotAllowed' | 'badMonths' | 'badPayDay'
+  | 'swapSame' | 'swapNotInStock' | 'swapQty' | 'swapMarked' | 'swapNoPrice' | 'termsNotAllowed' | 'badMonths' | 'badPayDay' | 'badFirstPay'
   /** Bonus hisoblangan yoki bonus bilan to'langan sotuvda mijozni almashtirib bo'lmaydi (bonus boshqa mijozniki bo'lib qoladi) */
   | 'loyaltyCustomer';
 
@@ -239,24 +248,67 @@ export async function editSale(
     }
   }
 
-  // 5) Nasiya muddati: oylar soni va to'lov kuni (to'lovlar oylarga qaytadan taqsimlanadi — jadval teng bo'linadi)
-  if (input.installmentMonths !== undefined && input.installmentMonths !== (sale.installmentMonths ?? 0)) {
-    if (sale.paymentType !== 'installment') return { ok: false, error: 'termsNotAllowed' };
-    const n = input.installmentMonths;
-    if (!Number.isInteger(n) || n < 1 || n > SALE_MAX_MONTHS) return { ok: false, error: 'badMonths' };
-    set.installmentMonths = n;
-    // Oylar soni o'zgarsa — eski oylik summalar yaroqsiz (narx bilan qayta taqsimlangan bo'lsa ham)
+  // 5) Nasiya muddati: tartib, to'lovlar soni, birinchi to'lov sanasi va to'lov kuni (to'lovlar jadvalga qaytadan taqsimlanadi)
+  const oldUnit = normInstallmentUnit(sale.installmentUnit);
+  const unit = input.installmentUnit ?? oldUnit;
+  const unitChanged = unit !== oldUnit;
+  const parts = input.installmentMonths ?? sale.installmentMonths ?? 0;
+  const partsChanged = parts !== (sale.installmentMonths ?? 0);
+  if ((unitChanged || partsChanged) && sale.paymentType !== 'installment') return { ok: false, error: 'termsNotAllowed' };
+  if ((unitChanged || partsChanged) && (!Number.isInteger(parts) || parts < 1 || parts > INSTALLMENT_MAX[unit])) return { ok: false, error: 'badMonths' };
+  if (unitChanged) {
+    if (unit === 'month') unset.installmentUnit = '';
+    else set.installmentUnit = unit;
+    changes.push({ field: 'installmentUnit', from: oldUnit, to: unit });
+  }
+  if (partsChanged) {
+    set.installmentMonths = parts;
+    // To'lovlar soni o'zgarsa — eski summalar yaroqsiz (narx bilan qayta taqsimlangan bo'lsa ham)
     delete set.installmentAmounts;
     unset.installmentAmounts = '';
-    changes.push({ field: 'installmentMonths', from: String(sale.installmentMonths ?? ''), to: String(n) });
+    changes.push({ field: 'installmentMonths', from: String(sale.installmentMonths ?? ''), to: String(parts) });
   }
-  if (input.payDay !== undefined && (input.payDay ?? null) !== (sale.payDay ?? null)) {
+  let payDay = input.payDay;
+  if (unit !== 'month') payDay = sale.payDay ? null : undefined;
+  if (input.firstPayAt) {
     if (sale.paymentType !== 'installment') return { ok: false, error: 'termsNotAllowed' };
-    const pd = input.payDay;
-    if (pd !== null && (!Number.isInteger(pd) || pd < 1 || pd > 31)) return { ok: false, error: 'badPayDay' };
-    if (pd === null) unset.payDay = '';
-    else set.payDay = pd;
-    changes.push({ field: 'payDay', from: sale.payDay ? String(sale.payDay) : '', to: pd ? String(pd) : '' });
+    const first = parseFirstPayDay(input.firstPayAt);
+    const oldFirst = plan ? localDateKey(plan.schedule[0].dueDate) : '';
+    if (!first || first === 'bad') return { ok: false, error: 'badFirstPay' };
+    if (input.firstPayAt !== oldFirst || unitChanged) {
+      // Sotuv kunidan oldin yoki (bugundan) 3 oydan uzoq bo'lmasin; o'zgarmagan sana tekshirilmaydi
+      const bad = (sale.createdAt && input.firstPayAt < localDateKey(new Date(sale.createdAt))) || first > addMonthsClamped(new Date(), FIRST_PAY_MAX_MONTHS);
+      if (input.firstPayAt !== oldFirst && bad) return { ok: false, error: 'badFirstPay' };
+      set.installmentStartAt = addInstallmentUnits(first, -1, unit);
+      if (unit === 'month') payDay = first.getDate();
+      if (input.firstPayAt !== oldFirst) changes.push({ field: 'firstPay', from: oldFirst, to: input.firstPayAt });
+    }
+  }
+  if (payDay !== undefined && (payDay ?? null) !== (sale.payDay ?? null)) {
+    if (sale.paymentType !== 'installment') return { ok: false, error: 'termsNotAllowed' };
+    if (payDay !== null && (!Number.isInteger(payDay) || payDay < 1 || payDay > 31)) return { ok: false, error: 'badPayDay' };
+    if (payDay === null) unset.payDay = '';
+    else set.payDay = payDay;
+    // Kunlik / haftalikka o'tganda to'lov kuni shunchaki kerak emas — tarixda alohida yozilmaydi
+    if (unit === 'month') changes.push({ field: 'payDay', from: sale.payDay ? String(sale.payDay) : '', to: payDay ? String(payDay) : '' });
+  }
+  if (sale.paymentType === 'installment' && changes.some((c) => ['installmentUnit', 'installmentMonths', 'firstPay', 'payDay'].includes(c.field))) {
+    const next = {
+      ...sale, ...set, installmentMonths: parts,
+      installmentUnit: unit === 'month' ? undefined : unit,
+      payDay: unset.payDay === '' ? undefined : ((set.payDay as number | undefined) ?? sale.payDay),
+      installmentAmounts: unset.installmentAmounts === '' ? undefined : ((set.installmentAmounts as number[] | undefined) ?? sale.installmentAmounts),
+    };
+    // Muddat — yangi jadvalning oxirgi to'lovi
+    const last = computeInstallmentPlan(next)?.schedule.at(-1);
+    if (last && remainingAfter > 0) set.dueDate = last.dueDate;
+    if (unitChanged || partsChanged) {
+      // Eski to'lovlar endi boshqa davrlarga tushadi — izoh va cheklar yangi jadval bo'yicha
+      const rows = sale.payments.map((p) => ({ ...p, ...(partsChanged ? { carry: undefined } : {}) }));
+      // Bo'linish izohi («… 2–3-oylarga bo'lindi») ham carry bilan birga eskiradi — relabel asosiy qismini yozadi
+      relabelInstallmentPayments({ ...next, paidAmount: sale.paidAmount }, rows, price?.newDown ?? down);
+      set.payments = rows;
+    }
   }
 
   if (changes.length === 0) return { ok: false, error: 'noChanges' };
@@ -283,7 +335,7 @@ export async function editSale(
   }
   if (price && price.collectNow > 0) {
     // Farqni mijoz hozir to'ladi — kassaga bugun, tanlangan usul bilan
-    push.payments = {
+    const collected = {
       amount: price.collectNow,
       paidAt: now,
       note: swap ? 'Tovar almashtirildi — farq' : "Narx o'zgartirildi — farq",
@@ -291,6 +343,9 @@ export async function editSale(
       method,
       balanceAfter: price.newRemaining,
     };
+    // Izohlar qayta yozilgan bo'lsa massiv to'liq yoziladi ($set va $push bir maydonga birga bo'lmaydi)
+    if (Array.isArray(set.payments)) (set.payments as unknown[]).push(collected);
+    else push.payments = collected;
   }
 
   // Yangi tovar ombordan (atomik); sotuv yozilmasa — qaytariladi
@@ -312,6 +367,7 @@ export async function editSale(
       paidAmount: sale.paidAmount,
       remainingAmount: sale.remainingAmount,
       productId: sale.productId,
+      ...(set.payments ? { payments: { $size: sale.payments.length } } : {}),
     },
     {
       ...(Object.keys(set).length ? { $set: set } : {}),
@@ -348,7 +404,7 @@ export async function editSale(
     siblings = r.modifiedCount ?? 0;
   }
 
-  const parts = changes.map((c) => {
+  const lines = changes.map((c) => {
     if (c.field === 'product') return `tovar: ${c.from || '—'} → ${c.to || '—'}`;
     if (c.field === 'totalAmount') {
       const extra = money && money.refundAmount > 0 ? ` (mijozga qaytarildi ${sum(money.refundAmount)} so'm)`
@@ -358,7 +414,9 @@ export async function editSale(
     }
     if (c.field === 'customer') return `mijoz: ${c.from || '—'} → ${c.to || '—'}${siblings ? ` (xariddagi yana ${siblings} ta tovar)` : ''}`;
     if (c.field === 'dueDate') return `muddat: ${c.from || '—'} → ${c.to || '—'}`;
-    if (c.field === 'installmentMonths') return `nasiya: ${c.from || '—'} → ${c.to} oy`;
+    if (c.field === 'installmentMonths') return `nasiya: ${c.from || '—'} → ${c.to} ${UNIT_WORD[unit]}`;
+    if (c.field === 'installmentUnit') return `tartib: ${UNIT_WORD[normInstallmentUnit(c.from)]} → ${UNIT_WORD[unit]}`;
+    if (c.field === 'firstPay') return `birinchi to'lov: ${c.from || '—'} → ${c.to}`;
     if (c.field === 'payDay') return `to'lov kuni: ${c.from || '—'} → ${c.to || '—'}`;
     return 'izoh';
   });
@@ -366,7 +424,7 @@ export async function editSale(
     action: 'sale.edit',
     entity: 'sale',
     entityId: String(sale._id),
-    summary: `Sotuv tahrirlandi: ${sale.saleNo} · ${parts.join(' · ')}`,
+    summary: `Sotuv tahrirlandi: ${sale.saleNo} · ${lines.join(' · ')}`,
     meta: {
       changes,
       ...(money ? { delta: money.delta, refundAmount: money.refundAmount, debtReduced: money.debtReduced, remaining: money.newRemaining } : {}),

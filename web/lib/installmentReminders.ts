@@ -3,7 +3,7 @@ import { getTenantModels } from './tenantDb';
 import { resolveOrgFeatures } from './features';
 import { isOrganizationActive } from './models/master/Organization';
 import { sendTelegramTo, tgEscape } from './telegram';
-import { computeInstallmentPlan } from './installment';
+import { UNIT_WORD, computeInstallmentPlan } from './installment';
 import { pushToShop, orgIdsWithPush, type PushMessage } from './push';
 
 function money(n: number): string {
@@ -77,7 +77,7 @@ export async function sendDailyInstallmentReminders(): Promise<{
         `⏰ <b>Nasiya to'lov muddati o'tdi</b>\n\n` +
         `Mahsulot: <b>${tgEscape(s.productSnapshot.name)}</b>\n` +
         `Mijoz: ${cust}${phone}\n` +
-        `Muddati o'tgan: <b>${overdue.length} oy</b> — ${money(overdueSum)} so'm\n` +
+        `Muddati o'tgan: <b>${overdue.length} ${UNIT_WORD[plan.unit]}</b> — ${money(overdueSum)} so'm\n` +
         `Eng erta muddat: <b>${dateStr(overdue[0].dueDate)}</b>\n` +
         `Umumiy qoldiq: <b>${money(s.remainingAmount)} so'm</b>`;
 

@@ -14,7 +14,7 @@ import { isOwnUploadUrl } from '@/lib/fileUrl';
 import { sellableInfo } from '@/lib/productKinds';
 import { isFractionalUnit, priceTimesQty, qtyLabel } from '@/lib/qty';
 import { applySalePayment } from '@/lib/salePayment';
-import { computeInstallmentPlan, installmentPaymentMonths, installmentPaymentNote, spreadShortfall } from '@/lib/installment';
+import { INSTALLMENT_MAX, normInstallmentUnit, computeInstallmentPlan, installmentPaymentMonths, installmentPaymentNote, spreadShortfall } from '@/lib/installment';
 import { searchSaleCustomers, type SaleCustomerSearch } from '@/lib/saleCustomer';
 import { branchFilter } from '@/lib/branchScope';
 import { logError } from '@/lib/logger';
@@ -268,7 +268,9 @@ export async function createSaleAction(_prev: State, formData: FormData): Promis
     paymentType: zField((v) => parsePaymentType(String(v ?? 'cash'))),
     totalAmount: zMoney(m.badTotal, { min: 1 }),
     paidAmount: zMoney(m.badPaid, { optional: true }),
-    installmentMonths: zOptInt(m.monthsRequired, 1, 60),
+    // Nasiya to'lovlari soni va tartibi (day / week / month) — chegara tartibga qarab lib/sales/terms da
+    installmentMonths: zOptInt(m.monthsRequired, 1, INSTALLMENT_MAX.day),
+    installmentUnit: zText(5),
     // Nasiya: har oyning qaysi kuni to'laydi (1–31)
     payDay: zOptInt(m.badPayDay, 1, 31),
     // Nasiya: birinchi to'lov sanasi (kalendar, YYYY-MM-DD) — to'lov kuni va jadval boshi shundan
@@ -347,10 +349,11 @@ export async function createSaleAction(_prev: State, formData: FormData): Promis
     if (r) return permissionDeniedError(r);
   }
 
+  if ((parsed.data.installmentMonths ?? 0) > INSTALLMENT_MAX[normInstallmentUnit(parsed.data.installmentUnit)]) return { error: m.monthsRequired };
   // To'lov shartlari: nasiya, bank krediti (+ mijoz qismi), muddat — lib/sales/terms (mobil bilan bir qoida)
   const t = await resolveSaleTerms({
     paymentType: parsed.data.paymentType, total: totalAmount, paid: parsed.data.paidAmount, lineCount: lines.length,
-    months: parsed.data.installmentMonths, payDay: parsed.data.payDay, firstPayAt: parsed.data.firstPayAt, dueDate: parsed.data.dueDate,
+    months: parsed.data.installmentMonths, installmentUnit: parsed.data.installmentUnit, payDay: parsed.data.payDay, firstPayAt: parsed.data.firstPayAt, dueDate: parsed.data.dueDate,
     bankParts: parsed.data.bankParts, bankName, nasiyaAmount: parsed.data.nasiyaAmount, bankTermUnit: parsed.data.bankTermUnit,
     debtDays: parsed.data.debtDays, features, locale, now: day.at,
   }, async (names) => (await CreditBank.countDocuments({ name: { $in: names }, active: true })) === names.length);
@@ -484,7 +487,7 @@ export async function returnSaleItemsAction(_prev: State, formData: FormData): P
 }
 
 /**
- * Xato kiritilgan to'lov summasini tuzatish — lib/sales/editPayment.
+ * Xato kiritilgan to'lov summasi va sanasini tuzatish — lib/sales/editPayment.
  * Huquq: «sale.edit» + «sale.editPrice» — pul bilan bog'liq amal.
  */
 export async function editSalePaymentAction(_prev: State, formData: FormData): Promise<State> {
@@ -498,15 +501,20 @@ export async function editSalePaymentAction(_prev: State, formData: FormData): P
     saleId: zId(m.saleNotFound),
     paymentId: zId(m.payEditNotFound),
     amount: zText(20),
+    paidOn: zText(10),
   }), formToObject(formData), m.payEditBadAmount);
   if (!parsed.ok) return { error: parsed.error };
   const { saleId, paymentId } = parsed.data;
   const amount = Number(parsed.data.amount.replace(/\s/g, ''));
 
-  const r = await editSalePayment({ Sale }, user, { saleId, paymentId, amount });
+  const r = await editSalePayment({ Sale }, user, { saleId, paymentId, amount, paidOn: parsed.data.paidOn || undefined });
   if (!r.ok) {
     if (r.error.code === 'tooMuch') return { error: tr(m.payEditTooMuch, { sum: r.error.max.toLocaleString('uz-UZ') }) };
-    const err: Record<Exclude<PaymentEditError['code'], 'tooMuch'>, string> = {
+    if (r.error.code === 'badDay') {
+      const day = (v: string) => v.split('-').reverse().join('.');
+      return { error: tr(m.payEditBadDay, { from: day(r.error.from), to: day(r.error.to) }) };
+    }
+    const err: Record<Exclude<PaymentEditError['code'], 'tooMuch' | 'badDay'>, string> = {
       notFound: m.payEditNotFound,
       cancelled: m.editCancelled,
       notAllowed: m.payEditNotAllowed,
@@ -553,6 +561,7 @@ function saleEditErrorText(e: Exclude<SaleEditError, 'pricePerm'>, m: Awaited<Re
     termsNotAllowed: m.editTermsNotAllowed,
     badMonths: m.editBadMonths,
     badPayDay: m.editBadPayDay,
+    badFirstPay: m.editBadFirstPay,
   };
   return err[e];
 }
@@ -585,6 +594,8 @@ export async function editSaleAction(_prev: State, formData: FormData): Promise<
     method: zText(10),
     termsOn: zText(1),
     installmentMonths: zText(3),
+    installmentUnit: zText(5),
+    firstPayAt: zText(10),
     payDay: zText(2),
   }), formToObject(formData), m.saleNotFound);
   if (!parsed.ok) return { error: parsed.error };
@@ -617,6 +628,9 @@ export async function editSaleAction(_prev: State, formData: FormData): Promise<
       if (!Number.isInteger(months)) return { error: m.editBadMonths };
       input.installmentMonths = months;
     }
+    if (f.installmentUnit) input.installmentUnit = normInstallmentUnit(f.installmentUnit);
+    // Birinchi to'lov sanasi — kunlik / haftalikda (oylikda to'lov kuni tanlanadi)
+    if (f.firstPayAt) input.firstPayAt = f.firstPayAt;
     const pd = f.payDay.trim();
     input.payDay = pd ? Number(pd) : null;
     if (input.payDay !== null && !Number.isInteger(input.payDay)) return { error: m.editBadPayDay };
@@ -634,7 +648,7 @@ export async function editSaleAction(_prev: State, formData: FormData): Promise<
     revalidatePath('/app/products');
     revalidatePath(`/app/products/${f.productId}`);
   }
-  if (res.price || res.swap || res.changes.some((c) => c.field === 'installmentMonths' || c.field === 'payDay')) {
+  if (res.price || res.swap || res.changes.some((c) => ['installmentMonths', 'installmentUnit', 'firstPay', 'payDay'].includes(c.field))) {
     revalidatePath('/app/kassa');
     revalidatePath('/app/debts');
     revalidatePath('/app/nasiya');
@@ -670,7 +684,9 @@ async function changeSaleTypeForm(formData: FormData): Promise<State> {
     notes: zText(SALE_NOTES_MAX, d.common.tooLong),
     totalAmount: zText(20),
     method: zText(10),
-    installmentMonths: zOptInt(m.editBadMonths, 1, 60),
+    installmentMonths: zOptInt(m.editBadMonths, 1, INSTALLMENT_MAX.day),
+    installmentUnit: zText(5),
+    firstPayAt: zText(10),
     payDay: zOptInt(m.editBadPayDay, 1, 31),
     dueDate: zOptDate(m.badDate),
     bankParts: zText(4000, d.common.tooLong),
@@ -682,10 +698,13 @@ async function changeSaleTypeForm(formData: FormData): Promise<State> {
   if (!parsed.ok) return { error: parsed.error };
   const f = parsed.data;
 
+  if ((f.installmentMonths ?? 0) > INSTALLMENT_MAX[normInstallmentUnit(f.installmentUnit)]) return { error: m.editBadMonths };
   const input: SaleTypeChangeInput = {
     kind: f.typeTo,
     notes: formData.has('notes') ? f.notes : undefined,
     months: f.installmentMonths,
+    installmentUnit: normInstallmentUnit(f.installmentUnit),
+    firstPayAt: f.firstPayAt || undefined,
     payDay: f.payDay ?? null,
     dueDate: f.dueDate ?? null,
     customerUnit: f.bankTermUnit === 'days' ? 'days' : 'months',

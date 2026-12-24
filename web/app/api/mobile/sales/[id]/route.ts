@@ -7,7 +7,8 @@ import { loadUserPermissions, mobilePermissionDenied, saleViewScope, userCan } f
 import { permissionDeniedError } from '@/lib/permissions';
 import { getTenantModels } from '@/lib/tenantDb';
 import { branchFilter } from '@/lib/branchScope';
-import { computeInstallmentPlan } from '@/lib/installment';
+import { localDateKey } from '@/lib/gs1';
+import { INSTALLMENT_UNITS, computeInstallmentPlan, normInstallmentUnit, type InstallmentUnit } from '@/lib/installment';
 import { z } from 'zod';
 import { readJsonInput, zMoney, zOneOf, zText } from '@/lib/validation';
 import { PAY_METHODS, methodOf } from '@/lib/payMethods';
@@ -54,6 +55,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     paidAmount: s.paidAmount,
     remainingAmount: s.remainingAmount,
     installmentMonths: s.installmentMonths ?? null,
+    installmentUnit: normInstallmentUnit(s.installmentUnit),
+    // Birinchi to'lov sanasi (YYYY-MM-DD) — kunlik / haftalik jadvalni tahrirlash uchun
+    firstPay: plan ? localDateKey(plan.schedule[0].dueDate) : null,
+    saleDay: localDateKey(new Date(s.createdAt ?? Date.now())),
     dueDate: s.dueDate ?? null,
     status: s.status,
     createdAt: s.createdAt,
@@ -78,7 +83,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     // Ochiq chek havolasi — faqat yangi (checkoutId bor) sotuvlarda
     receiptPath: s.checkoutId && user.organizationId && s.status !== 'cancelled' ? receiptPath(user.organizationId, s.checkoutId) : null,
     plan: plan ? {
-      total: plan.total, down: plan.down, monthly: plan.monthly, months: plan.months,
+      total: plan.total, down: plan.down, monthly: plan.monthly, months: plan.months, unit: plan.unit,
       monthsPaid: plan.monthsPaid, remaining: plan.remaining, overdueCount: plan.overdueCount,
       // left — shu oydan qolgan qism (qisman to'lovda kamayadi); eski ilova uni e'tiborsiz qoldiradi
       schedule: plan.schedule.map((m) => ({ month: m.month, amount: m.amount, paidAmount: m.paidAmount, left: m.left, paid: m.paid, state: m.state, dueDate: m.dueDate })),
@@ -142,8 +147,9 @@ const EDIT_ERRORS: Record<SaleEditError, { error: string; status: number }> = {
   swapQty: { error: 'Yangi tovar miqdori yetarli emas yoki o\'lchov birligi mos emas.', status: 400 },
   swapMarked: { error: 'Markirovkali tovar bilan almashtirib bo\'lmaydi.', status: 400 },
   swapNoPrice: { error: 'Yangi tovar narxi ko\'rsatilmagan — summani kiriting.', status: 400 },
-  termsNotAllowed: { error: 'Oylar soni va to\'lov kuni faqat nasiya sotuvida o\'zgaradi.', status: 400 },
-  badMonths: { error: 'Oylar soni noto\'g\'ri (1–60).', status: 400 },
+  termsNotAllowed: { error: 'To\'lov tartibi, soni va kuni faqat nasiya sotuvida o\'zgaradi.', status: 400 },
+  badMonths: { error: 'To\'lovlar soni noto\'g\'ri (oylik 1–60, haftalik 1–52, kunlik 1–365).', status: 400 },
+  badFirstPay: { error: 'Birinchi to\'lov sanasi sotuv kunidan oldin yoki bugundan 3 oydan keyin bo\'lmasin.', status: 400 },
   badPayDay: { error: 'To\'lov kuni noto\'g\'ri (1–31).', status: 400 },
 };
 
@@ -152,7 +158,7 @@ const EDIT_ERRORS: Record<SaleEditError, { error: string; status: number }> = {
  * Body (yuborilmagan maydon o'zgarmaydi): customer: { id?, name, phone } | null, notes, dueDate: 'YYYY-MM-DD' | null, totalAmount,
  * product: { id, settle?, method? } — tovarni almashtirish (summa — yangi tovar narxi yoki totalAmount);
  * settle: 'now' | 'debt' (summa oshganda; standart — qarzga), method — hozirgi to'lov usuli;
- * installmentMonths, payDay (null — sotuv sanasi bo'yicha) — faqat nasiyada.
+ * installmentUnit ('day' | 'week' | 'month'), firstPayAt (YYYY-MM-DD, birinchi to'lov), installmentMonths, payDay (null — sotuv sanasi bo'yicha) — faqat nasiyada.
  */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await authenticateMobile(req);
@@ -182,7 +188,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }).optional(),
     settle: z.enum(['now', 'debt']).optional(),
     method: z.enum(PAY_METHODS).optional(),
-    installmentMonths: z.number().int('Oylar soni butun bo\'lishi kerak.').optional(),
+    installmentMonths: z.number().int('To\'lovlar soni butun bo\'lishi kerak.').optional(),
+    installmentUnit: z.enum(INSTALLMENT_UNITS as [InstallmentUnit, ...InstallmentUnit[]]).optional(),
+    firstPayAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Sana noto\'g\'ri.').optional(),
     payDay: z.union([z.null(), z.number().int('To\'lov kuni noto\'g\'ri.')]).optional(),
   }), { badJson: 'Noto\'g\'ri so\'rov.', fallback: 'Noto\'g\'ri so\'rov.' });
   if (!input.ok) return NextResponse.json({ error: input.error }, { status: 400 });
@@ -199,6 +207,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     settle: b.settle,
     method: b.method,
     installmentMonths: b.installmentMonths,
+    installmentUnit: b.installmentUnit,
+    firstPayAt: b.firstPayAt,
     payDay: b.payDay,
   };
 

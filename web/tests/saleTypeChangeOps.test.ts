@@ -175,4 +175,16 @@ describe.skipIf(!URI)('changeSaleType (MongoDB)', () => {
       m.Sale.findOne = orig;
     }
   });
+
+  it("qarz → haftalik nasiya: birinchi to'lov sanasi, birlik; naqdga qaytsa tozalanadi", async () => {
+    const s = await m.Sale.create(debtSale());
+    expect((await changeSaleType(m, admin, String(s._id), { kind: 'installment', months: 7, installmentUnit: 'week', firstPayAt: '2026-12-05' }, opts())).ok).toBe(true);
+    let after = await m.Sale.findById(s._id).lean();
+    expect(after).toMatchObject({ paymentType: 'installment', installmentUnit: 'week', installmentMonths: 7, downPayment: 300_000 });
+    const plan = computeInstallmentPlan(after, now)!;
+    expect([plan.unit, plan.schedule[0].dueDate.getDate(), plan.schedule[1].dueDate.getDate(), plan.schedule[0].amount]).toEqual(['week', 5, 12, 100_000]);
+    expect((await changeSaleType(m, admin, String(s._id), { kind: 'cash' }, opts())).ok).toBe(true);
+    after = await m.Sale.findById(s._id).lean();
+    expect(after.installmentUnit).toBeUndefined();
+  });
 });

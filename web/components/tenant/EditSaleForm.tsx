@@ -10,6 +10,8 @@ import type { PaymentType } from '@/lib/models/tenant/Sale';
 import type { ProductUnit } from '@/lib/businessTypes';
 import type { PayMethod } from '@/lib/payMethods';
 import { priceTimesQty } from '@/lib/qty';
+import { INSTALLMENT_MAX, INSTALLMENT_UNITS, addInstallmentUnits, type InstallmentUnit } from '@/lib/installment';
+import { localDateKey } from '@/lib/gs1';
 import { MAX_BANK_DEBT_DAYS, MAX_BANK_PARTS } from '@/lib/bankCredit';
 import PayMethodPicker from '@/components/tenant/PayMethodPicker';
 import PriceInput from '@/components/ui/PriceInput';
@@ -33,6 +35,10 @@ interface Props {
   downPayment: number;
   /** Nasiya: oylar soni va to'lov kuni (0 — sotuv sanasi bo'yicha) */
   installmentMonths: number;
+  installmentUnit: InstallmentUnit;
+  /** Birinchi to'lov sanasi va sotuv kuni (YYYY-MM-DD) */
+  firstPay: string;
+  saleDay: string;
   payDay: number;
   /** Shu xariddagi tovarlar soni (mijoz hammasiga qo'llanadi) */
   checkoutItems: number;
@@ -62,6 +68,9 @@ export interface SwapProduct {
   unit: ProductUnit | null;
 }
 
+/** Tartib almashganda taklif qilinadigan to'lovlar soni */
+const UNIT_DEFAULT: Record<InstallmentUnit, string> = { day: '30', week: '12', month: '12' };
+
 const HASH = '#tahrir';
 
 /**
@@ -87,6 +96,8 @@ export default function EditSaleForm(p: Props) {
   const [method, setMethod] = useState<PayMethod>('cash');
   const [months, setMonths] = useState(String(p.installmentMonths || ''));
   const [payDay, setPayDay] = useState(p.payDay ? String(p.payDay) : '');
+  const [instUnit, setInstUnit] = useState<InstallmentUnit>(p.installmentUnit);
+  const [firstPay, setFirstPay] = useState(p.firstPay);
   // Sotuv turi: joriydan boshqasi tanlansa — tur almashtirish rejimi (typeTo)
   const currentKind = saleKindOf(p.paymentType, p.bank);
   const [kind, setKind] = useState<SaleKind>(currentKind);
@@ -107,7 +118,9 @@ export default function EditSaleForm(p: Props) {
     setMethod('cash');
     setMonths(String(p.installmentMonths || ''));
     setPayDay(p.payDay ? String(p.payDay) : '');
-  }, [p.totalAmount, p.installmentMonths, p.payDay, currentKind]);
+    setInstUnit(p.installmentUnit);
+    setFirstPay(p.firstPay);
+  }, [p.totalAmount, p.installmentMonths, p.payDay, p.installmentUnit, p.firstPay, currentKind]);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -210,6 +223,44 @@ export default function EditSaleForm(p: Props) {
 
   const blocked = isPending || (calcRes !== null && !calcRes.ok) || (swapOn && !picked)
     || (typeOn && (!typeCalc || (kind === 'bank_credit' && bankRowsBad)));
+
+  const w = d.sales.periods[instUnit];
+  const [sy, sm, sd] = p.saleDay.split('-').map(Number);
+  // Jadval boshi: yangi turda — bugundan, tahrirda — sotuv kunidan
+  const pickUnit = (u: InstallmentUnit) => {
+    setInstUnit(u);
+    const back = !typeOn && u === p.installmentUnit;
+    setMonths(back && p.installmentMonths ? String(p.installmentMonths) : UNIT_DEFAULT[u]);
+    setFirstPay(back ? p.firstPay : localDateKey(addInstallmentUnits(typeOn ? new Date() : new Date(sy, sm - 1, sd), 1, u)));
+  };
+  /** Nasiya shartlari: tartib, to'lovlar soni va to'lov kuni (kunlik / haftalikda — birinchi to'lov sanasi) */
+  const termsFields = (required: boolean) => (
+    <>
+      <input type="hidden" name="installmentUnit" value={instUnit} />
+      <div className="sl-payform-quick" role="group" aria-label={d.sales.newSale.schedule}>
+        {INSTALLMENT_UNITS.map((u) => (
+          <button key={u} type="button" className="sl-quick" aria-pressed={instUnit === u} onClick={() => pickUnit(u)} disabled={isPending}>{d.sales.periods[u].name}</button>
+        ))}
+      </div>
+      <div className="sl-edit-terms-row">
+        <div className="auth-field">
+          <label htmlFor="edit-months">{w.countField}</label>
+          <input id="edit-months" name="installmentMonths" type="number" inputMode="numeric" min={1} max={INSTALLMENT_MAX[instUnit]} step={1} required={required} value={months} onChange={(e) => setMonths(e.target.value)} disabled={isPending} />
+        </div>
+        {instUnit === 'month' ? (
+          <div className="auth-field">
+            <label htmlFor="edit-payday">{t.payDay}</label>
+            <input id="edit-payday" name="payDay" type="number" inputMode="numeric" min={1} max={31} step={1} value={payDay} onChange={(e) => setPayDay(e.target.value)} placeholder={t.payDayPh} disabled={isPending} />
+          </div>
+        ) : (
+          <div className="auth-field">
+            <label htmlFor="edit-firstpay">{d.sales.newSale.firstPayDate}</label>
+            <input id="edit-firstpay" name="firstPayAt" type="date" required min={typeOn ? localDateKey() : p.saleDay} value={firstPay} onChange={(e) => setFirstPay(e.target.value)} disabled={isPending} />
+          </div>
+        )}
+      </div>
+    </>
+  );
 
   if (!open) return null;
   return (
@@ -482,17 +533,8 @@ export default function EditSaleForm(p: Props) {
           {typeInstallment && (
             <fieldset className="sl-edit-terms">
               <legend className="sl-pm-l">{t.termsTitle}</legend>
-              <div className="sl-edit-terms-row">
-                <div className="auth-field">
-                  <label htmlFor="edit-months">{t.months}</label>
-                  <input id="edit-months" name="installmentMonths" type="number" inputMode="numeric" min={1} max={60} step={1} required value={months} onChange={(e) => setMonths(e.target.value)} disabled={isPending} />
-                </div>
-                <div className="auth-field">
-                  <label htmlFor="edit-payday">{t.payDay}</label>
-                  <input id="edit-payday" name="payDay" type="number" inputMode="numeric" min={1} max={31} step={1} value={payDay} onChange={(e) => setPayDay(e.target.value)} placeholder={t.payDayPh} disabled={isPending} />
-                </div>
-              </div>
-              {typeMonthly > 0 && <small className="sl-edit-hint">{tr(t.monthlyPreview, { sum: fmtMoney(typeMonthly) })}</small>}
+              {termsFields(true)}
+              {typeMonthly > 0 && <small className="sl-edit-hint">{tr(w.preview, { sum: fmtMoney(typeMonthly) })}</small>}
             </fieldset>
           )}
 
@@ -508,18 +550,9 @@ export default function EditSaleForm(p: Props) {
             <fieldset className="sl-edit-terms">
               <legend className="sl-pm-l">{t.termsTitle}</legend>
               <input type="hidden" name="termsOn" value="1" />
-              <div className="sl-edit-terms-row">
-                <div className="auth-field">
-                  <label htmlFor="edit-months">{t.months}</label>
-                  <input id="edit-months" name="installmentMonths" type="number" inputMode="numeric" min={1} max={60} step={1} required={p.installmentMonths > 0} value={months} onChange={(e) => setMonths(e.target.value)} disabled={isPending} />
-                </div>
-                <div className="auth-field">
-                  <label htmlFor="edit-payday">{t.payDay}</label>
-                  <input id="edit-payday" name="payDay" type="number" inputMode="numeric" min={1} max={31} step={1} value={payDay} onChange={(e) => setPayDay(e.target.value)} placeholder={t.payDayPh} disabled={isPending} />
-                </div>
-              </div>
+              {termsFields(p.installmentMonths > 0)}
               <small className="sl-edit-hint">
-                {monthly > 0 ? `${tr(t.monthlyPreview, { sum: fmtMoney(monthly) })}. ` : ''}{t.termsHint}
+                {monthly > 0 ? `${tr(w.preview, { sum: fmtMoney(monthly) })}. ` : ''}{t.termsHint}
               </small>
             </fieldset>
           )}

@@ -284,8 +284,8 @@ export function buildReceiptView(input: ReceiptViewInput): ReceiptView {
     });
   }
   if (plan) {
-    payments.push({ key: 'nasiya', label: d.common.installment, value: tr(k.nasiyaLine, { months: plan.months, sum: fmtMoney(plan.monthly) }) });
-    if (first.payDay) payments.push({ key: 'payDay', label: d.sales.newSale.payDayLabel, value: tr(d.sales.newSale.payDayEvery, { n: first.payDay }) });
+    payments.push({ key: 'nasiya', label: d.common.installment, value: tr(d.sales.periods[plan.unit].lineSum, { n: plan.months, sum: fmtMoney(plan.monthly) }) });
+    if (first.payDay && plan.unit === 'month') payments.push({ key: 'payDay', label: d.sales.newSale.payDayLabel, value: tr(d.sales.newSale.payDayEvery, { n: first.payDay }) });
     if (nextDue && first.remainingAmount > 0) payments.push({ key: 'nextDue', label: d.sales.nextPayment, value: fmtDate(nextDue.dueDate) });
   } else if (sales.length === 1 && first.dueDate && first.remainingAmount > 0) {
     payments.push({ key: 'dueDate', label: d.sales.dueDate, value: fmtDate(first.dueDate) });

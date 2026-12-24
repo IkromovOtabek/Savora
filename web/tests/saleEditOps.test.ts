@@ -163,4 +163,50 @@ describe.skipIf(!URI)('editSale (MongoDB)', () => {
     const cash = await m.Sale.create(base());
     expect(await editSale(m, admin, String(cash._id), { installmentMonths: 3 }, { canEditPrice: false })).toEqual({ ok: false, error: 'termsNotAllowed' });
   });
+
+  it("nasiya tartibi: oylik → haftalik → oylik; to'lov izohlari, muddat, tarix; noto'g'ri sana — rad", async () => {
+    const createdAt = new Date(2026, 10, 2, 12);
+    const ins = await m.Sale.create(base({
+      paymentType: 'installment', status: 'partial', installmentMonths: 3, payDay: 5, downPayment: 0, paidAmount: 60_000, remainingAmount: 90_000, createdAt,
+      payments: [{ amount: 60_000, paidAt: new Date(2026, 10, 5, 12), method: 'cash', note: '1–2-oy (2-oy qisman)', months: { from: 1, to: 2, partialLast: true } }],
+      customerSnapshot: { fullName: 'Ali', phone: '+998901111111' },
+    }));
+    const id = String(ins._id);
+    const ed = (input: object) => editSale(m, admin, id, input, { canEditPrice: false });
+    expect(await ed({ installmentUnit: 'week', installmentMonths: 53 })).toEqual({ ok: false, error: 'badMonths' });
+    expect(await ed({ installmentUnit: 'week', installmentMonths: 5, firstPayAt: '2026-11-01' })).toEqual({ ok: false, error: 'badFirstPay' });
+    expect((await ed({ installmentUnit: 'week', installmentMonths: 5, firstPayAt: '2026-11-09', payDay: null })).ok).toBe(true);
+    let after = await m.Sale.findById(id).lean();
+    expect(after).toMatchObject({ installmentUnit: 'week', installmentMonths: 5, paidAmount: 60_000, remainingAmount: 90_000 });
+    expect(after.payDay).toBeUndefined();
+    expect(after.dueDate).toEqual(new Date(2026, 11, 7, 23, 59, 59, 999));
+    expect(after.payments[0]).toMatchObject({ amount: 60_000, note: "1–2-hafta to'lovi", months: { from: 1, to: 2, partialLast: false } });
+    expect(after.payments[0]._id).toEqual(ins.payments[0]._id);
+    expect(after.edits.at(-1).changes.map((c: { field: string }) => c.field)).toEqual(['installmentUnit', 'installmentMonths', 'firstPay']);
+    // Faqat birinchi to'lov sanasi
+    expect((await ed({ installmentUnit: 'week', installmentMonths: 5, firstPayAt: '2026-11-10', payDay: null })).ok).toBe(true);
+    expect((await m.Sale.findById(id).lean()).dueDate).toEqual(new Date(2026, 11, 8, 23, 59, 59, 999));
+    expect(await ed({ installmentUnit: 'week', installmentMonths: 5, firstPayAt: '2026-11-10', payDay: null })).toEqual({ ok: false, error: 'noChanges' });
+    // Yana oylik
+    expect((await ed({ installmentUnit: 'month', installmentMonths: 3, payDay: 5 })).ok).toBe(true);
+    after = await m.Sale.findById(id).lean();
+    expect(after.installmentUnit).toBeUndefined();
+    expect(after).toMatchObject({ payDay: 5, installmentMonths: 3 });
+    expect(after.payments[0].note).toBe('1–2-oy (2-oy qisman)');
+  });
+
+  it("tartib va summa birga, farq hozir to'lanadi — izohlar va yangi to'lov bitta yozuvda", async () => {
+    const ins = await m.Sale.create(base({
+      paymentType: 'installment', status: 'partial', installmentMonths: 3, downPayment: 0, paidAmount: 50_000, remainingAmount: 100_000,
+      payments: [{ amount: 50_000, paidAt: new Date(), method: 'cash', note: "1-oy to'lovi", months: { from: 1, to: 1, partialLast: false } }],
+      customerSnapshot: { fullName: 'Ali', phone: '+998901111111' },
+    }));
+    const r = await editSale(m, admin, String(ins._id), { installmentUnit: 'day', installmentMonths: 10, totalAmount: 180_000, settle: 'now', method: 'cash' }, { canEditPrice: true });
+    expect(r.ok).toBe(true);
+    const after = await m.Sale.findById(ins._id).lean();
+    expect(after.payments.reduce((a: number, p: { amount: number }) => a + p.amount, 0)).toBe(after.paidAmount);
+    expect(after.paidAmount + after.remainingAmount).toBe(180_000);
+    expect(after.payments).toHaveLength(2);
+    expect(after.payments[0].note).toMatch(/kun/);
+  });
 });

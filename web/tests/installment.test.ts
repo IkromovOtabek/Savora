@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeInstallmentPlan, installmentDueDate, installmentPaymentNote, leftUpToMonth, spreadShortfall } from '@/lib/installment';
+import { computeInstallmentPlan, installmentDueDate, installmentMonthsEq, installmentPaymentNote, leftUpToMonth, spreadShortfall } from '@/lib/installment';
 
 // Yordamchi — minimal sotuv obyekti
 function sale(over: Partial<Parameters<typeof computeInstallmentPlan>[0]> = {}) {
@@ -250,5 +250,28 @@ describe('computeInstallmentPlan — bank krediti + nasiya', () => {
     const plan = computeInstallmentPlan(sale({ totalAmount: 600, remainingAmount: 600, installmentMonths: 6 }))!;
     expect(plan.bank).toBe(0);
     expect(plan.total).toBe(600);
+  });
+});
+
+describe('kunlik / haftalik nasiya', () => {
+  const at = new Date(2026, 0, 30, 15);
+  const s = (over: Parameters<typeof sale>[0] = {}) => sale({ totalAmount: 100_000, remainingAmount: 100_000, installmentMonths: 3, createdAt: at, ...over });
+  const dates = (x: ReturnType<typeof sale>) =>
+    computeInstallmentPlan(x, at)!.schedule.map((m) => `${m.dueDate.getDate()}.${m.dueDate.getMonth() + 1} ${m.dueDate.getHours()}`);
+
+  it("har kuni / har hafta, kun oxirigacha; payDay ta'sir qilmaydi; summa aniq bo'linadi", () => {
+    expect(dates(s({ installmentUnit: 'day', payDay: 5 }))).toEqual(['31.1 23', '1.2 23', '2.2 23']);
+    expect(dates(s({ installmentUnit: 'week' }))).toEqual(['6.2 23', '13.2 23', '20.2 23']);
+    const plan = computeInstallmentPlan(s({ installmentUnit: 'day' }), at)!;
+    expect(plan.unit).toBe('day');
+    expect(plan.schedule.reduce((a, m) => a + m.amount, 0)).toBe(100_000);
+    expect(computeInstallmentPlan(s(), at)!.unit).toBe('month');
+  });
+
+  it('izoh birligi va oy ekvivalenti (PQ-294)', () => {
+    const { schedule } = computeInstallmentPlan(s({ totalAmount: 90_000, remainingAmount: 90_000 }), at)!;
+    expect(installmentPaymentNote(schedule, 30_000, null, 'week')).toBe("1-hafta to'lovi");
+    expect(installmentPaymentNote(schedule, 40_000, null, 'day')).toBe('1–2-kun (2-kun qisman)');
+    expect([installmentMonthsEq(365, 'day'), installmentMonthsEq(52, 'week'), installmentMonthsEq(30, 'day'), installmentMonthsEq(7, 'month')]).toEqual([12, 12, 1, 7]);
   });
 });

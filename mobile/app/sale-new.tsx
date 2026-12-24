@@ -15,6 +15,10 @@ import { takeChoice } from '@/lib/catalog';
 import { fetchPrice, lookupCard, parseCardCode, pricingField, type PriceQuote, type PriceRequest } from '@/lib/posPricing';
 import { isNetworkError, newClientSaleId, searchCatalog, toPicked } from '@/lib/offline';
 import { useDict, tr } from '@/lib/i18n';
+import { dayToDmy, dmyToIso, maskDmy } from '@/lib/dmy';
+import {
+  FIRST_PAY_MAX_MONTHS, INSTALLMENT_DEFAULT, INSTALLMENT_MAX, INSTALLMENT_PRESETS, INSTALLMENT_UNITS, addInstallmentUnits, type InstallmentUnit,
+} from '@/lib/installment';
 import { CustomerPicker, EMPTY_CUSTOMER, type PickedCustomer } from '@/components/CustomerPicker';
 import { fmtQty, isFractionalUnit, parseQty, priceTimesQty, qtyWithUnit } from '@/lib/qty';
 import { roundTotal, saleRulesOf } from '@/lib/saleRules';
@@ -25,7 +29,6 @@ import {
   Field, Chips, Stepper, Loading, EmptyState, ErrorState, InlineError,
 } from '@/components/ui';
 
-const MONTH_PRESETS = [3, 6, 9, 12];
 /** Bitta sotuvda eng ko'p bank (web lib/bankCredit MAX_BANK_PARTS) va bank + qarz muddati chegarasi (MAX_BANK_DEBT_DAYS) */
 const MAX_BANK_PARTS = 5;
 const MAX_BANK_DEBT_DAYS = 365;
@@ -108,6 +111,11 @@ export default function SaleNew() {
   const [totalEdited, setTotalEdited] = useState(false);
   const [paid, setPaid] = useState('');
   const [months, setMonths] = useState('6');
+  // Nasiya tartibi: kunlik / haftalik / oylik (bank + nasiya qismi — oylik); birinchi to'lov bo'sh — bir davrdan keyin
+  const [instUnit, setInstUnit] = useState<InstallmentUnit>('month');
+  const payUnit: InstallmentUnit = pay === 'installment' ? instUnit : 'month';
+  const w = d.installment[payUnit];
+  const [firstPay, setFirstPay] = useState('');
   // Bank krediti: bir yoki bir nechta bank (bitta bo'lsa — qolgan summa to'liq unga); mijoz qismi — nasiya yoki qarz
   const [bankRows, setBankRows] = useState<{ bank: string; amount: string }[]>([{ bank: '', amount: '' }]);
   const [partOn, setPartOn] = useState(false);
@@ -286,6 +294,18 @@ export default function SaleNew() {
   const partDue = partDebt && debtDaysN >= 1 && debtDaysN <= MAX_BANK_DEBT_DAYS
     ? new Date((pastDay ? fromDayKey(pastDay).getTime() : Date.now()) + debtDaysN * 86_400_000) : null;
 
+  // Birinchi to'lov: sotuv kunidan 3 oygacha (server bilan bir xil)
+  const baseDay = pastDay ?? toDayKey(new Date());
+  const firstDefault = dayToDmy(toDayKey(addInstallmentUnits(fromDayKey(baseDay), 1, payUnit)));
+  const firstMax = toDayKey(addInstallmentUnits(fromDayKey(baseDay), FIRST_PAY_MAX_MONTHS, 'month'));
+  const firstIso = dmyToIso(firstPay || firstDefault);
+  function pickInstUnit(u: InstallmentUnit) {
+    if (u === instUnit) return;
+    setInstUnit(u);
+    setMonths(INSTALLMENT_DEFAULT[u]);
+    setFirstPay('');
+  }
+
   const errors = {
     qty: fractional && (fracQty === null || (!allowNeg && fracQty > (picked?.available ?? 0))) ? d.saleNew.errQty : null,
     items: multi && (!(picked && picked.salePrice > 0) || extra.some((l) => { const n = lineQty(l); return n === null || n <= 0 || (l.p.trackQuantity && !allowNeg && n > l.p.available) || !(l.p.salePrice > 0); }))
@@ -299,7 +319,8 @@ export default function SaleNew() {
     // Promokod yoki bonus server tomonidan rad etildi — tuzatilmaguncha yakunlanmaydi
     pricing: priceErr && !priceErr.network && (promoCode || bonusN > 0) ? priceErr.message : null,
     paid: credit && paidN > totalN ? d.saleNew.errPaid : null,
-    months: (pay === 'installment' || partNasiya) && (monthsN < 1 || monthsN > 60) ? d.saleNew.errMonths : null,
+    months: (pay === 'installment' || partNasiya) && (monthsN < 1 || monthsN > INSTALLMENT_MAX[payUnit]) ? w.bad : null,
+    firstPay: pay === 'installment' && !(firstIso && firstIso >= baseDay && firstIso <= firstMax) ? tr(d.saleNew.errFirstPay, { max: dayToDmy(firstMax) }) : null,
     bank: isBank && bankRows.some((r) => !r.bank) ? d.saleNew.errBank : null,
     bankSum: isBank && bankRest < 1 ? d.saleNew.errBankNothing
       : isBank && multiBank && (unallocated !== 0 || bankRows.some((r) => rowAmount(r) < 1)) ? tr(d.saleNew.errBankSum, { sum: fmtMoney(bankRest, { suffix: true }) })
@@ -400,6 +421,7 @@ export default function SaleNew() {
       ...(priced && priceReq ? { pricing: pricingField(priceReq) } : roundingAdj ? { roundingAdjustment: roundingAdj } : {}),
       paidAmount: paidN,
       installmentMonths: pay === 'installment' || partNasiya ? monthsN : undefined,
+      ...(pay === 'installment' ? { installmentUnit: instUnit, firstPayAt: firstIso ?? undefined } : {}),
       // Bank krediti: ulushlar, mijoz qismi va uning muddati (server web createSaleAction qoidasini takrorlaydi)
       ...(isBank ? {
         bankParts: bankRows.map((r) => ({ bankName: r.bank, amount: rowAmount(r) })),
@@ -839,9 +861,12 @@ export default function SaleNew() {
 
       {pay === 'installment' ? (
         <View style={{ gap: 8 }}>
+          <Text style={[s.label, { color: c.ink3 }]}>{d.saleNew.schedule}</Text>
+          <SegmentedControl options={INSTALLMENT_UNITS.map((u) => ({ key: u, label: d.installment[u].name }))} value={instUnit} onChange={pickInstUnit} />
           <Text style={[s.label, { color: c.ink3 }]}>{d.saleNew.term}</Text>
-          <Chips options={MONTH_PRESETS.map((m) => ({ key: m, label: tr(d.common.months, { n: m }) }))} value={MONTH_PRESETS.includes(monthsN) ? monthsN : null} onChange={(m) => setMonths(String(m))} />
-          <Field value={months} onChangeText={(v) => setMonths(digits(v).slice(0, 2))} keyboardType="numeric" placeholder={d.saleNew.otherTerm} suffix={d.saleNew.monthSuffix} error={show('months')} />
+          <Chips options={INSTALLMENT_PRESETS[instUnit].map((m) => ({ key: m, label: tr(w.count, { n: m }) }))} value={INSTALLMENT_PRESETS[instUnit].includes(monthsN) ? monthsN : null} onChange={(m) => setMonths(String(m))} />
+          <Field value={months} onChangeText={(v) => setMonths(digits(v).slice(0, instUnit === 'day' ? 3 : 2))} keyboardType="numeric" placeholder={d.saleNew.otherTerm} suffix={w.suffix} error={show('months')} />
+          <Field label={d.saleNew.firstPay} value={firstPay || firstDefault} onChangeText={(v) => setFirstPay(maskDmy(v))} keyboardType="numeric" maxLength={10} error={show('firstPay')} />
         </View>
       ) : null}
 
@@ -863,7 +888,7 @@ export default function SaleNew() {
         {isBank && partOn ? <Cell title={d.saleNew.partLabel} value={fmtMoney(partN, { suffix: true })} valueColor={c.bad} /> : null}
         {partDue ? <Cell title={d.saleNew.dueBy} value={fmtDate(partDue)} /> : null}
         {credit && !isBank ? <Cell title={d.common.remaining} value={fmtMoney(left, { suffix: true })} valueColor={left > 0 ? c.bad : c.ok} /> : null}
-        {monthly > 0 ? <Cell title={d.saleNew.monthly} right={<Text style={[s.gold, tabular, { color: c.gold }]}>{fmtMoney(monthly, { suffix: true })}</Text>} /> : null}
+        {monthly > 0 ? <Cell title={w.approx} right={<Text style={[s.gold, tabular, { color: c.gold }]}>{fmtMoney(monthly, { suffix: true })}</Text>} /> : null}
       </Group>
     </Screen>
   );

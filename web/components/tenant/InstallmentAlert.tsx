@@ -3,6 +3,7 @@ import Icon from '@/components/icons/Icon';
 import { fmtMoney, fmtDate } from '@/lib/format';
 import { getDict } from '@/lib/i18n/server';
 import { plural, tr } from '@/lib/i18n/fmt';
+import type { InstallmentUnit } from '@/lib/installment';
 import './styles/sales.css';
 
 export interface OverdueInstallment {
@@ -10,6 +11,7 @@ export interface OverdueInstallment {
   product: string;
   customer: string | null;
   months: number;
+  unit: InstallmentUnit;
   sum: number;
   dueDate: Date | string;
 }
@@ -32,7 +34,7 @@ export default async function InstallmentAlert({ items }: { items: OverdueInstal
               {it.product}
               {it.customer ? ` · ${it.customer}` : ''}
             </span>
-            <span className="sl-alert-sub">{tr(plural(it.months, d.sales.nMonthsLate), { n: it.months })} · {fmtDate(it.dueDate)}</span>
+            <span className="sl-alert-sub">{tr(plural(it.months, d.sales.periods[it.unit].late), { n: it.months })} · {fmtDate(it.dueDate)}</span>
             <span className="sl-alert-sum">
               {fmtMoney(it.sum)}
               <small>{d.common.sum}</small>

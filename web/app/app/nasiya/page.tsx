@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { getTenantSession } from '@/lib/tenantSession';
 import { branchFilter } from '@/lib/branchScope';
 import { fmtMoney, fmtDate } from '@/lib/format';
-import { computeInstallmentPlan } from '@/lib/installment';
+import { computeInstallmentPlan, normInstallmentUnit } from '@/lib/installment';
 import type { ISale } from '@/lib/models/tenant/Sale';
 import Icon from '@/components/icons/Icon';
 import type { CSSProperties } from 'react';
@@ -56,6 +56,7 @@ function toRow(s: SaleLike, now: Date, today0: Date) {
   return {
     s,
     plan,
+    unit: normInstallmentUnit(s.installmentUnit),
     total,
     bank: plan?.bank ?? 0,
     down: plan?.down ?? 0,
@@ -253,7 +254,7 @@ export default async function NasiyaPage({
                           <b className="cl-row-amt t-num">{r.isPaid ? fmtMoney(r.total) : fmtMoney(r.s.remainingAmount)}</b>
                         </span>
                         <span className="cl-row-top">
-                          <small className="cl-row-sub">{r.s.productSnapshot.name} · <span className="t-num">{tr(k.termVal, { paid: r.monthsPaid, total: r.months })}</span></small>
+                          <small className="cl-row-sub">{r.s.productSnapshot.name} · <span className="t-num">{tr(d.sales.periods[r.unit].ratio, { paid: r.monthsPaid, total: r.months })}</span></small>
                           <Pill tone={st.tone}>{st.label}</Pill>
                         </span>
                         <Progress value={r.progress} tone={r.isPaid ? 'ok' : r.lateDays > 0 ? 'bad' : undefined} label={tr(k.paidShare, { name })} />
@@ -322,8 +323,8 @@ function NasiyaDetail({ r, back, d }: { r: Row; back: string; d: Dict }) {
           <div><dt>{d.common.paid}</dt><dd className="t-num cl-c-ok">{fmtMoney(s.paidAmount)}</dd></div>
           <div><dt>{d.common.remaining}</dt><dd className={`t-num${s.remainingAmount > 0 ? ' cl-c-gold' : ' cl-c-ok'}`}>{fmtMoney(s.remainingAmount)}</dd></div>
           <div><dt>{d.sales.down}</dt><dd className="t-num">{fmtMoney(r.down)}</dd></div>
-          <div><dt>{k.monthly}</dt><dd className="t-num">{fmtMoney(r.monthly)}</dd></div>
-          <div><dt>{k.term}</dt><dd className="t-num">{tr(k.termVal, { paid: r.monthsPaid, total: r.months })}</dd></div>
+          <div><dt>{d.sales.periods[r.unit].short}</dt><dd className="t-num">{fmtMoney(r.monthly)}</dd></div>
+          <div><dt>{k.term}</dt><dd className="t-num">{tr(d.sales.periods[r.unit].ratio, { paid: r.monthsPaid, total: r.months })}</dd></div>
         </dl>
       </div>
 
@@ -345,7 +346,7 @@ function NasiyaDetail({ r, back, d }: { r: Row; back: string; d: Dict }) {
                   </span>
                   <span className="cl-sched-t">
                     <b className="t-num">{fmtDate(m.dueDate)}</b>
-                    <small>{tr(d.sales.monthN, { n: m.month })}</small>
+                    <small>{tr(d.sales.periods[r.unit].nth, { n: m.month })}</small>
                   </span>
                   {/* Qisman to'langan oy — qolgan qismi asosiy summa, rejadagi summa izohda */}
                   <span className="cl-sched-a t-num">
