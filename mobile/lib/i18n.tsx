@@ -685,7 +685,7 @@ const uz = {
     edit: 'Tahrirlash',
     notes: 'Izoh',
     editsHistory: 'Tahrirlash tarixi',
-    editFields: { customer: 'Mijoz', notes: 'Izoh', dueDate: 'Qarz muddati', totalAmount: 'Narx', product: 'Tovar', installmentMonths: 'Nasiya (oy)', payDay: 'To\'lov kuni' },
+    editFields: { customer: 'Mijoz', notes: 'Izoh', dueDate: 'Qarz muddati', totalAmount: 'Narx', product: 'Tovar', installmentMonths: 'Nasiya (oy)', payDay: 'To\'lov kuni', payment: 'To\'lov' },
     none: 'yo\'q',
     priceRefund: 'Narx tuzatildi — mijozga qaytarildi',
     /** Qaytarish va bekor qilish (web sotuv sahifasi bilan bir qoida) */
@@ -2260,7 +2260,7 @@ const ru: Dict = {
     edit: 'Изменить',
     notes: 'Примечание',
     editsHistory: 'История изменений',
-    editFields: { customer: 'Клиент', notes: 'Примечание', dueDate: 'Срок долга', totalAmount: 'Цена', product: 'Товар', installmentMonths: 'Рассрочка (мес.)', payDay: 'День оплаты' },
+    editFields: { customer: 'Клиент', notes: 'Примечание', dueDate: 'Срок долга', totalAmount: 'Цена', product: 'Товар', installmentMonths: 'Рассрочка (мес.)', payDay: 'День оплаты', payment: 'Платёж' },
     none: 'нет',
     priceRefund: 'Цена исправлена — возвращено клиенту',
     actions: 'Действия',

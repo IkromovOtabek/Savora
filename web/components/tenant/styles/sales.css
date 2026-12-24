@@ -417,7 +417,9 @@ button.sl-tl-body:hover .sl-tl-cta--main { opacity: .88; }
 .sl-return-text { margin: 0; color: var(--ink-3); font-size: 14px; line-height: 1.45; }
 .sl-pay-amt--return { color: var(--danger); }
 .sl-pay:has(.sl-pay-rc) { grid-template-columns: 36px minmax(0, 1fr) auto auto; gap: 8px 12px; }
-.sl-pay-rc { display: grid; place-items: center; width: 32px; height: 32px; margin-left: 4px; border-radius: 9px; color: var(--ink-3); flex: none; }
+.sl-pay-acts { display: flex; margin-left: 4px; }
+.sl-pay:has(.sl-pay-acts) .sl-pay-main b { white-space: normal; }
+.sl-pay-rc { display: grid; place-items: center; width: 32px; height: 32px; border: 0; background: none; cursor: pointer; border-radius: 9px; color: var(--ink-3); flex: none; }
 .sl-pay-rc:hover { color: var(--accent); background: var(--fill-2); }
 .sl-pay-done { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .sl-pay-ic--return { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }

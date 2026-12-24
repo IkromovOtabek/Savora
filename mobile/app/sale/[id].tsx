@@ -36,7 +36,7 @@ interface Sale {
   unit?: string | null;
   itemReturns?: { qty: number; amount: number; refund: number; at: string; by: string; reason: string | null }[];
 }
-type EditField = 'customer' | 'notes' | 'dueDate' | 'totalAmount' | 'product' | 'installmentMonths' | 'payDay';
+type EditField = 'customer' | 'notes' | 'dueDate' | 'totalAmount' | 'product' | 'installmentMonths' | 'payDay' | 'payment';
 
 /** Oy holati ko'rinishi — matni lug'atda (d.saleDetail.monthState) */
 const MONTH_STATE: Record<string, { tone: Tone; icon: IconName; sq: 'o' | 'a' | 'g' | 'r' | 'b' }> = {
@@ -100,7 +100,7 @@ export default function SaleDetail() {
   }
   /** Tahrir tarixi qiymati: narx — so'm, sana — kun, bo'sh — «yo'q» */
   const editValue = (f: EditField, v: string) => !v ? d.saleDetail.none
-    : f === 'totalAmount' ? fmtMoney(Number(v), { suffix: true })
+    : f === 'totalAmount' || f === 'payment' ? fmtMoney(Number(v), { suffix: true })
     : f === 'dueDate' ? fmtDate(v)
     : f === 'notes' ? `«${v}»` : v;
   const nextMonth = s.plan?.schedule.find((m) => !m.paid);

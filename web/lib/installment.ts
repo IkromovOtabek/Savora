@@ -30,7 +30,7 @@ export interface InstallmentPlan {
   schedule: InstallmentMonth[];
 }
 
-const DOWN_NOTE = 'Boshlang\'ich to\'lov';
+export const DOWN_NOTE = 'Boshlang\'ich to\'lov';
 
 type SaleForPlan = Pick<
   ISale,

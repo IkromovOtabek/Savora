@@ -14,6 +14,8 @@ import InstallmentPlan from '@/components/tenant/InstallmentPlan';
 import SalePaymentForm from '@/components/tenant/SalePaymentForm';
 import CancelSaleButton from '@/components/tenant/CancelSaleButton';
 import ReturnSaleForm from '@/components/tenant/ReturnSaleForm';
+import EditPaymentButton from '@/components/tenant/EditPaymentButton';
+import { canEditPayments, isDownPayment } from '@/lib/sales/editPayment';
 import EditSaleForm from '@/components/tenant/EditSaleForm';
 import type { ISaleEditChange } from '@/lib/models/tenant/Sale';
 import { qtyStep } from '@/lib/qty';
@@ -36,7 +38,7 @@ function editValueOf(c: ISaleEditChange, side: 'from' | 'to', none: string, sum:
   const v = c[side] ?? '';
   if (!v) return none;
   if (c.field === 'paymentType') return types[v] ?? v;
-  if (c.field === 'totalAmount') return `${fmtMoney(Number(v))} ${sum}`;
+  if (c.field === 'totalAmount' || c.field === 'payment') return `${fmtMoney(Number(v))} ${sum}`;
   if (c.field === 'dueDate') return fmtDate(new Date(v));
   return c.field === 'notes' ? `«${v}»` : v;
 }
@@ -102,6 +104,8 @@ export default async function SaleDetailPage({
   const returns = sale.returns ?? [];
   // Tahrirlash (modal): barcha turlarda mijoz, tovar, summa, muddatlar, izoh — «sale.edit»; summani qo'lda — «sale.editPrice»
   const canEdit = perms.has('sale.edit') && sale.status !== 'cancelled';
+  // To'lov summasini tuzatish — pul bilan bog'liq, narx huquqi ham kerak (lib/sales/editPayment)
+  const canEditPay = canEdit && perms.has('sale.editPrice') && canEditPayments(sale);
   const edits = [...(sale.edits ?? [])].reverse();
   // Tovarni almashtirish: sotuv filialidagi omborda bor tovarlar (markirovkali sotuvda — yo'q)
   const swapBlocked = (sale.markingKeys?.length ?? 0) > 0;
@@ -288,15 +292,28 @@ export default async function SaleDetailPage({
                       <span className="sl-pay-amt">+{fmtMoney(p.amount)}</span>
                       {/* To'lov cheki — nima uchun, qaysi oy, qoldiq (sotuv cheki alohida) */}
                       {pid != null && !cancelled && (
-                        <Link
-                          href={`/app/sales/${id}/payment/${String(pid)}`}
-                          target="_blank"
-                          className="sl-pay-rc"
-                          aria-label={`${k.receipt}: ${payNote(p.note)}`}
-                          title={k.receipt}
-                        >
-                          <Icon name="clipboard" size={15} />
-                        </Link>
+                        <div className="sl-pay-acts">
+                          {canEditPay && (
+                            <EditPaymentButton
+                              saleId={id}
+                              paymentId={String(pid)}
+                              amount={p.amount}
+                              label={payNote(p.note)}
+                              when={fmtDateTime(p.paidAt)}
+                              remaining={sale.remainingAmount}
+                              months={plan && !isDownPayment(sale, p) ? { amounts: plan.schedule.map((x) => x.amount), paid: Math.max(0, plan.paid - plan.down) } : null}
+                            />
+                          )}
+                          <Link
+                            href={`/app/sales/${id}/payment/${String(pid)}`}
+                            target="_blank"
+                            className="sl-pay-rc"
+                            aria-label={`${k.receipt}: ${payNote(p.note)}`}
+                            title={k.receipt}
+                          >
+                            <Icon name="clipboard" size={15} />
+                          </Link>
+                        </div>
                       )}
                     </li>
                   );

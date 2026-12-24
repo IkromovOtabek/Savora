@@ -21,6 +21,7 @@ import { logError } from '@/lib/logger';
 import { checkPermission, userCan } from '@/lib/permissionGuard';
 import { missingPriceRight, resolveSaleTerms, saleTermsErrorText } from '@/lib/sales/terms';
 import { addSalePayment, salePaymentErrorText } from '@/lib/sales/addPayment';
+import { editSalePayment, type PaymentEditError } from '@/lib/sales/editPayment';
 import { cancelSale, returnSaleItems, saleUndoErrorText } from '@/lib/sales/undoSale';
 import { canBackdateSale, resolveSaleDay, saleDayErrorText } from '@/lib/sales/saleDay';
 import { afterSales, checkSaleMarking, loadSaleLines, resolveCustomerFor, saleCoreErrorText, writeSales } from '@/lib/sales/createSales';
@@ -480,6 +481,50 @@ export async function returnSaleItemsAction(_prev: State, formData: FormData): P
   revalidatePath('/app');
   const n = qtyWithUnit(r.qty, r.unit as never, d.stock.fields.units);
   return { success: r.refundAmount > 0 ? tr(m.returnedRefund, { n, sum: r.refundAmount.toLocaleString('uz-UZ') }) : tr(m.returnedNoRefund, { n }) };
+}
+
+/**
+ * Xato kiritilgan to'lov summasini tuzatish — lib/sales/editPayment.
+ * Huquq: «sale.edit» + «sale.editPrice» — pul bilan bog'liq amal.
+ */
+export async function editSalePaymentAction(_prev: State, formData: FormData): Promise<State> {
+  const { user, Sale } = await getTenantSession();
+  const { d } = await getI18n();
+  const m = d.sales.actions;
+  { const denied = await checkPermission(user, 'sale.edit'); if (denied) return denied; }
+  { const denied = await checkPermission(user, 'sale.editPrice'); if (denied) return denied; }
+
+  const parsed = parseInput(z.object({
+    saleId: zId(m.saleNotFound),
+    paymentId: zId(m.payEditNotFound),
+    amount: zText(20),
+  }), formToObject(formData), m.payEditBadAmount);
+  if (!parsed.ok) return { error: parsed.error };
+  const { saleId, paymentId } = parsed.data;
+  const amount = Number(parsed.data.amount.replace(/\s/g, ''));
+
+  const r = await editSalePayment({ Sale }, user, { saleId, paymentId, amount });
+  if (!r.ok) {
+    if (r.error.code === 'tooMuch') return { error: tr(m.payEditTooMuch, { sum: r.error.max.toLocaleString('uz-UZ') }) };
+    const err: Record<Exclude<PaymentEditError['code'], 'tooMuch'>, string> = {
+      notFound: m.payEditNotFound,
+      cancelled: m.editCancelled,
+      notAllowed: m.payEditNotAllowed,
+      badAmount: m.payEditBadAmount,
+      noChanges: m.editNoChanges,
+      customerRequired: m.editCustomerRequired,
+      conflict: m.returnConflict,
+    };
+    return { error: err[r.error.code] };
+  }
+
+  revalidatePath('/app/sales');
+  revalidatePath(`/app/sales/${saleId}`);
+  revalidatePath('/app/kassa');
+  revalidatePath('/app/debts');
+  revalidatePath('/app/nasiya');
+  revalidatePath('/app');
+  return { success: tr(m.payEdited, { sum: r.remainingAmount.toLocaleString('uz-UZ') }) };
 }
 
 /** Sotuv tahriri xatolari matni (editSaleAction va tur + tovar almashtirish uchun umumiy) */
